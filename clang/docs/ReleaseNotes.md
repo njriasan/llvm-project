@@ -1618,6 +1618,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
 
+- Fixed partial ordering of a static member function template against an
+  explicit object member function template, which reported calls such as
+  `a.f(0)` as ambiguous when the static template was more specialized.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
