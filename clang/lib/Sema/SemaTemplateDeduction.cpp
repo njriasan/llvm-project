@@ -5979,11 +5979,11 @@ static bool isAtLeastAsSpecializedAs(
                       PartialOrderingKind) {
                     int AdjustedArgIdx =
                         static_cast<int>(ArgIdx) - Args2ParamOffset;
-                    UnsignedOrNone DeclParamIdx = std::nullopt;
+                    UnsignedOrNone ExpandedParamIdx = std::nullopt;
                     if (AdjustedArgIdx >= 0)
-                      DeclParamIdx = static_cast<unsigned>(AdjustedArgIdx);
+                      ExpandedParamIdx = static_cast<unsigned>(AdjustedArgIdx);
                     return ::CheckDeductionConsistency(
-                        S, FTD, DeclParamIdx, P, A, DeducedArgs,
+                        S, FTD, ExpandedParamIdx, P, A, DeducedArgs,
                         /*CheckConsistency=*/HasDeducedParam[ParamIdx]);
                   });
             }) == TemplateDeductionResult::Success;
@@ -6069,6 +6069,9 @@ getMoreSpecializedTrailingPackTieBreaker(
     const TemplateSpecializationType *TST2) {
   ArrayRef<TemplateArgument> As1 = TST1->template_arguments(),
                              As2 = TST2->template_arguments();
+  if (As1.empty() || As2.empty())
+    return MoreSpecializedTrailingPackTieBreakerResult::Equal;
+
   const TemplateArgument &TA1 = As1.back(), &TA2 = As2.back();
   // C++26 [temp.deduct.partial]p11:
   //   If, after considering the above, function template F is at least as
@@ -6214,27 +6217,42 @@ FunctionTemplateDecl *Sema::getMoreSpecializedTemplate(
   //   have a corresponding parameter, and if F does not have a trailing
   //   function parameter pack, then F is more specialized than G.
 
+  // The tie-breakers below compare parameters that positionally correspond,
+  // so they need the same object parameter adjustment as deduction: an
+  // inserted implicit object parameter is present, and a dropped explicit
+  // object parameter isn't. The full lists are used, as they are for free
+  // functions, because a parameter the call supplied can sit after an empty
+  // pack and need not survive the truncation to the number of arguments. A
+  // reversed candidate is reversed here too, as it was for deduction.
+  ArrayRef<ParmVarDecl *> DeclParams1 =
+      FD1->parameters().drop_front(Args1ParamOffset < 0);
+  ArrayRef<ParmVarDecl *> DeclParams2 =
+      FD2->parameters().drop_front(Args2ParamOffset < 0);
+
   SmallVector<QualType> Param1;
-  Param1.reserve(FD1->param_size() + ShouldConvert1);
+  Param1.reserve(DeclParams1.size() + ShouldConvert1);
   if (ShouldConvert1)
     Param1.push_back(Obj1Ty);
-  for (const auto &P : FD1->parameters())
+  for (const auto &P : DeclParams1)
     Param1.push_back(P->getType());
 
   SmallVector<QualType> Param2;
-  Param2.reserve(FD2->param_size() + ShouldConvert2);
+  Param2.reserve(DeclParams2.size() + ShouldConvert2);
   if (ShouldConvert2)
     Param2.push_back(Obj2Ty);
-  for (const auto &P : FD2->parameters())
+  for (const auto &P : DeclParams2)
     Param2.push_back(P->getType());
+
+  if (Reversed)
+    std::reverse(Param2.begin(), Param2.end());
 
   unsigned NumParams1 = Param1.size();
   unsigned NumParams2 = Param2.size();
 
   bool Variadic1 =
-      FD1->param_size() && FD1->parameters().back()->isParameterPack();
+      !DeclParams1.empty() && DeclParams1.back()->isParameterPack();
   bool Variadic2 =
-      FD2->param_size() && FD2->parameters().back()->isParameterPack();
+      !DeclParams2.empty() && DeclParams2.back()->isParameterPack();
   if (Variadic1 != Variadic2) {
     if (Variadic1 && NumParams1 > NumParams2)
       return FT2;
@@ -6245,7 +6263,7 @@ FunctionTemplateDecl *Sema::getMoreSpecializedTemplate(
   // Skip this tie breaker if we are performing overload resolution with partial
   // arguments, as this breaks some assumptions about how closely related the
   // candidates are.
-  for (int i = 0, e = std::min(NumParams1, NumParams2);
+  for (size_t i = 0, e = std::min(Param1.size(), Param2.size());
        !PartialOverloading && i < e; ++i) {
     QualType T1 = Param1[i].getCanonicalType();
     QualType T2 = Param2[i].getCanonicalType();
@@ -6268,15 +6286,6 @@ FunctionTemplateDecl *Sema::getMoreSpecializedTemplate(
   if (!Context.getLangOpts().CPlusPlus20)
     return nullptr;
 
-  // Use the same object parameter adjustment for constraints when comparing
-  // a trailing function parameter pack in deduction.
-  ArrayRef<QualType> ConstraintParams1 =
-      ArrayRef(Param1).drop_front(Args1ParamOffset < 0 && !Args1.empty() &&
-                                  isa<PackExpansionType>(Args1.back()));
-  ArrayRef<QualType> ConstraintParams2 =
-      ArrayRef(Param2).drop_front(Args2ParamOffset < 0 && !Args2.empty() &&
-                                  isa<PackExpansionType>(Args2.back()));
-
   // Match GCC on not implementing [temp.func.order]p6.2.1.
 
   // C++20 [temp.func.order]p6:
@@ -6290,8 +6299,7 @@ FunctionTemplateDecl *Sema::getMoreSpecializedTemplate(
   //   than the other.
   TemplateParameterList *TPL1 = FT1->getTemplateParameters();
   TemplateParameterList *TPL2 = FT2->getTemplateParameters();
-  if (TPL1->size() != TPL2->size() ||
-      ConstraintParams1.size() != ConstraintParams2.size())
+  if (TPL1->size() != TPL2->size() || NumParams1 != NumParams2)
     return nullptr;
 
   // C++20 [temp.func.order]p6.2.2:
@@ -6307,9 +6315,8 @@ FunctionTemplateDecl *Sema::getMoreSpecializedTemplate(
   // [dcl.fct]p5:
   // Any top-level cv-qualifiers modifying a parameter type are deleted when
   // forming the function type.
-  for (unsigned i = 0; i < ConstraintParams1.size(); ++i)
-    if (!Context.hasSameUnqualifiedType(ConstraintParams1[i],
-                                        ConstraintParams2[i]))
+  for (unsigned i = 0; i < NumParams1; ++i)
+    if (!Context.hasSameUnqualifiedType(Param1[i], Param2[i]))
       return nullptr;
 
   // C++20 [temp.func.order]p6.3:

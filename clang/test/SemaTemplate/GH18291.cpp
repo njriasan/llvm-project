@@ -130,19 +130,27 @@ namespace static_vs_nonstatic {
 
     struct D {
       template <class... Args>
-      static void constrained_object(Args *...) = delete; // expected-note {{candidate function}}
+      static void constrained_object(Args *...) = delete;
       template <class... Args>
         requires true
-      void constrained_object(this D &, Args *...); // expected-note {{candidate function}}
+      void constrained_object(this D &, Args *...);
 
       template <class... Args> void constrained_static(this D &, Args *...) = delete;
       template <class... Args>
         requires(sizeof...(Args) > 0)
       static void constrained_static(Args *...);
 
-      template <class...> static void defaulted_trailing_pack(int, int = 0);
+      template <class...> static void defaulted_trailing_pack(int, int = 0); // expected-note {{candidate function}}
       template <class... Args>
-      void defaulted_trailing_pack(this D &, int, Args...) = delete;
+      void defaulted_trailing_pack(this D &, int, Args...) = delete; // expected-note {{candidate function}}
+
+      template <class T> static void constrained_no_pack(T *) = delete;
+      template <class T>
+        requires true
+      void constrained_no_pack(this D &, T *);
+
+      template <class... Args> static void trailing_pack_object(int, Args...) = delete;
+      template <class...> void trailing_pack_object(this D &, int);
 
       template <class...>
       static void extra_default(int, int = 0, int = 0); // expected-note {{candidate function}}
@@ -152,18 +160,49 @@ namespace static_vs_nonstatic {
       template <class...> struct List {};
 
       template <class T>
-      static void nested_pack(int = 0, List<T> = {});
+      static void nested_pack(int = 0, List<T> = {}); // expected-note {{candidate function}}
       template <class T, class... Args>
-      void nested_pack(this D &, List<T, Args...> = {}) = delete;
+      void nested_pack(this D &, List<T, Args...> = {}) = delete; // expected-note {{candidate function}}
+
+      // The List argument sits after an empty pack, so it isn't in the list
+      // deduction truncated to the number of call arguments.
+      template <class T, class... U, class... Args>
+      static void supplied_after_pack(Args *..., List<T, U...> = {}) = delete;
+      template <class T, class... Args>
+      void supplied_after_pack(this D &, Args *..., List<T> = {});
+
+      template <class T, class... U, class... V>
+      static void constrained_nested_pack(List<T, U...>, List<T>, V *...) = delete;
+      template <class T, class... U, class... V>
+        requires true
+      void constrained_nested_pack(this D &, List<T, U...>, List<T>, V *...);
+
+      template <class T, class... U, class... V>
+        requires true
+      void constrained_nested_pack_reversed(this D &, List<T, U...>, List<T>, V *...);
+      template <class T, class... U, class... V>
+      static void constrained_nested_pack_reversed(List<T, U...>, List<T>, V *...) = delete;
+
+      template <class T, class... Args>
+      static void empty_nested_args(T, typename T::template List<>, Args *...) = delete;
+      template <class T, class... Args>
+        requires true
+      void empty_nested_args(this D &, T, typename T::template List<>, Args *...);
     };
 
     void test_tiebreakers(D d, int *p) {
       d.constrained_object(p);
-      d.constrained_object(); // expected-error {{call to member function 'constrained_object' is ambiguous}}
+      d.constrained_object();
       d.constrained_static(p);
-      d.defaulted_trailing_pack(0);
+      d.defaulted_trailing_pack(0); // expected-error {{call to member function 'defaulted_trailing_pack' is ambiguous}}
+      d.constrained_no_pack(p);
+      d.trailing_pack_object(0);
       d.extra_default(0); // expected-error {{call to member function 'extra_default' is ambiguous}}
-      d.nested_pack<int>();
+      d.nested_pack<int>(); // expected-error {{call to member function 'nested_pack' is ambiguous}}
+      d.supplied_after_pack(D::List<int>{});
+      d.constrained_nested_pack(D::List<int>{}, D::List<int>{}, p);
+      d.constrained_nested_pack_reversed(D::List<int>{}, D::List<int>{}, p);
+      d.empty_nested_args(d, D::List<>{}, p);
     }
   } // namespace explicit_obj_param
 } // namespace static_vs_nonstatic
@@ -176,3 +215,34 @@ namespace incomplete_on_sugar {
     f<8>(array);
   }
 } // namespace incomplete_on_sugar
+
+namespace reversed_tiebreakers {
+  // Deduction reverses a rewritten operator== candidate, and the tie-breakers
+  // have to reverse it too. Comparing declaration order paired X against Y,
+  // which let the nested pack hand the call to the reversed candidate and
+  // kept the constraint from deciding an otherwise identical pair.
+  template <class...> struct Y {};
+  template <class...> struct X {
+    template <class A1, class A2, class... As, class B1, class... Bs>
+    constexpr bool operator==(this X<A1, A2, As...>, Y<B1, Bs...>) {
+      return true;
+    }
+  };
+  template <class A1, class A2, class... As, class B1, class... Bs>
+  constexpr bool operator==(Y<B1, Bs...>, X<A1, A2, As...>) {
+    return false;
+  }
+  static_assert(X<int, char>{} == Y<int, char>{});
+
+  template <class...> struct P {};
+  template <class...> struct Q {};
+  template <class T, class U> constexpr bool operator==(P<T>, Q<U>) {
+    return true;
+  }
+  template <class T, class U>
+    requires true
+  constexpr bool operator==(Q<U>, P<T>) {
+    return false;
+  }
+  static_assert(!(P<int>{} == Q<char>{}));
+} // namespace reversed_tiebreakers
