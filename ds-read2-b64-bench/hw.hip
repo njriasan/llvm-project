@@ -119,7 +119,7 @@ __global__ void __launch_bounds__(256) tput(u64* cyc, u32* sink, int iters) {
 template <int MODE, int UNR, int OFF, int LS = 8>
 __global__ void __launch_bounds__(256) tput_deep(u64* cyc, u32* sink, int iters) {
   extern __shared__ __attribute__((aligned(16))) u32 lds[];
-  for (int i = threadIdx.x; i < 8192; i += blockDim.x) lds[i] = i * 2654435761u;
+  for (int i = threadIdx.x; i < 4096; i += blockDim.x) lds[i] = i * 2654435761u;
   __syncthreads();
   u32 lane = threadIdx.x & (WS - 1);
   u32 addr = (MODE == 3 ? lane * 16 : lane * LS) & 0x3ff8;
@@ -276,7 +276,11 @@ __global__ void __launch_bounds__(256) rep4(u64* cyc, u32* sink, int iters) {
       asm volatile(DS_READ_B64 " %0, %1 offset:528" : "=v"(a5) : "v"(addr));
       asm volatile(DS_READ_B64 " %0, %1 offset:544" : "=v"(a6) : "v"(addr));
       asm volatile(DS_READ_B64 " %0, %1 offset:560" : "=v"(a7) : "v"(addr));
-      asm volatile(WAIT_DS0 ::: "memory");
+      asm volatile(WAIT_DS0
+                   : "+v"(a0), "+v"(a1), "+v"(a2), "+v"(a3), "+v"(a4),
+                     "+v"(a5), "+v"(a6), "+v"(a7)
+                   :
+                   : "memory");
       x0 = a0.x ^ a1.x; x1 = a2.x ^ a5.x; x2 = a3.x ^ a6.x; x3 = a4.x ^ a7.x;
       x4 = a0.y ^ a1.y; x5 = a2.y ^ a5.y; x6 = a3.y ^ a6.y; x7 = a4.y ^ a7.y;
     } else {
@@ -285,7 +289,7 @@ __global__ void __launch_bounds__(256) rep4(u64* cyc, u32* sink, int iters) {
       asm volatile(DS_READ2_B64 " %0, %1 offset1:2" : "=v"(c1) : "v"(addr));
       asm volatile(DS_READ2_B64 " %0, %1 offset0:4 offset1:6" : "=v"(c2) : "v"(addr));
       asm volatile(DS_READ2_B64 " %0, %1 offset0:68 offset1:70" : "=v"(c3) : "v"(addr));
-      asm volatile(WAIT_DS0 ::: "memory");
+      asm volatile(WAIT_DS0 : "+v"(c0), "+v"(c1), "+v"(c2), "+v"(c3) : : "memory");
       x0 = c0.x ^ c1.x; x1 = c1.z ^ c0.z; x2 = c2.x ^ c3.x; x3 = c2.z ^ c3.z;
       x4 = c0.y ^ c1.y; x5 = c1.w ^ c0.w; x6 = c2.y ^ c3.y; x7 = c2.w ^ c3.w;
     }

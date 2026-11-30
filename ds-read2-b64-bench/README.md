@@ -1,6 +1,6 @@
 # ds_read2_b64 microbenchmarks — DO NOT MERGE
 
-> **Drop this directory (its own commit) before upstreaming.** It exists so the
+> **Drop the commits for this directory before upstreaming.** It exists so the
 > measurements behind the `slow-ds-read2-b64` gate can be repeated on other
 > targets (gfx942, gfx1250) and is not meant to land in LLVM.
 
@@ -84,6 +84,11 @@ instruction-fetch artifacts unrelated to the loads.
 
 Raw data in `results-gfx950/` (`hw.txt`, `loop.jsonl`, `noloop.jsonl`, `summary.txt`).
 
+This historical run predates three harness fixes. The deep-throughput setup
+initialized 32 KiB with only 16 KiB allocated, `rep4` allowed the compiler to
+move result uses before the LDS wait, and the FP6 IR overstated the alignment
+of per-lane LDS loads.
+
 **Hardware (`hw.hip`).** Cycle-counter ticks (`s_memtime`).
 
 | | 2× `ds_read_b64` | `ds_read2_b64` | `ds_read2st64_b64` | `ds_read_b128` |
@@ -116,3 +121,44 @@ In-loop points where the gate keeps the pairs (`gate` ≈ 0%) are the 4
 `direct ... --mfma 8 --n 8` configs (never pairing triggers the scheduler's
 occupancy revert: +19..+44% at 1–2 waves/SIMD) plus `cross --d 8 --n 4` and
 `fp6 --n 4`; there `ps_gate` shows what a post-RA split would add (−3..−15%).
+
+## gfx942 results (MI300X)
+
+`results-gfx942/` contains the raw hardware timings, LDS counters, IR suite
+measurements, and corpus replay samples. The IR suite includes corrected FP6
+runs with the alignment derived from the LDS base, lane stride, and operand
+spacing.
+
+Both `ds_read2_b64` and `ds_read2st64_b64` take 116 ticks in the dependency
+chain, the same as two `ds_read_b64` with `lgkmcnt(0)`. At lane stride 8,
+the offset sweep measures 64 ticks per pair per wave for both forms. At
+launch densities of 1, 2, and 4 workgroups per CU, the 512-byte-offset
+throughput test measures 8.002 `SQ_LDS_IDX_ACTIVE` cycles per pair per wave
+for all three variants, including the common LDS initialization overhead.
+`SQ_LDS_BANK_CONFLICT` is zero in those dispatches. The 8-workgroup counter
+samples include outliers and are retained in the CSV.
+
+In `hw.txt`, `w` is the launch density. On gfx942, the LDS allocations cap
+residency at four workgroups per CU in `deep` and two in `offs`. The `deep`
+`B/tick/CU` field uses per-wave elapsed ticks and overstates aggregate
+throughput when the launched workgroups execute in multiple batches.
+
+| IR policy vs `base` | In-loop geomean (48 points) | In-loop points slower by >5% | Worst in-loop | Straight-line geomean (24 points) |
+|---|---:|---:|---:|---:|
+| `gate` | +1.7% | 5 | +35.2% | 0.0% |
+| `never` | +8.7% | 19 | +65.6% | +0.2% |
+| `ps_gate` | +3.3% | 10 | +35.2% | −0.1% |
+
+The default gfx942 compiler output is byte-identical to baseline for all 13
+public corpus cases. Forcing the gate changes three `mm` kernels. All captured
+outputs match. The table compares medians over seven interleaved rounds,
+including a second run of the same baseline object as a control.
+[Corpus snapshot](https://github.com/facebookexperimental/llvm_gpu_backend_benchmarks/tree/78b7cb1732a6976a5fb5de4cb26f34635354d166/fbexperimental_triton_tlx_ops/gfx942)
+
+| `mm` shape (M × N × K) | Baseline (µs) | Second baseline (µs) | Forced gate (µs) | Forced gate vs baseline |
+|---|---:|---:|---:|---:|
+| 128 × 1536 × 3072 | 9.40 | 9.42 | 9.34 | −0.6% |
+| 2032 × 18688 × 512 | 99.83 | 100.77 | 101.55 | +1.7% |
+| 2032 × 2560 × 18688 | 452.85 | 454.09 | 463.11 | +2.3% |
+
+`slow-ds-read2-b64` stays disabled by default on gfx942.
