@@ -4083,6 +4083,10 @@ static DropAnnotations getOperandDropAnnotations(const Instruction *I,
   case Instruction::Mul:
   case Instruction::Trunc:
     return Parent;
+  case Instruction::Or:
+    // A disjoint OR is modeled as an add.
+    return cast<PossiblyDisjointInst>(I)->isDisjoint() ? Parent
+                                                       : DropAnnotations::Never;
   case Instruction::Shl:
     return isa<ConstantInt>(I->getOperand(1)) ? Parent : DropAnnotations::Never;
   case Instruction::PHI:
@@ -4136,7 +4140,7 @@ static DropAnnotations getOperandDropAnnotations(const Instruction *I,
 bool ScalarEvolution::canReuseInstruction(
     const SCEV *S, Instruction *I,
     SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts,
-    const Instruction *OrToAdd) {
+    const Instruction *OrToAdd, bool ConvertDisjointOrs) {
   // If the instruction cannot be poison, it's always safe to reuse.
   if (programUndefinedIfPoison(I))
     return true;
@@ -4182,7 +4186,7 @@ bool ScalarEvolution::canReuseInstruction(
     // can't replace an arbitrary add with disjoint or, even if we drop the
     // flag. We would need to convert the or into an add.
     if (auto *PDI = dyn_cast<PossiblyDisjointInst>(I))
-      if (PDI->isDisjoint() && I != OrToAdd)
+      if (PDI->isDisjoint() && I != OrToAdd && !ConvertDisjointOrs)
         return false;
 
     // FIXME: Ignore vscale, even though it technically could be poison. Do this
