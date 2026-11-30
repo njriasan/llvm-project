@@ -8,12 +8,13 @@ declare void @sink(i16)
 define i16 @mask_relies_on_nneg(i8 %x, i16 %s) {
 ; CHECK-LABEL: define i16 @mask_relies_on_nneg(
 ; CHECK-SAME: i8 [[X:%.*]], i16 [[S:%.*]]) {
-; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[X]] to i16
 ; CHECK-NEXT:    [[MASK:%.*]] = and i16 [[Z]], 383
 ; CHECK-NEXT:    [[M0:%.*]] = mul i16 [[MASK]], [[S]]
 ; CHECK-NEXT:    call void @sink(i16 [[M0]])
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i16 [[S]], 8
-; CHECK-NEXT:    [[M1:%.*]] = add i16 [[M0]], [[TMP1]]
+; CHECK-NEXT:    [[ZP:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[A:%.*]] = add i16 [[ZP]], 256
+; CHECK-NEXT:    [[M1:%.*]] = mul i16 [[A]], [[S]]
 ; CHECK-NEXT:    ret i16 [[M1]]
 ;
   %z = zext nneg i8 %x to i16
@@ -53,11 +54,15 @@ define i16 @contiguous_mask(i16 %x, i16 %s) {
 define i16 @sext_of_nsw_sub(i8 %x, i8 %y, i16 %s) {
 ; CHECK-LABEL: define i16 @sext_of_nsw_sub(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[Y:%.*]], i16 [[S:%.*]]) {
-; CHECK-NEXT:    [[D:%.*]] = sub i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[X]], [[Y]]
 ; CHECK-NEXT:    [[E:%.*]] = sext i8 [[D]] to i16
 ; CHECK-NEXT:    [[M0:%.*]] = mul i16 [[E]], [[S]]
 ; CHECK-NEXT:    call void @sink(i16 [[M0]])
-; CHECK-NEXT:    [[M1:%.*]] = add i16 [[M0]], [[S]]
+; CHECK-NEXT:    [[XE:%.*]] = sext i8 [[X]] to i16
+; CHECK-NEXT:    [[YE:%.*]] = sext i8 [[Y]] to i16
+; CHECK-NEXT:    [[DP:%.*]] = sub i16 [[XE]], [[YE]]
+; CHECK-NEXT:    [[A:%.*]] = add i16 [[DP]], 1
+; CHECK-NEXT:    [[M1:%.*]] = mul i16 [[A]], [[S]]
 ; CHECK-NEXT:    ret i16 [[M1]]
 ;
   %d = sub nsw i8 %x, %y
@@ -105,9 +110,10 @@ define void @zext_of_addrec(i64 %n, i64 %s) {
 ; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[IV]] to i64
 ; CHECK-NEXT:    [[M0:%.*]] = mul i64 [[Z]], [[S]]
 ; CHECK-NEXT:    call void @use(i64 [[M0]])
-; CHECK-NEXT:    [[M1:%.*]] = add i64 [[M0]], [[S]]
+; CHECK-NEXT:    [[A:%.*]] = add i64 [[IV_WIDE]], 1
+; CHECK-NEXT:    [[M1:%.*]] = mul i64 [[A]], [[S]]
 ; CHECK-NEXT:    call void @use(i64 [[M1]])
-; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
 ; CHECK-NEXT:    [[IV_WIDE_NEXT]] = add i64 [[IV_WIDE]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[IV_WIDE_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
