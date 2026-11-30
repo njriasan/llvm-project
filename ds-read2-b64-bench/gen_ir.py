@@ -5,7 +5,7 @@ DO NOT MERGE: benchmark support for the ds_read2_b64 gating prototype.
 
 Each kernel: fill LDS, then a loop of LDS loads + consumers. Patterns:
 
-  fp6     <6 x i32> loads (ISel: b128 + b64 tail) feeding
+  fp6     <6 x i32> loads feeding
           mfma.scale.f32.16x16x128.f8f6f4 v6i32 -> LSO pairs tails of two
           different operands (cross_tuple, the doc's MXFP6 pattern).
   same    MFMA bf16 operand <4 x i32> = concat of two 8B loads D bytes apart
@@ -31,6 +31,7 @@ and ties the accumulator. It keeps the tuple constraints that make pairing
 copy-free or not, without needing a matching matrix instruction.
 """
 import argparse
+from math import gcd
 
 
 ACC = {"gfx950": "<4 x float>", "gfx942": "<4 x float>", "gfx1250": "<8 x float>"}
@@ -127,9 +128,10 @@ def gen(a):
     phis = []
     if a.pattern == "fp6":
         # operand j at base + j*sp, 32B slot, use 24 bytes
+        align = gcd(32, lanestride, a.sp)
         for j in range(nops):
             body.append(f"  %p{j} = getelementptr i8, ptr addrspace(3) %bb, i32 {j * a.sp}")
-            body.append(f"  %o{j} = load <6 x i32>, ptr addrspace(3) %p{j}, align 32")
+            body.append(f"  %o{j} = load <6 x i32>, ptr addrspace(3) %p{j}, align {align}")
         for m in range(a.n):
             for n in range(a.n):
                 k = nacc
