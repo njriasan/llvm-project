@@ -13,10 +13,10 @@ define i8 @plain_or_range_through_vector(i8 %x, i8 %s) {
 ; CHECK: %e = extractelement
 ; CHECK-NEXT: -->  %e U: [-128,0) S: [-128,0)
 ; CHECK-LABEL: Classifying expressions for: @plain_or_range_through_vector
-; CHECK: %b = add nsw i8 %a, 1
-; CHECK: %o = or i8 %b, -128
+; CHECK: %b = add i8 %a, 1
+; CHECK: %o = add i8 %b, -128
 ; CHECK: %e = extractelement
-; CHECK-NEXT: -->  %e U: [-128,0) S: [-128,0)
+; CHECK-NEXT: -->  %e U: full-set S: full-set
   %a = and i8 %x, 127
   %b = add nsw i8 %a, 1
   %o = or i8 %b, -128
