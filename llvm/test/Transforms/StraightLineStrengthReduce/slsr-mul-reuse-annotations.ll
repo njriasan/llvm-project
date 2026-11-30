@@ -8,12 +8,13 @@ declare void @sink(i16)
 define i16 @mask_relies_on_nneg(i8 %x, i16 %s) {
 ; CHECK-LABEL: define i16 @mask_relies_on_nneg(
 ; CHECK-SAME: i8 [[X:%.*]], i16 [[S:%.*]]) {
-; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[X]] to i16
 ; CHECK-NEXT:    [[MASK:%.*]] = and i16 [[Z]], 383
 ; CHECK-NEXT:    [[M0:%.*]] = mul i16 [[MASK]], [[S]]
 ; CHECK-NEXT:    call void @sink(i16 [[M0]])
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i16 [[S]], 8
-; CHECK-NEXT:    [[M1:%.*]] = add i16 [[M0]], [[TMP1]]
+; CHECK-NEXT:    [[ZP:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[A:%.*]] = add i16 [[ZP]], 256
+; CHECK-NEXT:    [[M1:%.*]] = mul i16 [[A]], [[S]]
 ; CHECK-NEXT:    ret i16 [[M1]]
 ;
   %z = zext nneg i8 %x to i16
@@ -53,11 +54,15 @@ define i16 @contiguous_mask(i16 %x, i16 %s) {
 define i16 @sext_of_nsw_sub(i8 %x, i8 %y, i16 %s) {
 ; CHECK-LABEL: define i16 @sext_of_nsw_sub(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[Y:%.*]], i16 [[S:%.*]]) {
-; CHECK-NEXT:    [[D:%.*]] = sub i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[X]], [[Y]]
 ; CHECK-NEXT:    [[E:%.*]] = sext i8 [[D]] to i16
 ; CHECK-NEXT:    [[M0:%.*]] = mul i16 [[E]], [[S]]
 ; CHECK-NEXT:    call void @sink(i16 [[M0]])
-; CHECK-NEXT:    [[M1:%.*]] = add i16 [[M0]], [[S]]
+; CHECK-NEXT:    [[XE:%.*]] = sext i8 [[X]] to i16
+; CHECK-NEXT:    [[YE:%.*]] = sext i8 [[Y]] to i16
+; CHECK-NEXT:    [[DP:%.*]] = sub i16 [[XE]], [[YE]]
+; CHECK-NEXT:    [[A:%.*]] = add i16 [[DP]], 1
+; CHECK-NEXT:    [[M1:%.*]] = mul i16 [[A]], [[S]]
 ; CHECK-NEXT:    ret i16 [[M1]]
 ;
   %d = sub nsw i8 %x, %y
@@ -105,9 +110,10 @@ define void @zext_of_addrec(i64 %n, i64 %s) {
 ; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[IV]] to i64
 ; CHECK-NEXT:    [[M0:%.*]] = mul i64 [[Z]], [[S]]
 ; CHECK-NEXT:    call void @use(i64 [[M0]])
-; CHECK-NEXT:    [[M1:%.*]] = add i64 [[M0]], [[S]]
+; CHECK-NEXT:    [[A:%.*]] = add i64 [[IV_WIDE]], 1
+; CHECK-NEXT:    [[M1:%.*]] = mul i64 [[A]], [[S]]
 ; CHECK-NEXT:    call void @use(i64 [[M1]])
-; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
 ; CHECK-NEXT:    [[IV_WIDE_NEXT]] = add i64 [[IV_WIDE]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[IV_WIDE_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -176,7 +182,7 @@ exit:
 }
 
 
-; TODO: SCEV folds %mx to 15 using the range of the ctlz unknown, which the
+; SCEV folds %mx to 15 using the range of the ctlz unknown, which the
 ; definedness bit licenses. Naming the disjoint OR must not make the walk
 ; drop that bit and reuse %m0, since ctlz(0) would then return 16.
 define void @ctlz_range_under_umax(i16 %y, i16 %x, i16 %s) {
@@ -213,7 +219,7 @@ define void @ctlz_range_under_umax(i16 %y, i16 %x, i16 %s) {
   ret void
 }
 
-; TODO: SCEV reads the merge PHI as umax(%iv, 50) from the branch condition
+; SCEV reads the merge PHI as umax(%iv, 50) from the branch condition
 ; and folds it to %iv's addrec. The PHI isn't an induction variable, so its
 ; operands aren't safe just because an addrec's would be: once %ivp wraps
 ; the condition is false and %mx is 50.
@@ -281,7 +287,7 @@ exit:
   ret void
 }
 
-; TODO: %u makes SCEV see the nuw counter first, after which the plain twin
+; %u makes SCEV see the nuw counter first, after which the plain twin
 ; shares its flagged addrec and the zext folds into the wide recurrence.
 ; Nothing in %m0's subtree is annotated, yet reusing it is wrong once %ivp
 ; wraps.
@@ -299,7 +305,8 @@ define void @sibling_addrec_flags(i64 %n, i64 %s) {
 ; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[IVP]] to i64
 ; CHECK-NEXT:    [[M0:%.*]] = mul i64 [[Z]], [[S]]
 ; CHECK-NEXT:    call void @use(i64 [[M0]])
-; CHECK-NEXT:    [[M1:%.*]] = add i64 [[M0]], [[S]]
+; CHECK-NEXT:    [[A:%.*]] = add i64 [[WIDE]], 1
+; CHECK-NEXT:    [[M1:%.*]] = mul i64 [[A]], [[S]]
 ; CHECK-NEXT:    call void @use(i64 [[M1]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
 ; CHECK-NEXT:    [[IVP_NEXT]] = add i32 [[IVP]], 1
@@ -333,6 +340,58 @@ exit:
 }
 
 declare void @use(i64)
+declare void @use8(i8)
 declare void @use32(i32)
 declare i16 @llvm.ctlz.i16(i16, i1 immarg)
 declare i16 @llvm.umax.i16(i16, i16)
+
+; The mirror of sibling_addrec_flags: the basis is clean and the candidate's
+; SCEV is the one folded using the sibling's nuw. Checking only the basis
+; still rewrote %m1 onto %m0.
+define void @sibling_addrec_flags_candidate(i64 %n, i64 %s) {
+; CHECK-LABEL: define void @sibling_addrec_flags_candidate(
+; CHECK-SAME: i64 [[N:%.*]], i64 [[S:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IVP:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IVP_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[WIDE:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[WIDE_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[U:%.*]] = add i8 [[IV]], 1
+; CHECK-NEXT:    call void @use8(i8 [[U]])
+; CHECK-NEXT:    [[M0:%.*]] = mul i64 [[WIDE]], [[S]]
+; CHECK-NEXT:    call void @use(i64 [[M0]])
+; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[IVP]] to i64
+; CHECK-NEXT:    [[A:%.*]] = add i64 [[Z]], 1
+; CHECK-NEXT:    [[M1:%.*]] = mul i64 [[A]], [[S]]
+; CHECK-NEXT:    call void @use(i64 [[M1]])
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    [[IVP_NEXT]] = add i8 [[IVP]], 1
+; CHECK-NEXT:    [[WIDE_NEXT]] = add i64 [[WIDE]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[WIDE_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop ]
+  %ivp = phi i8 [ 0, %entry ], [ %ivp.next, %loop ]
+  %wide = phi i64 [ 0, %entry ], [ %wide.next, %loop ]
+  %u = add i8 %iv, 1
+  call void @use8(i8 %u)
+  %m0 = mul i64 %wide, %s
+  call void @use(i64 %m0)
+  %z = zext i8 %ivp to i64
+  %a = add i64 %z, 1
+  %m1 = mul i64 %a, %s
+  call void @use(i64 %m1)
+  %iv.next = add nuw i8 %iv, 1
+  %ivp.next = add i8 %ivp, 1
+  %wide.next = add i64 %wide, 1
+  %c = icmp ult i64 %wide.next, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
+}
