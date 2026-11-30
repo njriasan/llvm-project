@@ -1671,10 +1671,12 @@ public:
 
   /// Check whether it is poison-safe to represent the expression S using the
   /// instruction I. If such a replacement is performed, the poison flags of
-  /// instructions in DropPoisonGeneratingInsts must be dropped.
+  /// instructions in DropPoisonGeneratingInsts must be dropped, and OrToAdd,
+  /// if given, must be replaced with an add of its operands.
   LLVM_ABI bool canReuseInstruction(
       const SCEV *S, Instruction *I,
-      SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts);
+      SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts,
+      const Instruction *OrToAdd = nullptr);
 
   class FoldID {
     SCEVUse Op;

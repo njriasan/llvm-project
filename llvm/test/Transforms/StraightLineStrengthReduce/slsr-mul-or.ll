@@ -59,11 +59,12 @@ define i8 @or_basis_and_stride(i8 %x, i8 %y, i8 %s) {
 define i16 @or_candidate_masked_basis(i8 %x, i16 %s) {
 ; CHECK-LABEL: define i16 @or_candidate_masked_basis(
 ; CHECK-SAME: i8 [[X:%.*]], i16 [[S:%.*]]) {
-; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[X]] to i16
 ; CHECK-NEXT:    [[MASK:%.*]] = and i16 [[Z]], 383
 ; CHECK-NEXT:    [[M0:%.*]] = mul i16 [[MASK]], [[S]]
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i16 [[S]], 8
-; CHECK-NEXT:    [[M1:%.*]] = add i16 [[M0]], [[TMP1]]
+; CHECK-NEXT:    [[ZP:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[O:%.*]] = or i16 [[ZP]], 256
+; CHECK-NEXT:    [[M1:%.*]] = mul i16 [[O]], [[S]]
 ; CHECK-NEXT:    ret i16 [[M1]]
 ;
   %z = zext nneg i8 %x to i16
