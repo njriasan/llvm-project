@@ -1,0 +1,116 @@
+# w = workgroups of 256 threads per CU (1 wave/SIMD for wave64 on 4 SIMDs)
+# latency (single wave, pointer chase): ticks/iter
+lat 2x_b64_wait0     116.0
+lat 2x_b64_wait1     112.0
+lat read2_b64        116.0
+lat read2st64_b64    116.0
+lat b128             164.0
+lat 1x_b64           88.0
+# deep throughput (UNR=4 pairs in flight / wait): mode waves_per_simd ticks_per_pair_per_wave bytes_per_tick_per_CU
+deep 2x_b64         w=1  46.53 ticks/pair/wave  88.0 B/tick/CU  ms=0.394
+deep read2_b64      w=1  43.01 ticks/pair/wave  95.2 B/tick/CU  ms=0.351
+deep read2st64_b64  w=1  43.01 ticks/pair/wave  95.2 B/tick/CU  ms=0.344
+deep b128           w=1  43.01 ticks/pair/wave  95.2 B/tick/CU  ms=0.344
+deep 2x_b64         w=2  64.00 ticks/pair/wave  128.0 B/tick/CU  ms=0.529
+deep read2_b64      w=2  64.00 ticks/pair/wave  128.0 B/tick/CU  ms=0.569
+deep read2st64_b64  w=2  64.00 ticks/pair/wave  128.0 B/tick/CU  ms=0.555
+deep b128           w=2  64.00 ticks/pair/wave  128.0 B/tick/CU  ms=0.540
+deep 2x_b64         w=4  80.42 ticks/pair/wave  203.7 B/tick/CU  ms=1.099
+deep read2_b64      w=4  84.10 ticks/pair/wave  194.8 B/tick/CU  ms=1.110
+deep read2st64_b64  w=4  84.22 ticks/pair/wave  194.5 B/tick/CU  ms=1.103
+deep b128           w=4  85.90 ticks/pair/wave  190.7 B/tick/CU  ms=1.115
+deep 2x_b64         w=8  88.61 ticks/pair/wave  369.8 B/tick/CU  ms=2.216
+deep read2_b64      w=8  96.27 ticks/pair/wave  340.4 B/tick/CU  ms=2.203
+deep read2st64_b64  w=8  96.46 ticks/pair/wave  339.7 B/tick/CU  ms=2.195
+deep b128           w=8  95.82 ticks/pair/wave  342.0 B/tick/CU  ms=2.220
+# issue-mix: pairs with V independent VALU per pair, wait per pair
+valu 2x_b64     V= 0 w=1  116.02 ticks/pair/wave  ms=0.229
+valu read2_b64  V= 0 w=1  116.01 ticks/pair/wave  ms=0.228
+valu 2x_b64     V= 2 w=1  108.02 ticks/pair/wave  ms=0.214
+valu read2_b64  V= 2 w=1  108.02 ticks/pair/wave  ms=0.214
+valu 2x_b64     V= 4 w=1  116.03 ticks/pair/wave  ms=0.229
+valu read2_b64  V= 4 w=1  116.03 ticks/pair/wave  ms=0.230
+valu 2x_b64     V= 8 w=1  148.03 ticks/pair/wave  ms=0.293
+valu read2_b64  V= 8 w=1  148.03 ticks/pair/wave  ms=0.293
+valu 2x_b64     V=16 w=1  180.03 ticks/pair/wave  ms=0.354
+valu read2_b64  V=16 w=1  180.03 ticks/pair/wave  ms=0.354
+valu 2x_b64     V=32 w=1  252.03 ticks/pair/wave  ms=0.497
+valu read2_b64  V=32 w=1  252.03 ticks/pair/wave  ms=0.497
+valu 2x_b64     V= 0 w=2  116.08 ticks/pair/wave  ms=0.239
+valu read2_b64  V= 0 w=2  118.50 ticks/pair/wave  ms=0.239
+valu 2x_b64     V= 2 w=2  108.03 ticks/pair/wave  ms=0.219
+valu read2_b64  V= 2 w=2  108.02 ticks/pair/wave  ms=0.218
+valu 2x_b64     V= 4 w=2  116.03 ticks/pair/wave  ms=0.235
+valu read2_b64  V= 4 w=2  116.03 ticks/pair/wave  ms=0.234
+valu 2x_b64     V= 8 w=2  148.18 ticks/pair/wave  ms=0.306
+valu read2_b64  V= 8 w=2  148.19 ticks/pair/wave  ms=0.305
+valu 2x_b64     V=16 w=2  180.03 ticks/pair/wave  ms=0.373
+valu read2_b64  V=16 w=2  180.03 ticks/pair/wave  ms=0.376
+valu 2x_b64     V=32 w=2  252.03 ticks/pair/wave  ms=0.562
+valu read2_b64  V=32 w=2  252.03 ticks/pair/wave  ms=0.551
+valu 2x_b64     V= 0 w=4  128.01 ticks/pair/wave  ms=0.278
+valu read2_b64  V= 0 w=4  128.01 ticks/pair/wave  ms=0.271
+valu 2x_b64     V= 2 w=4  128.00 ticks/pair/wave  ms=0.282
+valu read2_b64  V= 2 w=4  128.00 ticks/pair/wave  ms=0.296
+valu 2x_b64     V= 4 w=4  128.02 ticks/pair/wave  ms=0.300
+valu read2_b64  V= 4 w=4  128.02 ticks/pair/wave  ms=0.302
+valu 2x_b64     V= 8 w=4  153.12 ticks/pair/wave  ms=0.382
+valu read2_b64  V= 8 w=4  153.02 ticks/pair/wave  ms=0.388
+valu 2x_b64     V=16 w=4  187.88 ticks/pair/wave  ms=0.497
+valu read2_b64  V=16 w=4  186.90 ticks/pair/wave  ms=0.499
+valu 2x_b64     V=32 w=4  289.48 ticks/pair/wave  ms=0.946
+valu read2_b64  V=32 w=4  287.23 ticks/pair/wave  ms=0.930
+valu 2x_b64     V= 0 w=8  128.01 ticks/pair/wave  ms=0.544
+valu read2_b64  V= 0 w=8  128.01 ticks/pair/wave  ms=0.541
+valu 2x_b64     V= 2 w=8  128.00 ticks/pair/wave  ms=0.582
+valu read2_b64  V= 2 w=8  127.99 ticks/pair/wave  ms=0.574
+valu 2x_b64     V= 4 w=8  128.02 ticks/pair/wave  ms=0.615
+valu read2_b64  V= 4 w=8  128.02 ticks/pair/wave  ms=0.602
+valu 2x_b64     V= 8 w=8  153.61 ticks/pair/wave  ms=0.788
+valu read2_b64  V= 8 w=8  153.21 ticks/pair/wave  ms=0.773
+valu 2x_b64     V=16 w=8  187.94 ticks/pair/wave  ms=0.995
+valu read2_b64  V=16 w=8  187.08 ticks/pair/wave  ms=0.975
+valu 2x_b64     V=32 w=8  288.78 ticks/pair/wave  ms=1.759
+valu read2_b64  V=32 w=8  287.04 ticks/pair/wave  ms=1.732
+# offset/stride sweep, w=4 waves/SIMD
+offs 2x_b64       off=    8 lanestride= 16  119.13 ticks/pair/wave  ms=1.003  GB/s/CU=130.7
+offs read2_b64    off=    8 lanestride= 16  127.95 ticks/pair/wave  ms=1.003  GB/s/CU=130.7
+offs 2x_b64       off=   64 lanestride=  8  64.00 ticks/pair/wave  ms=0.557  GB/s/CU=235.3
+offs read2_b64    off=   64 lanestride=  8  64.00 ticks/pair/wave  ms=0.542  GB/s/CU=241.7
+offs 2x_b64       off=  256 lanestride=  8  64.00 ticks/pair/wave  ms=0.554  GB/s/CU=236.7
+offs read2_b64    off=  256 lanestride=  8  64.00 ticks/pair/wave  ms=0.539  GB/s/CU=243.3
+offs 2x_b64       off=  512 lanestride=  8  64.00 ticks/pair/wave  ms=0.545  GB/s/CU=240.4
+offs read2_b64    off=  512 lanestride=  8  64.00 ticks/pair/wave  ms=0.545  GB/s/CU=240.4
+offs 2x_b64       off= 1024 lanestride=  8  64.00 ticks/pair/wave  ms=0.547  GB/s/CU=239.8
+offs read2_b64    off= 1024 lanestride=  8  64.00 ticks/pair/wave  ms=0.543  GB/s/CU=241.5
+offs 2x_b64       off= 2040 lanestride=  8  64.00 ticks/pair/wave  ms=0.543  GB/s/CU=241.6
+offs read2_b64    off= 2040 lanestride=  8  64.00 ticks/pair/wave  ms=0.537  GB/s/CU=244.1
+offs 2x_b64       off=  512 lanestride= 16  119.13 ticks/pair/wave  ms=1.003  GB/s/CU=130.7
+offs read2_b64    off=  512 lanestride= 16  127.95 ticks/pair/wave  ms=1.002  GB/s/CU=130.8
+offs 2x_b64       off=  512 lanestride= 32  235.70 ticks/pair/wave  ms=1.979  GB/s/CU=66.2
+offs read2_b64    off=  512 lanestride= 32  255.84 ticks/pair/wave  ms=1.981  GB/s/CU=66.2
+offs 2x_b64       off=  512 lanestride= 64  471.47 ticks/pair/wave  ms=3.937  GB/s/CU=33.3
+offs read2_b64    off=  512 lanestride= 64  511.53 ticks/pair/wave  ms=3.937  GB/s/CU=33.3
+offs 2x_b64       off= 1024 lanestride= 16  119.13 ticks/pair/wave  ms=1.004  GB/s/CU=130.5
+offs read2_b64    off= 1024 lanestride= 16  127.95 ticks/pair/wave  ms=1.004  GB/s/CU=130.6
+offs 2x_b64       off=    8 lanestride=  8  64.00 ticks/pair/wave  ms=0.562  GB/s/CU=233.3
+offs read2_b64    off=    8 lanestride=  8  64.00 ticks/pair/wave  ms=0.548  GB/s/CU=239.1
+offs read2st64    off=  512 lanestride=  8  64.00 ticks/pair/wave  ms=0.548  GB/s/CU=239.2
+offs read2st64    off= 4096 lanestride=  8  64.00 ticks/pair/wave  ms=0.539  GB/s/CU=243.3
+offs 2x_b64       off= 4096 lanestride=  8  64.00 ticks/pair/wave  ms=0.541  GB/s/CU=242.3
+calib cycle_ticks=64000516 steady_ticks=3047780 => cycle counter 2099.9 MHz if steady=100MHz; dependent v_add = 32.00 ticks
+# burst: K x 8B-per-lane loads then one wait; ticks per burst
+burst wavesPerCU=1 K= 2  2x_b64=100.0  read2=96.0  (read2-2x)=-4.0
+burst wavesPerCU=1 K= 4  2x_b64=116.0  read2=108.0  (read2-2x)=-8.0
+burst wavesPerCU=1 K= 8  2x_b64=148.0  read2=140.0  (read2-2x)=-8.0
+burst wavesPerCU=1 K=16  2x_b64=212.0  read2=204.0  (read2-2x)=-8.0
+burst wavesPerCU=1 K=24  2x_b64=276.0  read2=268.0  (read2-2x)=-8.0
+burst wavesPerCU=4 K= 2  2x_b64=100.0  read2=96.0  (read2-2x)=-4.0
+burst wavesPerCU=4 K= 4  2x_b64=128.1  read2=114.6  (read2-2x)=-13.5
+burst wavesPerCU=4 K= 8  2x_b64=167.7  read2=146.2  (read2-2x)=-21.5
+burst wavesPerCU=4 K=16  2x_b64=275.6  read2=256.0  (read2-2x)=-19.6
+burst wavesPerCU=4 K=24  2x_b64=404.2  read2=384.0  (read2-2x)=-20.2
+rep4 w=1  8x_b64=236.1 cyc/iter (2.317ms)  4x_read2=228.0 cyc/iter (2.220ms)  read2/b64=0.966
+rep4 w=2  8x_b64=256.0 cyc/iter (2.690ms)  4x_read2=256.0 cyc/iter (2.603ms)  read2/b64=1.000
+rep4 w=4  8x_b64=391.5 cyc/iter (6.017ms)  4x_read2=422.7 cyc/iter (6.312ms)  read2/b64=1.080
+rep4 w=8  8x_b64=421.9 cyc/iter (11.149ms)  4x_read2=400.7 cyc/iter (12.298ms)  read2/b64=0.950
