@@ -81,11 +81,11 @@ define i16 @or_candidate_masked_basis(i8 %x, i16 %s) {
 define i8 @disjoint_flag_basis(i8 %x, i8 %s) {
 ; CHECK-LABEL: define i8 @disjoint_flag_basis(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
-; CHECK-NEXT:    [[O0:%.*]] = or disjoint i8 [[X]], 4
+; CHECK-NEXT:    [[O0:%.*]] = add i8 [[X]], 4
 ; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[O0]], [[S]]
 ; CHECK-NEXT:    call void @sink(i8 [[M0]])
-; CHECK-NEXT:    [[O1:%.*]] = add i8 [[X]], 8
-; CHECK-NEXT:    [[M1:%.*]] = mul i8 [[O1]], [[S]]
+; CHECK-NEXT:    [[TMP1:%.*]] = shl i8 [[S]], 2
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[M0]], [[TMP1]]
 ; CHECK-NEXT:    ret i8 [[M1]]
 ;
   %o0 = or disjoint i8 %x, 4
@@ -100,13 +100,11 @@ define i8 @disjoint_flag_basis(i8 %x, i8 %s) {
 define i8 @nested_disjoint(i8 %x, i8 %s) {
 ; CHECK-LABEL: define i8 @nested_disjoint(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
-; CHECK-NEXT:    [[INNER:%.*]] = or disjoint i8 [[X]], 4
-; CHECK-NEXT:    [[OUTER:%.*]] = or disjoint i8 [[INNER]], 8
+; CHECK-NEXT:    [[INNER:%.*]] = add i8 [[X]], 4
+; CHECK-NEXT:    [[OUTER:%.*]] = add i8 [[INNER]], 8
 ; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[OUTER]], [[S]]
 ; CHECK-NEXT:    call void @sink(i8 [[M0]])
-; CHECK-NEXT:    [[SUM:%.*]] = add i8 [[X]], 12
-; CHECK-NEXT:    [[M1:%.*]] = mul i8 [[SUM]], [[S]]
-; CHECK-NEXT:    ret i8 [[M1]]
+; CHECK-NEXT:    ret i8 [[M0]]
 ;
   %inner = or disjoint i8 %x, 4
   %outer = or disjoint i8 %inner, 8
@@ -122,12 +120,11 @@ define i8 @nested_disjoint(i8 %x, i8 %s) {
 define i8 @add_basis_with_disjoint_or(i8 %x, i8 %s) {
 ; CHECK-LABEL: define i8 @add_basis_with_disjoint_or(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
-; CHECK-NEXT:    [[O:%.*]] = or disjoint i8 [[X]], 4
-; CHECK-NEXT:    [[A0:%.*]] = add nsw i8 [[O]], 1
+; CHECK-NEXT:    [[O:%.*]] = add i8 [[X]], 4
+; CHECK-NEXT:    [[A0:%.*]] = add i8 [[O]], 1
 ; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[A0]], [[S]]
 ; CHECK-NEXT:    call void @sink(i8 [[M0]])
-; CHECK-NEXT:    [[A1:%.*]] = add i8 [[O]], 2
-; CHECK-NEXT:    [[M1:%.*]] = mul i8 [[A1]], [[S]]
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[M0]], [[S]]
 ; CHECK-NEXT:    ret i8 [[M1]]
 ;
   %o = or disjoint i8 %x, 4
@@ -139,19 +136,17 @@ define i8 @add_basis_with_disjoint_or(i8 %x, i8 %s) {
   ret i8 %m1
 }
 
-; The disjoint OR is only reachable through a mask. Annotations on
-; non-arithmetic paths are not relaxed, so the basis is not reused.
+; The disjoint OR is only reachable through a mask. The mask is contiguous,
+; so SCEV models it exactly and the OR can still become an add.
 define i8 @disjoint_or_under_mask_basis(i8 %x, i8 %s) {
 ; CHECK-LABEL: define i8 @disjoint_or_under_mask_basis(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
-; CHECK-NEXT:    [[O:%.*]] = or disjoint i8 [[X]], 4
+; CHECK-NEXT:    [[O:%.*]] = add i8 [[X]], 4
 ; CHECK-NEXT:    [[K:%.*]] = and i8 [[O]], 124
-; CHECK-NEXT:    [[A0:%.*]] = add nsw i8 [[K]], 1
+; CHECK-NEXT:    [[A0:%.*]] = add i8 [[K]], 1
 ; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[A0]], [[S]]
 ; CHECK-NEXT:    call void @sink(i8 [[M0]])
-; CHECK-NEXT:    [[K1:%.*]] = and i8 [[O]], 124
-; CHECK-NEXT:    [[A1:%.*]] = add i8 [[K1]], 2
-; CHECK-NEXT:    [[M1:%.*]] = mul i8 [[A1]], [[S]]
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[M0]], [[S]]
 ; CHECK-NEXT:    ret i8 [[M1]]
 ;
   %o = or disjoint i8 %x, 4
