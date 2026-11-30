@@ -84,10 +84,10 @@ instruction-fetch artifacts unrelated to the loads.
 
 Raw data in `results-gfx950/` (`hw.txt`, `loop.jsonl`, `noloop.jsonl`, `summary.txt`).
 
-This historical run predates three harness fixes. The deep-throughput setup
+This historical run predates the harness fixes. The deep-throughput setup
 initialized 32 KiB with only 16 KiB allocated, `rep4` allowed the compiler to
-move result uses before the LDS wait, and the FP6 IR overstated the alignment
-of per-lane LDS loads.
+move result uses before the LDS wait, and the IR overstated FP6 load alignment
+and used an execution-only barrier after LDS initialization.
 
 **Hardware (`hw.hip`).** Cycle-counter ticks (`s_memtime`).
 
@@ -127,7 +127,8 @@ occupancy revert: +19..+44% at 1–2 waves/SIMD) plus `cross --d 8 --n 4` and
 `results-gfx942/` contains the raw hardware timings, LDS counters, IR suite
 measurements, and corpus replay samples. The IR suite includes corrected FP6
 runs with the alignment derived from the LDS base, lane stride, and operand
-spacing.
+spacing. Workgroup fences around the initialization barrier ensure the timed
+reads observe the initialized LDS data.
 
 Both `ds_read2_b64` and `ds_read2st64_b64` take 116 ticks in the dependency
 chain, the same as two `ds_read_b64` with `lgkmcnt(0)`. At lane stride 8,
@@ -145,9 +146,9 @@ throughput when the launched workgroups execute in multiple batches.
 
 | IR policy vs `base` | In-loop geomean (48 points) | In-loop points slower by >5% | Worst in-loop | Straight-line geomean (24 points) |
 |---|---:|---:|---:|---:|
-| `gate` | +1.7% | 5 | +35.2% | 0.0% |
-| `never` | +8.7% | 19 | +65.6% | +0.2% |
-| `ps_gate` | +3.3% | 10 | +35.2% | −0.1% |
+| `gate` | −0.7% | 1 | +7.8% | +0.4% |
+| `never` | +6.5% | 15 | +66.9% | +0.1% |
+| `ps_gate` | +0.9% | 4 | +12.2% | +0.2% |
 
 The default gfx942 compiler output is byte-identical to baseline for all 13
 public corpus cases. Forcing the gate changes three `mm` kernels. All captured
