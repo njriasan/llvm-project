@@ -288,7 +288,7 @@ body: |
     S_ENDPGM 0
 ...
 ---
-# About 62 live vector registers, within 12 of the 64-register limit for
+# About 67 live vector registers, within 12 above the 64-register limit for
 # 8 waves, so the pair is formed.
 name: two_b64_near_occupancy_step
 tracksRegLiveness: true
@@ -304,12 +304,14 @@ body: |
     ; GFX942-NEXT: [[DEF:%[0-9]+]]:vreg_1024_align2 = IMPLICIT_DEF
     ; GFX942-NEXT: [[DEF1:%[0-9]+]]:vreg_512_align2 = IMPLICIT_DEF
     ; GFX942-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DEF3:%[0-9]+]]:vreg_128_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DEF4:%[0-9]+]]:vreg_64_align2 = IMPLICIT_DEF
     ; GFX942-NEXT: [[DS_READ2_B64_gfx9_:%[0-9]+]]:vreg_128_align2 = DS_READ2_B64_gfx9 [[COPY]], 0, 8, 0, implicit $exec :: (load (s64), addrspace 3)
     ; GFX942-NEXT: [[COPY2:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub0_sub1
     ; GFX942-NEXT: [[COPY3:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub2_sub3
     ; GFX942-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[COPY2]], 8, [[COPY3]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX942-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]]
+    ; GFX942-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
     ;
     ; GFX950-LABEL: name: two_b64_near_occupancy_step
     ; GFX950: liveins: $vgpr0, $sgpr0_sgpr1
@@ -320,12 +322,14 @@ body: |
     ; GFX950-NEXT: [[DEF:%[0-9]+]]:vreg_1024_align2 = IMPLICIT_DEF
     ; GFX950-NEXT: [[DEF1:%[0-9]+]]:vreg_512_align2 = IMPLICIT_DEF
     ; GFX950-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DEF3:%[0-9]+]]:vreg_128_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DEF4:%[0-9]+]]:vreg_64_align2 = IMPLICIT_DEF
     ; GFX950-NEXT: [[DS_READ2_B64_gfx9_:%[0-9]+]]:vreg_128_align2 = DS_READ2_B64_gfx9 [[COPY]], 0, 8, 0, implicit $exec :: (load (s64), addrspace 3)
     ; GFX950-NEXT: [[COPY2:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub0_sub1
     ; GFX950-NEXT: [[COPY3:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub2_sub3
     ; GFX950-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[COPY2]], 8, [[COPY3]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX950-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
-    ; GFX950-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]]
+    ; GFX950-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
     ;
     ; GFX950-KEEP-LABEL: name: two_b64_near_occupancy_step
     ; GFX950-KEEP: liveins: $vgpr0, $sgpr0_sgpr1
@@ -336,12 +340,14 @@ body: |
     ; GFX950-KEEP-NEXT: [[DEF:%[0-9]+]]:vreg_1024_align2 = IMPLICIT_DEF
     ; GFX950-KEEP-NEXT: [[DEF1:%[0-9]+]]:vreg_512_align2 = IMPLICIT_DEF
     ; GFX950-KEEP-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DEF3:%[0-9]+]]:vreg_128_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DEF4:%[0-9]+]]:vreg_64_align2 = IMPLICIT_DEF
     ; GFX950-KEEP-NEXT: [[DS_READ2_B64_gfx9_:%[0-9]+]]:vreg_128_align2 = DS_READ2_B64_gfx9 [[COPY]], 0, 8, 0, implicit $exec :: (load (s64), addrspace 3)
     ; GFX950-KEEP-NEXT: [[COPY2:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub0_sub1
     ; GFX950-KEEP-NEXT: [[COPY3:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub2_sub3
     ; GFX950-KEEP-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[COPY2]], 8, [[COPY3]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX950-KEEP-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
-    ; GFX950-KEEP-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]]
+    ; GFX950-KEEP-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
     ;
     ; GFX950-NOOCC-LABEL: name: two_b64_near_occupancy_step
     ; GFX950-NOOCC: liveins: $vgpr0, $sgpr0_sgpr1
@@ -352,20 +358,116 @@ body: |
     ; GFX950-NOOCC-NEXT: [[DEF:%[0-9]+]]:vreg_1024_align2 = IMPLICIT_DEF
     ; GFX950-NOOCC-NEXT: [[DEF1:%[0-9]+]]:vreg_512_align2 = IMPLICIT_DEF
     ; GFX950-NOOCC-NEXT: [[DEF2:%[0-9]+]]:vreg_256_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DEF3:%[0-9]+]]:vreg_128_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DEF4:%[0-9]+]]:vreg_64_align2 = IMPLICIT_DEF
     ; GFX950-NOOCC-NEXT: [[DS_READ_B64_gfx9_:%[0-9]+]]:vreg_64_align2 = DS_READ_B64_gfx9 [[COPY]], 0, 0, implicit $exec :: (load (s64), addrspace 3)
     ; GFX950-NOOCC-NEXT: [[DS_READ_B64_gfx9_1:%[0-9]+]]:vreg_64_align2 = DS_READ_B64_gfx9 [[COPY]], 64, 0, implicit $exec :: (load (s64), addrspace 3)
     ; GFX950-NOOCC-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[DS_READ_B64_gfx9_]], 8, [[DS_READ_B64_gfx9_1]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; GFX950-NOOCC-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
-    ; GFX950-NOOCC-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]]
+    ; GFX950-NOOCC-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
     %0:vgpr_32 = COPY $vgpr0
     %1:sreg_64_xexec_xnull = COPY $sgpr0_sgpr1
     %2:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
     %10:vreg_1024_align2 = IMPLICIT_DEF
     %11:vreg_512_align2 = IMPLICIT_DEF
     %12:vreg_256_align2 = IMPLICIT_DEF
+    %13:vreg_128_align2 = IMPLICIT_DEF
+    %14:vreg_64_align2 = IMPLICIT_DEF
     %3:vreg_64_align2 = DS_READ_B64_gfx9 %0, 0, 0, implicit $exec :: (load (s64), addrspace 3)
     %4:vreg_64_align2 = DS_READ_B64_gfx9 %0, 64, 0, implicit $exec :: (load (s64), addrspace 3)
     %5:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, %3, 8, %4, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     GLOBAL_STORE_DWORDX2_SADDR %2, %5, %1, 0, 0, implicit $exec :: (store (s64), addrspace 1)
-    S_ENDPGM 0, implicit %10, implicit %11, implicit %12
+    S_ENDPGM 0, implicit %10, implicit %11, implicit %12, implicit %13, implicit %14
+...
+---
+# About 67 live vector registers in AV classes, within 12 above the 64-register limit for
+# 8 waves, so the pair is formed.
+name: two_b64_near_occupancy_step_av
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $vgpr0, $sgpr0_sgpr1
+    ; GFX942-LABEL: name: two_b64_near_occupancy_step_av
+    ; GFX942: liveins: $vgpr0, $sgpr0_sgpr1
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX942-NEXT: [[COPY1:%[0-9]+]]:sreg_64_xexec_xnull = COPY $sgpr0_sgpr1
+    ; GFX942-NEXT: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    ; GFX942-NEXT: [[DEF:%[0-9]+]]:av_1024_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DEF1:%[0-9]+]]:av_512_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DEF2:%[0-9]+]]:av_256_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DEF3:%[0-9]+]]:av_128_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DEF4:%[0-9]+]]:av_64_align2 = IMPLICIT_DEF
+    ; GFX942-NEXT: [[DS_READ2_B64_gfx9_:%[0-9]+]]:vreg_128_align2 = DS_READ2_B64_gfx9 [[COPY]], 0, 8, 0, implicit $exec :: (load (s64), addrspace 3)
+    ; GFX942-NEXT: [[COPY2:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub0_sub1
+    ; GFX942-NEXT: [[COPY3:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub2_sub3
+    ; GFX942-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[COPY2]], 8, [[COPY3]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
+    ; GFX942-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
+    ;
+    ; GFX950-LABEL: name: two_b64_near_occupancy_step_av
+    ; GFX950: liveins: $vgpr0, $sgpr0_sgpr1
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX950-NEXT: [[COPY1:%[0-9]+]]:sreg_64_xexec_xnull = COPY $sgpr0_sgpr1
+    ; GFX950-NEXT: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    ; GFX950-NEXT: [[DEF:%[0-9]+]]:av_1024_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DEF1:%[0-9]+]]:av_512_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DEF2:%[0-9]+]]:av_256_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DEF3:%[0-9]+]]:av_128_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DEF4:%[0-9]+]]:av_64_align2 = IMPLICIT_DEF
+    ; GFX950-NEXT: [[DS_READ2_B64_gfx9_:%[0-9]+]]:vreg_128_align2 = DS_READ2_B64_gfx9 [[COPY]], 0, 8, 0, implicit $exec :: (load (s64), addrspace 3)
+    ; GFX950-NEXT: [[COPY2:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub0_sub1
+    ; GFX950-NEXT: [[COPY3:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub2_sub3
+    ; GFX950-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[COPY2]], 8, [[COPY3]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
+    ; GFX950-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
+    ;
+    ; GFX950-KEEP-LABEL: name: two_b64_near_occupancy_step_av
+    ; GFX950-KEEP: liveins: $vgpr0, $sgpr0_sgpr1
+    ; GFX950-KEEP-NEXT: {{  $}}
+    ; GFX950-KEEP-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX950-KEEP-NEXT: [[COPY1:%[0-9]+]]:sreg_64_xexec_xnull = COPY $sgpr0_sgpr1
+    ; GFX950-KEEP-NEXT: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    ; GFX950-KEEP-NEXT: [[DEF:%[0-9]+]]:av_1024_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DEF1:%[0-9]+]]:av_512_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DEF2:%[0-9]+]]:av_256_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DEF3:%[0-9]+]]:av_128_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DEF4:%[0-9]+]]:av_64_align2 = IMPLICIT_DEF
+    ; GFX950-KEEP-NEXT: [[DS_READ2_B64_gfx9_:%[0-9]+]]:vreg_128_align2 = DS_READ2_B64_gfx9 [[COPY]], 0, 8, 0, implicit $exec :: (load (s64), addrspace 3)
+    ; GFX950-KEEP-NEXT: [[COPY2:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub0_sub1
+    ; GFX950-KEEP-NEXT: [[COPY3:%[0-9]+]]:vreg_64_align2 = COPY [[DS_READ2_B64_gfx9_]].sub2_sub3
+    ; GFX950-KEEP-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[COPY2]], 8, [[COPY3]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-KEEP-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
+    ; GFX950-KEEP-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
+    ;
+    ; GFX950-NOOCC-LABEL: name: two_b64_near_occupancy_step_av
+    ; GFX950-NOOCC: liveins: $vgpr0, $sgpr0_sgpr1
+    ; GFX950-NOOCC-NEXT: {{  $}}
+    ; GFX950-NOOCC-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX950-NOOCC-NEXT: [[COPY1:%[0-9]+]]:sreg_64_xexec_xnull = COPY $sgpr0_sgpr1
+    ; GFX950-NOOCC-NEXT: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    ; GFX950-NOOCC-NEXT: [[DEF:%[0-9]+]]:av_1024_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DEF1:%[0-9]+]]:av_512_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DEF2:%[0-9]+]]:av_256_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DEF3:%[0-9]+]]:av_128_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DEF4:%[0-9]+]]:av_64_align2 = IMPLICIT_DEF
+    ; GFX950-NOOCC-NEXT: [[DS_READ_B64_gfx9_:%[0-9]+]]:vreg_64_align2 = DS_READ_B64_gfx9 [[COPY]], 0, 0, implicit $exec :: (load (s64), addrspace 3)
+    ; GFX950-NOOCC-NEXT: [[DS_READ_B64_gfx9_1:%[0-9]+]]:vreg_64_align2 = DS_READ_B64_gfx9 [[COPY]], 64, 0, implicit $exec :: (load (s64), addrspace 3)
+    ; GFX950-NOOCC-NEXT: [[V_PK_ADD_F32_:%[0-9]+]]:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, [[DS_READ_B64_gfx9_]], 8, [[DS_READ_B64_gfx9_1]], 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NOOCC-NEXT: GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]], [[V_PK_ADD_F32_]], [[COPY1]], 0, 0, implicit $exec :: (store (s64), addrspace 1)
+    ; GFX950-NOOCC-NEXT: S_ENDPGM 0, implicit [[DEF]], implicit [[DEF1]], implicit [[DEF2]], implicit [[DEF3]], implicit [[DEF4]]
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_64_xexec_xnull = COPY $sgpr0_sgpr1
+    %2:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    %10:av_1024_align2 = IMPLICIT_DEF
+    %11:av_512_align2 = IMPLICIT_DEF
+    %12:av_256_align2 = IMPLICIT_DEF
+    %13:av_128_align2 = IMPLICIT_DEF
+    %14:av_64_align2 = IMPLICIT_DEF
+    %3:vreg_64_align2 = DS_READ_B64_gfx9 %0, 0, 0, implicit $exec :: (load (s64), addrspace 3)
+    %4:vreg_64_align2 = DS_READ_B64_gfx9 %0, 64, 0, implicit $exec :: (load (s64), addrspace 3)
+    %5:vreg_64_align2 = nofpexcept V_PK_ADD_F32 8, %3, 8, %4, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    GLOBAL_STORE_DWORDX2_SADDR %2, %5, %1, 0, 0, implicit $exec :: (store (s64), addrspace 1)
+    S_ENDPGM 0, implicit %10, implicit %11, implicit %12, implicit %13, implicit %14
 ...

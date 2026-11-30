@@ -81,16 +81,18 @@ STATISTIC(NumDSRead2B64Unmerged,
 // than two ds_read_b64, so pairing only pays off through register allocation
 // and scheduling side effects. Those only show up when the function is close
 // to a register limit, so pairs are formed only in such functions.
+// The estimate is taken before scheduling and register allocation, which
+// usually lower the pressure, so these thresholds lie above the limits.
 static cl::opt<unsigned> DSRead2B64KeepPressurePct(
-    "amdgpu-ds-read2-b64-keep-pressure-pct", cl::init(95), cl::Hidden,
+    "amdgpu-ds-read2-b64-keep-pressure-pct", cl::init(120), cl::Hidden,
     cl::desc("On slow-ds-read2-b64 targets, still form ds_read2_b64 when the "
              "estimated vector register pressure is above this percent of "
              "the function's budget (0 = never for this reason)"));
 static cl::opt<unsigned> DSRead2B64KeepOccupancyMargin(
     "amdgpu-ds-read2-b64-keep-occupancy-margin", cl::init(12), cl::Hidden,
     cl::desc("On slow-ds-read2-b64 targets, still form ds_read2_b64 when the "
-             "estimated vector register pressure is within this many "
-             "registers below an occupancy step (0 = never for this reason)"));
+             "estimated vector register pressure is at most this many "
+             "registers above an occupancy step (0 = never for this reason)"));
 
 namespace {
 enum InstClassEnum {
@@ -1427,10 +1429,14 @@ SILoadStoreOptimizer::estimateMaxVectorPressure() const {
   SmallVector<unsigned, 0> Weight;
   for (unsigned I = 0, E = MRI->getNumVirtRegs(); I < E; ++I) {
     Register R = Register::index2VirtReg(I);
-    if (MRI->reg_nodbg_empty(R) || !TRI->isVectorRegister(*MRI, R))
+    if (MRI->reg_nodbg_empty(R))
+      continue;
+    // Not isVectorRegister(), which excludes the AV classes.
+    const TargetRegisterClass *RC = MRI->getRegClassOrNull(R);
+    if (!RC || !SIRegisterInfo::hasVectorRegisters(RC))
       continue;
     Idx[I] = Weight.size();
-    Weight.push_back(TRI->getRegSizeInBits(*MRI->getRegClass(R)) / 32);
+    Weight.push_back(TRI->getRegSizeInBits(*RC) / 32);
   }
   const unsigned NumRegs = Weight.size();
   const unsigned NumBlocks = MF->getNumBlockIDs();
@@ -1515,10 +1521,10 @@ SILoadStoreOptimizer::estimateMaxVectorPressure() const {
 // of ds_read_b64 may be merged. Merging changes register allocation and
 // scheduling only through the 128-bit tuple it creates, and that only helps
 // near a register limit:
-//  - near the budget, where not merging can move or add spill code;
-//  - just below an occupancy step, where the extra load parallelism of
-//    unmerged loads can make the scheduler give up its occupancy target and
-//    fall back to a much worse schedule.
+//  - over the budget, where not merging can move or add spill code;
+//  - just above an occupancy step, which the scheduler can reach with the
+//    pairs, but where the extra load parallelism of unmerged loads can make
+//    it give up that occupancy target and fall back to a much worse schedule.
 bool SILoadStoreOptimizer::shouldFormDSRead2B64() const {
   // The pair is one instruction (8 bytes) shorter.
   if (MF->getFunction().hasMinSize())
@@ -1536,9 +1542,9 @@ bool SILoadStoreOptimizer::shouldFormDSRead2B64() const {
   }
   unsigned BlockSize =
       MF->getInfo<SIMachineFunctionInfo>()->getDynamicVGPRBlockSize();
-  if (DSRead2B64KeepOccupancyMargin &&
-      STM->getOccupancyWithNumVGPRs(*RP + DSRead2B64KeepOccupancyMargin,
-                                    BlockSize) <
+  if (DSRead2B64KeepOccupancyMargin && *RP > DSRead2B64KeepOccupancyMargin &&
+      STM->getOccupancyWithNumVGPRs(*RP - DSRead2B64KeepOccupancyMargin,
+                                    BlockSize) >
           STM->getOccupancyWithNumVGPRs(*RP, BlockSize)) {
     LLVM_DEBUG(dbgs() << "Forming ds_read2_b64: pressure " << *RP
                       << " is close to an occupancy step\n");
