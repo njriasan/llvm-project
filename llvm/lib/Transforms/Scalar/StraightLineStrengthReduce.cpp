@@ -1108,7 +1108,8 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
                        ? SE->getMulExpr(SE->getAddExpr(B, SE->getConstant(Idx)),
                                         C.StrideSCEV)
                        : SCEVUse(SE->getSCEV(I));
-    if (!SE->canReuseInstruction(Expr, I, Stored.DropList, DisjointOr)) {
+    if (!SE->canReuseInstruction(Expr, I, Stored.DropList, DisjointOr,
+                                 /*ConvertDisjointOrs=*/CT == Candidate::Mul)) {
       // The same check also decides whether this candidate's own SCEV can
       // be trusted: it may have been folded using a sibling counter's
       // no-wrap flags or a range, in which case a clean basis still
@@ -1188,7 +1189,7 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasisForMul(
     allocateCandidatesAndFindBasis(Candidate::Mul, SE->getSCEV(B), Idx, RHS, I);
   } else if (auto *Or = dyn_cast<PossiblyDisjointInst>(LHS);
              Or && match(Or, m_c_Or(m_Value(B), m_ConstantInt(Idx))) &&
-             haveNoCommonBitsSet(B, Idx, *DL)) {
+             (Or->isDisjoint() || haveNoCommonBitsSet(B, Idx, *DL))) {
     // If LHS is in the form of "Base | Index" and Base and Index have no common
     // bits set, then
     //   Base | Index = Base + Index
