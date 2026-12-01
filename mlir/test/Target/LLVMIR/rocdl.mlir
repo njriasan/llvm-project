@@ -1992,6 +1992,19 @@ llvm.func @rocdl_last_use(%ptr: !llvm.ptr<1>) -> i32 {
   llvm.return %ret : i32
 }
 
+llvm.func @rocdl_lds_access(%ptr: !llvm.ptr<3>, %v: i32) -> vector<2xi32> {
+  // CHECK-LABEL: @rocdl_lds_access
+  // CHECK: load <2 x i32>, ptr addrspace(3) %{{.*}}, align 8, !amdgpu.lds.access ![[$LDS:[0-9]+]]
+  // CHECK: store i32 %{{.*}}, ptr addrspace(3) %{{.*}}, align 4, !amdgpu.lds.access ![[$LDS]]
+  %ret = llvm.load %ptr <alignment = 8> {rocdl.lds_access = [
+      array<i32: 0, 8, 16, 32, 64, 128, 256>, array<i32: 0, 0>,
+      array<i32: 10, 4>, array<i32>]} : !llvm.ptr<3> -> vector<2xi32>
+  llvm.store %v, %ptr <alignment = 4> {rocdl.lds_access = [
+      array<i32: 0, 8, 16, 32, 64, 128, 256>, array<i32: 0, 0>,
+      array<i32: 10, 4>, array<i32>]} : i32, !llvm.ptr<3>
+  llvm.return %ret : vector<2xi32>
+}
+
 llvm.func @test_fmed3_f16(%arg0: f16, %arg1: f16, %arg2: f16) -> f16 {
   // CHECK-LABEL: define half @test_fmed3_f16(half %0, half %1, half %2)
   %0 = rocdl.fmed3 %arg0, %arg1, %arg2 : f16
@@ -2265,3 +2278,9 @@ llvm.func @rocdl_dot_fp8_family(%i32: i32, %f32: f32) -> f32 {
 // CHECK-DAG: attributes #[[$KERNEL_WAVES_PER_EU_ATTR]] = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="2" "uniform-work-group-size" }
 // CHECK-DAG: attributes #[[$KERNEL_WAVES_PER_EU_RANGE_ATTR]] = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,1" "uniform-work-group-size" }
 // CHECK-DAG: attributes #[[$KERNEL_UNSAFE_FP_ATOMICS_ATTR]] = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-unsafe-fp-atomics"="true" "uniform-work-group-size" }
+
+// CHECK-DAG: ![[$LDS]] = !{![[$LANES:[0-9]+]], ![[$WAVES:[0-9]+]], ![[$PAD:[0-9]+]], ![[$SWZ:[0-9]+]]}
+// CHECK-DAG: ![[$LANES]] = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
+// CHECK-DAG: ![[$WAVES]] = !{i32 0, i32 0}
+// CHECK-DAG: ![[$PAD]] = !{i32 10, i32 4}
+// CHECK-DAG: ![[$SWZ]] = !{}
