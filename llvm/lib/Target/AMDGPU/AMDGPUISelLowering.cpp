@@ -1891,14 +1891,16 @@ SDValue AMDGPUTargetLowering::SplitVectorLoad(const SDValue Op,
   Align BaseAlign = Load->getAlign();
   Align HiAlign = commonAlignment(BaseAlign, Size);
 
-  SDValue LoLoad = DAG.getExtLoad(
-      Load->getExtensionType(), SL, LoVT, Load->getChain(), BasePtr, SrcValue,
-      LoMemVT, BaseAlign, Load->getMemOperand()->getFlags(), Load->getAAInfo());
+  SDValue LoLoad = DAG.getExtLoad(Load->getExtensionType(), SL, LoVT,
+                                  Load->getChain(), BasePtr, SrcValue, LoMemVT,
+                                  BaseAlign, Load->getMemOperand()->getFlags(),
+                                  Load->getMMOMetadataForSubAccess(0));
   SDValue HiPtr = DAG.getObjectPtrOffset(SL, BasePtr, TypeSize::getFixed(Size));
-  SDValue HiLoad = DAG.getExtLoad(
-      Load->getExtensionType(), SL, HiVT, Load->getChain(), HiPtr,
-      SrcValue.getWithOffset(LoMemVT.getStoreSize()), HiMemVT, HiAlign,
-      Load->getMemOperand()->getFlags(), Load->getAAInfo());
+  SDValue HiLoad =
+      DAG.getExtLoad(Load->getExtensionType(), SL, HiVT, Load->getChain(),
+                     HiPtr, SrcValue.getWithOffset(LoMemVT.getStoreSize()),
+                     HiMemVT, HiAlign, Load->getMemOperand()->getFlags(),
+                     Load->getMMOMetadataForSubAccess(Size));
 
   SDValue Join;
   if (LoVT == HiVT) {
@@ -1984,12 +1986,13 @@ SDValue AMDGPUTargetLowering::SplitVectorStore(SDValue Op,
   unsigned Size = LoMemVT.getStoreSize();
   Align HiAlign = commonAlignment(BaseAlign, Size);
 
-  SDValue LoStore =
-      DAG.getTruncStore(Chain, SL, Lo, BasePtr, SrcValue, LoMemVT, BaseAlign,
-                        Store->getMemOperand()->getFlags(), Store->getAAInfo());
-  SDValue HiStore = DAG.getTruncStore(
-      Chain, SL, Hi, HiPtr, SrcValue.getWithOffset(Size), HiMemVT, HiAlign,
-      Store->getMemOperand()->getFlags(), Store->getAAInfo());
+  SDValue LoStore = DAG.getTruncStore(
+      Chain, SL, Lo, BasePtr, SrcValue, LoMemVT, BaseAlign,
+      Store->getMemOperand()->getFlags(), Store->getMMOMetadataForSubAccess(0));
+  SDValue HiStore =
+      DAG.getTruncStore(Chain, SL, Hi, HiPtr, SrcValue.getWithOffset(Size),
+                        HiMemVT, HiAlign, Store->getMemOperand()->getFlags(),
+                        Store->getMMOMetadataForSubAccess(Size));
 
   return DAG.getNode(ISD::TokenFactor, SL, MVT::Other, LoStore, HiStore);
 }

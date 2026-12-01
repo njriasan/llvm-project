@@ -4990,6 +4990,7 @@ void SelectionDAGBuilder::visitLoad(const LoadInst &I) {
   AAMDNodes AAInfo = I.getAAMetadata();
   const MDNode *Ranges = getRangeMetadata(I);
   const MDNode *MemCacheHint = getMemCacheHint(I);
+  const MDNode *LDSAccess = I.getMetadata(LLVMContext::MD_amdgpu_lds_access);
   bool isVolatile = I.isVolatile();
   MachineMemOperand::Flags MMOFlags =
       TLI.getLoadMemOperandFlags(I, DAG.getDataLayout(), AC, LibInfo);
@@ -5046,9 +5047,13 @@ void SelectionDAGBuilder::visitLoad(const LoadInst &I) {
             : MachinePointerInfo();
 
     SDValue A = DAG.getObjectPtrOffset(dl, Ptr, Offsets[i]);
+    const MDNode *PieceLDSAccess =
+        !Offsets[i].isScalable() && Offsets[i].getFixedValue() % 4 == 0
+            ? LDSAccess
+            : nullptr;
     SDValue L =
         DAG.getLoad(MemVTs[i], dl, Root, A, PtrInfo, Alignment, MMOFlags,
-                    MMOMetadata(AAInfo, Ranges, MemCacheHint));
+                    MMOMetadata(AAInfo, Ranges, MemCacheHint, PieceLDSAccess));
     Chains[ChainI] = L.getValue(1);
 
     if (MemVTs[i] != ValueVTs[i])
@@ -5180,6 +5185,7 @@ void SelectionDAGBuilder::visitStore(const StoreInst &I) {
   Align Alignment = I.getAlign();
   AAMDNodes AAInfo = I.getAAMetadata();
   const MDNode *MemCacheHint = getMemCacheHint(I, I.getPointerOperandIndex());
+  const MDNode *LDSAccess = I.getMetadata(LLVMContext::MD_amdgpu_lds_access);
 
   auto MMOFlags = TLI.getStoreMemOperandFlags(I, DAG.getDataLayout());
 
@@ -5203,9 +5209,13 @@ void SelectionDAGBuilder::visitStore(const StoreInst &I) {
     SDValue Val = SDValue(Src.getNode(), Src.getResNo() + i);
     if (MemVTs[i] != ValueVTs[i])
       Val = DAG.getPtrExtOrTrunc(Val, dl, MemVTs[i]);
-    SDValue St =
-        DAG.getStore(Root, dl, Val, Add, PtrInfo, Alignment, MMOFlags,
-                     MMOMetadata(AAInfo, /*Ranges=*/nullptr, MemCacheHint));
+    const MDNode *PieceLDSAccess =
+        !Offsets[i].isScalable() && Offsets[i].getFixedValue() % 4 == 0
+            ? LDSAccess
+            : nullptr;
+    SDValue St = DAG.getStore(
+        Root, dl, Val, Add, PtrInfo, Alignment, MMOFlags,
+        MMOMetadata(AAInfo, /*Ranges=*/nullptr, MemCacheHint, PieceLDSAccess));
     Chains[ChainI] = St;
   }
 

@@ -1530,8 +1530,15 @@ public:
   /// all or part of this access's bytes, even if the value type changes.
   /// Metadata describing the loaded value (e.g. !range) is excluded, since
   /// it may not apply to a value loaded with a different type or byte range.
-  MMOMetadata getMMOMetadataForSubAccess() const {
-    return MMOMetadata(getAAInfo(), /*Ranges=*/nullptr, getMemCacheHint());
+  /// The LDS annotation describes offsets from a dword-aligned base, so it
+  /// only survives a known dword-aligned \p ByteOffset; a variable offset
+  /// is not a uniform shift of the annotated lane addresses.
+  MMOMetadata getMMOMetadataForSubAccess(
+      std::optional<int64_t> ByteOffset = std::nullopt) const {
+    return MMOMetadata(getAAInfo(), /*Ranges=*/nullptr, getMemCacheHint(),
+                       ByteOffset && *ByteOffset % 4 == 0
+                           ? getMemOperand()->getLDSAccess()
+                           : nullptr);
   }
 
   /// Returns the synchronization scope ID for this memory operation.
@@ -1633,6 +1640,8 @@ public:
       if (MMO->getMemCacheHint() &&
           MMO->getMemCacheHint() != NewMMO->getMemCacheHint())
         MMO->clearMemCacheHint();
+      if (MMO->getLDSAccess() && MMO->getLDSAccess() != NewMMO->getLDSAccess())
+        MMO->clearLDSAccess();
     }
   }
 
