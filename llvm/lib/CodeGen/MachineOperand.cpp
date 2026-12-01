@@ -1200,7 +1200,7 @@ MachineMemOperand::MachineMemOperand(MachinePointerInfo PtrInfo, Flags F,
                                      AtomicOrdering FailureOrdering)
     : PtrInfo(PtrInfo), MemoryType(Type), FlagVals(F), BaseAlign(A),
       AAInfo(Metadata.AAInfo), Ranges(Metadata.Ranges),
-      MemCacheHint(Metadata.MemCacheHint) {
+      MemCacheHint(Metadata.MemCacheHint), LDSAccess(Metadata.LDSAccess) {
   assert((PtrInfo.V.isNull() || isa<const PseudoSourceValue *>(PtrInfo.V) ||
           isa<PointerType>(cast<const Value *>(PtrInfo.V)->getType())) &&
          "invalid pointer value");
@@ -1405,6 +1405,10 @@ void MachineMemOperand::print(raw_ostream &OS, ModuleSlotTracker &MST,
   if (getMemCacheHint()) {
     OS << ", !mem.cache_hint ";
     getMemCacheHint()->printAsOperand(OS, MST);
+  }
+  if (getLDSAccess()) {
+    OS << ", !amdgpu.lds.access ";
+    getLDSAccess()->printAsOperand(OS, MST);
   }
   // FIXME: Implement addrspace printing/parsing in MIR.
   // For now, print this even though parsing it is not available in MIR.
