@@ -99,6 +99,7 @@
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Transforms/Scalar.h"
+#include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <cassert>
 #include <cstdint>
@@ -219,8 +220,8 @@ public:
     // Points to (Y - X) that will be used to rewrite this candidate.
     Value *Delta = nullptr;
 
-    // List of instructions whose poison-generating annotations must be dropped
-    // if this candidate is used as the basis of an executed rewrite.
+    // Instructions to relax when reusing this candidate. Convert ORs to
+    // wrapping ADDs, and drop poison-generating annotations everywhere else.
     SmallVector<Instruction *> DropList;
 
     /// Cost model: Evaluate the computational efficiency of the candidate.
@@ -364,7 +365,9 @@ public:
     }
   };
 
-  bool runOnFunction(Function &F);
+  enum class RunResult { Unchanged, Rewritten, RelaxedPoison };
+
+  RunResult runOnFunction(Function &F);
 
 private:
   // Fetch straight-line basis for rewriting C, update C.Basis to point to it,
@@ -399,7 +402,8 @@ private:
   // basis.
   void allocateCandidatesAndFindBasis(Candidate::Kind CT, const SCEV *B,
                                       ConstantInt *Idx, Value *S,
-                                      Instruction *I);
+                                      Instruction *I,
+                                      Instruction *DisjointOr = nullptr);
 
   // Rewrites candidate C with respect to Basis.
   void rewriteCandidate(const Candidate &C);
@@ -436,6 +440,9 @@ private:
   // Record all instructions that are already rewritten and will be removed
   // later.
   std::vector<Instruction *> DeadInstructions;
+
+  // Instructions from the DropLists of bases used by executed rewrites.
+  SmallSetVector<Instruction *, 8> ToRelax;
 
   // Classify candidates against Delta kind
   class CandidateDictTy {
@@ -1060,7 +1067,7 @@ bool StraightLineStrengthReduce::isFoldable(const Candidate &C,
 
 void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
     Candidate::Kind CT, const SCEV *B, ConstantInt *Idx, Value *S,
-    Instruction *I) {
+    Instruction *I, Instruction *DisjointOr) {
   bool IsSafe = CT != Candidate::GEP ||
                 isSafeToFactorGepIndex(S, cast<GetElementPtrInst>(I), DL);
   // Record the SCEV of S that we may use it as a variable delta.
@@ -1096,10 +1103,21 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
   // doing this early we avoid calling canReuseInstruction repeatedly for the
   // same instruction. The DropList is stored on the Candidate so the flags can
   // be dropped only if this candidate is used by an executed rewrite.
-  if (!Opts.enable_poison_reuse_guard ||
-      SE->canReuseInstruction(SE->getSCEV(I), I, Candidates.back().DropList)) {
-    CandidateDict.add(Candidates.back());
+  Candidate &Stored = Candidates.back();
+  if (Opts.enable_poison_reuse_guard) {
+    // A plain OR can be opaque to SCEV even if we matched it as an ADD.
+    SCEVUse Expr = DisjointOr
+                       ? SE->getMulExpr(SE->getAddExpr(B, SE->getConstant(Idx)),
+                                        C.StrideSCEV)
+                       : SCEVUse(SE->getSCEV(I));
+    if (!SE->canReuseInstruction(Expr, I, Stored.DropList))
+      return;
   }
+  // Preserve the modeled addition even if another rewrite drops the flags
+  // that prove the OR's operands disjoint.
+  if (DisjointOr)
+    Stored.DropList.push_back(DisjointOr);
+  CandidateDict.add(Stored);
 }
 
 void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
@@ -1155,11 +1173,6 @@ static bool matchesAdd(Value *A, Value *&B, ConstantInt *&C) {
   return match(A, m_c_Add(m_Value(B), m_ConstantInt(C)));
 }
 
-// Returns true if A matches B | C where C is constant.
-static bool matchesOr(Value *A, Value *&B, ConstantInt *&C) {
-  return match(A, m_c_Or(m_Value(B), m_ConstantInt(C)));
-}
-
 void StraightLineStrengthReduce::allocateCandidatesAndFindBasisForMul(
     Value *LHS, Value *RHS, Instruction *I) {
   Value *B = nullptr;
@@ -1168,12 +1181,15 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasisForMul(
     // If LHS is in the form of "Base + Index", then I is in the form of
     // "(Base + Index) * RHS".
     allocateCandidatesAndFindBasis(Candidate::Mul, SE->getSCEV(B), Idx, RHS, I);
-  } else if (matchesOr(LHS, B, Idx) && haveNoCommonBitsSet(B, Idx, *DL)) {
+  } else if (auto *Or = dyn_cast<PossiblyDisjointInst>(LHS);
+             Or && match(Or, m_c_Or(m_Value(B), m_ConstantInt(Idx))) &&
+             haveNoCommonBitsSet(B, Idx, *DL)) {
     // If LHS is in the form of "Base | Index" and Base and Index have no common
     // bits set, then
     //   Base | Index = Base + Index
     // and I is thus in the form of "(Base + Index) * RHS".
-    allocateCandidatesAndFindBasis(Candidate::Mul, SE->getSCEV(B), Idx, RHS, I);
+    allocateCandidatesAndFindBasis(Candidate::Mul, SE->getSCEV(B), Idx, RHS, I,
+                                   Or);
   } else {
     // Otherwise, at least try the form (LHS + 0) * RHS.
     ConstantInt *Zero = ConstantInt::get(cast<IntegerType>(I->getType()), 0);
@@ -1349,7 +1365,8 @@ void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
          C.hasValidDelta(Basis));
 
   for (Instruction *I : Basis.DropList)
-    I->dropPoisonGeneratingAnnotations();
+    if (ToRelax.insert(I) && !isa<PossiblyDisjointInst>(I))
+      I->dropPoisonGeneratingAnnotations();
 
   IRBuilder<> Builder(C.Ins);
   Value *Bump = emitBump(Basis, C, Builder, DL);
@@ -1407,10 +1424,12 @@ bool StraightLineStrengthReduceLegacyPass::runOnFunction(Function &F) {
   auto *DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   auto *SE = &getAnalysis<ScalarEvolutionWrapperPass>().getSE();
   const ScalarOptions &Opts = getScalarOptions(F);
-  return StraightLineStrengthReduce(Opts, DL, DT, SE, TTI).runOnFunction(F);
+  return StraightLineStrengthReduce(Opts, DL, DT, SE, TTI).runOnFunction(F) !=
+         StraightLineStrengthReduce::RunResult::Unchanged;
 }
 
-bool StraightLineStrengthReduce::runOnFunction(Function &F) {
+StraightLineStrengthReduce::RunResult
+StraightLineStrengthReduce::runOnFunction(Function &F) {
   LLVM_DEBUG(dbgs() << "SLSR on Function: " << F.getName() << "\n");
   // Traverse the dominator tree in the depth-first order. This order makes sure
   // all bases of a candidate are in Candidates when we process it.
@@ -1432,6 +1451,12 @@ bool StraightLineStrengthReduce::runOnFunction(Function &F) {
     if (Candidate *C = pickRewriteCandidate(I))
       rewriteCandidate(*C);
 
+  // Keep candidate operands intact until all rewrites have been emitted.
+  for (Instruction *I : ToRelax)
+    if (isa<PossiblyDisjointInst>(I))
+      ReplaceInstWithInst(
+          I, BinaryOperator::CreateAdd(I->getOperand(0), I->getOperand(1)));
+
   for (auto *DeadIns : DeadInstructions)
     // A dead instruction may be another dead instruction's op,
     // don't delete an instruction twice
@@ -1439,7 +1464,9 @@ bool StraightLineStrengthReduce::runOnFunction(Function &F) {
       RecursivelyDeleteTriviallyDeadInstructions(DeadIns);
 
   bool Ret = !DeadInstructions.empty();
+  bool Relaxed = !ToRelax.empty();
   DeadInstructions.clear();
+  ToRelax.clear();
   DependencyGraph.clear();
   RewriteCandidates.clear();
   SortedCandidateInsts.clear();
@@ -1447,7 +1474,9 @@ bool StraightLineStrengthReduce::runOnFunction(Function &F) {
   CandidateDict.clear();
   // Then destroy the list
   Candidates.clear();
-  return Ret;
+  if (Relaxed)
+    return RunResult::RelaxedPoison;
+  return Ret ? RunResult::Rewritten : RunResult::Unchanged;
 }
 
 PreservedAnalyses
@@ -1458,12 +1487,17 @@ StraightLineStrengthReducePass::run(Function &F, FunctionAnalysisManager &AM) {
   auto *TTI = &AM.getResult<TargetIRAnalysis>(F);
 
   const ScalarOptions &Opts = getScalarOptions(F);
-  if (!StraightLineStrengthReduce(Opts, DL, DT, SE, TTI).runOnFunction(F))
+  using RunResult = StraightLineStrengthReduce::RunResult;
+  auto Result =
+      StraightLineStrengthReduce(Opts, DL, DT, SE, TTI).runOnFunction(F);
+  if (Result == RunResult::Unchanged)
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
   PA.preserveSet<CFGAnalyses>();
-  PA.preserve<ScalarEvolutionAnalysis>();
+  // Poison relaxation can invalidate cached ranges beyond SCEVable users.
+  if (Result != RunResult::RelaxedPoison)
+    PA.preserve<ScalarEvolutionAnalysis>();
   PA.preserve<TargetIRAnalysis>();
   return PA;
 }
