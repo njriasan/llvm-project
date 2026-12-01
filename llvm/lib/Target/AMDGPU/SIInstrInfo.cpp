@@ -14,6 +14,7 @@
 #include "SIInstrInfo.h"
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULDSAccessCost.h"
 #include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
 #include "GCNHazardRecognizer.h"
@@ -12515,4 +12516,8 @@ bool SIInstrInfo::isVAVDSTOrderedXDL(const MachineInstr &MI) const {
       getRegClass(MI.getDesc(), Dst->getOperandNo());
   return DstRC && RI.isVGPRClass(DstRC) &&
          RI.getRegSizeInBits(*DstRC) >= MinOrderedXDLVAVDSTVGPRs * 32;
+}
+
+unsigned SIInstrInfo::getAnnotatedDSReadCycles(const MachineInstr &MI) const {
+  return AMDGPU::getAnnotatedDSReadCycles(MI);
 }
