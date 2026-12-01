@@ -24,8 +24,10 @@
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalVariable.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/Metadata.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
 
 using namespace llvm;
@@ -451,6 +453,58 @@ void llvm::verifyAMDGPUIntrinsicCall(VerifierSupport &VS, Intrinsic::ID ID,
           &Call, Op);
     break;
   }
+  }
+}
+
+void llvm::verifyAMDGPULDSAccessMetadata(VerifierSupport &VS, Instruction &I,
+                                         MDNode *MD) {
+  Check((isa<LoadInst, StoreInst>(I)),
+        "!amdgpu.lds.access is only valid on loads and stores", &I);
+  const Value *Ptr = getLoadStorePointerOperand(&I);
+  Check(Ptr->getType()->getPointerAddressSpace() == AMDGPUAS::LOCAL_ADDRESS,
+        "!amdgpu.lds.access is only valid in the local address space", &I);
+  Check(MD->getNumOperands() == 4,
+        "!amdgpu.lds.access must have four operands (lanes, waves, pad, swz)",
+        MD);
+  SmallVector<const MDTuple *, 4> Parts;
+  for (const MDOperand &Op : MD->operands()) {
+    const MDTuple *Part = dyn_cast_or_null<MDTuple>(Op.get());
+    Check(Part, "!amdgpu.lds.access operands must be tuples", MD);
+    Parts.push_back(Part);
+  }
+  unsigned NumLanes = Parts[0]->getNumOperands();
+  Check(NumLanes == 6 || NumLanes == 7,
+        "!amdgpu.lds.access lanes must hold a constant and 5 or 6 bases", MD);
+  // A workgroup has at most 32 waves.
+  Check(Parts[1]->getNumOperands() <= 5,
+        "!amdgpu.lds.access waves must hold at most 5 bases", MD);
+  Check(Parts[2]->getNumOperands() % 2 == 0,
+        "!amdgpu.lds.access pad must hold (shift, pad) pairs", MD);
+  // The consumer ignores annotations past these limits, and an uncapped
+  // shared node makes verification quadratic in instructions times terms.
+  Check(Parts[2]->getNumOperands() <= 32 && Parts[3]->getNumOperands() <= 48,
+        "!amdgpu.lds.access must hold at most 16 pad and 16 swz entries", MD);
+  Check(Parts[3]->getNumOperands() % 3 == 0,
+        "!amdgpu.lds.access swz must hold (mask, base, shift) triples", MD);
+  for (const MDTuple *Part : Parts)
+    for (const MDOperand &E : Part->operands()) {
+      const ConstantInt *CI = mdconst::dyn_extract_or_null<ConstantInt>(E);
+      Check(CI && CI->getType()->isIntegerTy(32),
+            "!amdgpu.lds.access tuple elements must be i32 constants", MD);
+    }
+  auto Get = [](const MDTuple *T, unsigned K) {
+    return mdconst::extract<ConstantInt>(T->getOperand(K))->getSExtValue();
+  };
+  for (unsigned J = 0; J < Parts[2]->getNumOperands(); J += 2) {
+    int64_t Shift = Get(Parts[2], J), Pad = Get(Parts[2], J + 1);
+    Check(Shift >= 0 && Shift < 32 && Pad >= 0 && Pad < 32,
+          "!amdgpu.lds.access pad entry out of range", MD);
+  }
+  for (unsigned J = 0; J < Parts[3]->getNumOperands(); J += 3) {
+    int64_t M = Get(Parts[3], J), B = Get(Parts[3], J + 1),
+            H = Get(Parts[3], J + 2);
+    Check(M >= 1 && B >= 0 && H >= 0 && B + H + M <= 32,
+          "!amdgpu.lds.access swz entry out of range", MD);
   }
 }
 

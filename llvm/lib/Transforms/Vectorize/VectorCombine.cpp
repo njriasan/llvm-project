@@ -2169,6 +2169,9 @@ bool VectorCombine::foldInsertElementsToStores(Instruction &I) {
 
     LastStore = Builder.CreateStore(InsertVal, GEP);
     LastStore->copyMetadata(*SI);
+    // A dynamically indexed element is not a uniform shift of the
+    // annotated lane addresses.
+    LastStore->setMetadata(LLVMContext::MD_amdgpu_lds_access, nullptr);
 
     // The new GEP may change the pointer operand, so !invariant.group cannot
     // be transferred to the scalar store.

@@ -411,6 +411,9 @@ void PointerReplacer::replace(Instruction *I) {
     auto *NewI = new LoadInst(LT->getType(), V, "", LT->getProperties());
     NewI->takeName(LT);
     NewI->copyMetadata(*LT);
+    // The annotation describes lane addresses in the original local
+    // allocation, and the replacement may not even be local.
+    NewI->setMetadata(LLVMContext::MD_amdgpu_lds_access, nullptr);
 
     IC.InsertNewInstWith(NewI, LT->getIterator());
     IC.replaceInstUsesWith(*LT, NewI);
