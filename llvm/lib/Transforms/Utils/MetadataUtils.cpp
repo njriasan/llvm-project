@@ -141,6 +141,19 @@ Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
   // operand layouts without remapping cache-hint indices.
   propagateMemCacheHint(*Inst, VL);
 
+  // The LDS lane-address annotation of a per-lane consecutive chain carries
+  // over to the combined access only if every member has the same node.
+  // Canonical annotations make contiguous chain elements share one node.
+  MDNode *LDSAccess =
+      cast<Instruction>(VL[0])->getMetadata(LLVMContext::MD_amdgpu_lds_access);
+  for (Value *V : VL.drop_front())
+    if (cast<Instruction>(V)->getMetadata(LLVMContext::MD_amdgpu_lds_access) !=
+        LDSAccess)
+      LDSAccess = nullptr;
+  if (!isa<LoadInst, StoreInst>(Inst))
+    LDSAccess = nullptr;
+  Inst->setMetadata(LLVMContext::MD_amdgpu_lds_access, LDSAccess);
+
   SmallVector<std::pair<unsigned, MDNode *>> Metadata;
   getMetadataForVectorization(cast<Instruction>(VL[0]), Metadata);
 
@@ -306,6 +319,16 @@ static void combineMetadata(Instruction *K, const Instruction *J,
       if (DoesKMove)
         K->setMetadata(Kind, MDNode::getMostGenericNoaliasAddrspace(JMD, KMD));
       break;
+    case LLVMContext::MD_amdgpu_lds_access:
+      // The annotation describes each lane's address relative to one
+      // wave-uniform base. It survives a merge only if both accesses carry
+      // the same node and use the same pointer value; with different
+      // pointers (e.g. a sunk load whose pointer became a PHI) the bases
+      // may differ per lane.
+      if (!AAOnly && (KMD != JMD || getLoadStorePointerOperand(K) !=
+                                        getLoadStorePointerOperand(J)))
+        K->setMetadata(Kind, nullptr);
+      break;
     case LLVMContext::MD_nosanitize:
       // Preserve !nosanitize if both K and J have it.
       K->setMetadata(Kind, JMD);
@@ -414,6 +437,7 @@ void llvm::copyMetadataForLoad(LoadInst &Dest, const LoadInst &Source) {
     case LLVMContext::MD_noalias:
     case LLVMContext::MD_nontemporal:
     case LLVMContext::MD_mem_cache_hint:
+    case LLVMContext::MD_amdgpu_lds_access:
     case LLVMContext::MD_mem_parallel_loop_access:
     case LLVMContext::MD_access_group:
     case LLVMContext::MD_noundef:
