@@ -260,6 +260,23 @@ public:
         i->setMetadata("amdgpu.no.fine.grained.memory",
                        llvm::MDNode::get(llvmContext, {}));
     }
+    if (dialect->getLdsAccessAttrHelper().getName() == attribute.getName()) {
+      // ROCDLDialect::verifyOperationAttribute checked the shape.
+      ArrayAttr parts = cast<ArrayAttr>(attribute.getValue());
+      llvm::Type *i32 = llvm::Type::getInt32Ty(llvmContext);
+      SmallVector<llvm::Metadata *, 4> tuples;
+      for (Attribute part : parts) {
+        SmallVector<llvm::Metadata *, 8> elts;
+        for (int32_t v : cast<DenseI32ArrayAttr>(part).asArrayRef())
+          elts.push_back(llvm::ConstantAsMetadata::get(
+              llvm::ConstantInt::get(i32, static_cast<uint32_t>(v))));
+        tuples.push_back(llvm::MDNode::get(llvmContext, elts));
+      }
+      llvm::MDNode *node = llvm::MDNode::get(llvmContext, tuples);
+      for (llvm::Instruction *i : instructions)
+        if (isa<llvm::LoadInst, llvm::StoreInst>(i))
+          i->setMetadata(llvm::LLVMContext::MD_amdgpu_lds_access, node);
+    }
     if (dialect->getIgnoreDenormalModeAttrHelper().getName() ==
         attribute.getName()) {
       op->emitWarning("rocdl.ignore_denormal_mode is deprecated; use "
