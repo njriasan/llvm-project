@@ -94,11 +94,6 @@ defm FastDenormalF32 : AMDGPUSubtargetFeature<"fast-denormal-f32",
   /*GenPredicate=*/0
 >;
 
-defm SlowDSRead2B64 : AMDGPUSubtargetFeature<"slow-ds-read2-b64",
-  "ds_read2_b64 and ds_read2st64_b64 are slower than two ds_read_b64",
-  /*GenPredicate=*/0, /*GenAssemblerPredicate=*/1, [], InlineIgnore
->;
-
 defm MIMG_R128 : AMDGPUSubtargetFeature<"mimg-r128",
   "Support 128-bit texture resources",
   /*GenPredicate=*/0
@@ -2237,8 +2232,7 @@ def FeatureISAVersion9_5_Common : FeatureSet<
    FeatureFP6BF6ConversionScaleInsts,
    FeatureDot12Insts,
    FeatureDot13Insts,
-   FeatureAtomicBufferPkAddBF16Inst,
-   FeatureSlowDSRead2B64
+   FeatureAtomicBufferPkAddBF16Inst
    ])>;
 
 def FeatureISAVersion9_4_2 : FeatureSet<

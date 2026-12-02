@@ -67,32 +67,26 @@
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "si-load-store-opt"
 
 STATISTIC(NumDSRead2B64Unmerged,
-          "Number of ISel ds_read2_b64 unmerged on slow-ds-read2-b64 targets");
+          "Number of ISel ds_read2_b64 split into two ds_read_b64");
 
-// On subtargets with FeatureSlowDSRead2B64, an issued ds_read2_b64 is slower
-// than two ds_read_b64, so pairing only pays off through register allocation
-// and scheduling side effects. Those only show up when the function is close
-// to a register limit, so pairs are formed only in such functions.
-// The estimate is taken before scheduling and register allocation, which
-// usually lower the pressure, so these thresholds lie above the limits.
-static cl::opt<unsigned> DSRead2B64KeepPressurePct(
-    "amdgpu-ds-read2-b64-keep-pressure-pct", cl::init(120), cl::Hidden,
-    cl::desc("On slow-ds-read2-b64 targets, still form ds_read2_b64 when the "
-             "estimated vector register pressure is above this percent of "
-             "the function's budget (0 = never for this reason)"));
-static cl::opt<unsigned> DSRead2B64KeepOccupancyMargin(
-    "amdgpu-ds-read2-b64-keep-occupancy-margin", cl::init(12), cl::Hidden,
-    cl::desc("On slow-ds-read2-b64 targets, still form ds_read2_b64 when the "
-             "estimated vector register pressure is at most this many "
-             "registers above an occupancy step (0 = never for this reason)"));
+// When the scheduling model says a ds_read2_b64 costs more than two
+// ds_read_b64, pairing only pays off through register allocation and
+// scheduling side effects. Those only show up when the function is close to a
+// register limit, so pairs are formed only in such functions: when the
+// estimated vector register pressure is above 120% of the budget, or at most
+// 12 registers above an occupancy step. The estimate is taken before
+// scheduling and register allocation, which usually lower the pressure, so
+// these thresholds lie above the limits.
+static constexpr unsigned DSRead2B64KeepPressurePct = 120;
+static constexpr unsigned DSRead2B64KeepOccupancyMargin = 12;
 
 namespace {
 enum InstClassEnum {
@@ -239,10 +233,11 @@ private:
   MachineRegisterInfo *MRI = nullptr;
   AliasAnalysis *AA = nullptr;
   bool OptimizeAgain;
-  // False when two ds_read_b64 must not be merged (slow-ds-read2-b64 target
-  // and no register limit in sight).
+  // False when two ds_read_b64 must not be merged (ds_read2_b64 is the more
+  // expensive form and no register limit is in sight).
   bool FormDSRead2B64 = true;
 
+  bool isDSRead2B64Slow() const;
   std::optional<unsigned> estimateMaxVectorPressure() const;
   bool shouldFormDSRead2B64() const;
   void unmergeDSRead2B64(MachineInstr &MI);
@@ -1517,10 +1512,22 @@ SILoadStoreOptimizer::estimateMaxVectorPressure() const {
   return Max;
 }
 
-// On slow-ds-read2-b64 targets, decide for the whole function whether pairs
-// of ds_read_b64 may be merged. Merging changes register allocation and
-// scheduling only through the 128-bit tuple it creates, and that only helps
-// near a register limit:
+// Whether the scheduling model gives one ds_read2_b64 a higher reciprocal
+// throughput than the two ds_read_b64 it replaces. This only considers the
+// encodings without M0, which are the ones unmergeDSRead2B64 handles.
+bool SILoadStoreOptimizer::isDSRead2B64Slow() const {
+  if (STM->ldsRequiresM0Init())
+    return false;
+  TargetSchedModel SchedModel;
+  SchedModel.init(STM);
+  return SchedModel.computeReciprocalThroughput(AMDGPU::DS_READ2_B64_gfx9) >
+         2 * SchedModel.computeReciprocalThroughput(AMDGPU::DS_READ_B64_gfx9);
+}
+
+// When ds_read2_b64 is the more expensive form, decide for the whole function
+// whether pairs of ds_read_b64 may be merged. Merging changes register
+// allocation and scheduling only through the 128-bit tuple it creates, and that
+// only helps near a register limit:
 //  - over the budget, where not merging can move or add spill code;
 //  - just above an occupancy step, which the scheduler can reach with the
 //    pairs, but where the extra load parallelism of unmerged loads can make
@@ -1534,15 +1541,14 @@ bool SILoadStoreOptimizer::shouldFormDSRead2B64() const {
     return true;
   auto [MaxVGPRs, MaxAGPRs] = STM->getMaxNumVectorRegs(MF->getFunction());
   unsigned Budget = MaxVGPRs + MaxAGPRs;
-  if (DSRead2B64KeepPressurePct &&
-      uint64_t(*RP) * 100 > uint64_t(DSRead2B64KeepPressurePct) * Budget) {
+  if (uint64_t(*RP) * 100 > uint64_t(DSRead2B64KeepPressurePct) * Budget) {
     LLVM_DEBUG(dbgs() << "Forming ds_read2_b64: pressure " << *RP << " of "
                       << Budget << "\n");
     return true;
   }
   unsigned BlockSize =
       MF->getInfo<SIMachineFunctionInfo>()->getDynamicVGPRBlockSize();
-  if (DSRead2B64KeepOccupancyMargin && *RP > DSRead2B64KeepOccupancyMargin &&
+  if (*RP > DSRead2B64KeepOccupancyMargin &&
       STM->getOccupancyWithNumVGPRs(*RP - DSRead2B64KeepOccupancyMargin,
                                     BlockSize) >
           STM->getOccupancyWithNumVGPRs(*RP, BlockSize)) {
@@ -3169,7 +3175,7 @@ bool SILoadStoreOptimizer::run(MachineFunction &MF) {
   bool Modified = false;
 
   FormDSRead2B64 = true;
-  if (STM->hasSlowDSRead2B64()) {
+  if (isDSRead2B64Slow()) {
     // ds_read2_b64 that ISel formed from one 16-byte load: contiguous halves.
     SmallVector<MachineInstr *> ISelRead2;
     bool HasB64Read = false;
