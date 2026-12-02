@@ -63,7 +63,6 @@
 #include "SIDefines.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/BitVector.h"
-#include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -73,9 +72,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "si-load-store-opt"
-
-STATISTIC(NumDSRead2B64Unmerged,
-          "Number of ISel ds_read2_b64 split into two ds_read_b64");
 
 // When the scheduling model says a ds_read2_b64 costs more than two
 // ds_read_b64, pairing only pays off through register allocation and
@@ -1592,7 +1588,6 @@ void SILoadStoreOptimizer::unmergeDSRead2B64(MachineInstr &MI) {
       .addReg(Halves[1])
       .addImm(AMDGPU::sub2_sub3);
   MI.eraseFromParent();
-  ++NumDSRead2B64Unmerged;
 }
 
 // Copy the merged load result from DestReg to the original dest regs of CI and
