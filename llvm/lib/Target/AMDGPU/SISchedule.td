@@ -360,6 +360,23 @@ def : InstRW<[WriteMFMAScale_16X16X128_F8F6F4, MIMFMARead],
 def : InstRW<[WriteMFMAScale_32X32X64_F8F6F4,  MIMFMARead],
         (instregex "^V_MFMA(_SCALE)?_.32_32X32X64_F8F6F4")>;
 
+// LDS pipeline cycles per wave of conflict-free LDS reads, measured on gfx950.
+// Bank conflicts multiply these. Other DS instructions keep WriteLDS.
+class GFX950WriteLDSRead<int cycles> : SchedWriteRes<[HWLGKM]> {
+  let Latency = 5;
+  let ReleaseAtCycles = [cycles];
+  let RetireOOO = 1;
+}
+def GFX950WriteLDSRead2Cycles : GFX950WriteLDSRead<2>;
+def GFX950WriteLDSRead4Cycles : GFX950WriteLDSRead<4>;
+def GFX950WriteLDSRead8Cycles : GFX950WriteLDSRead<8>;
+def : InstRW<[GFX950WriteLDSRead2Cycles],
+             (instregex "^DS_READ_(B32|U8|B64)(_gfx9|_vi|_vi_gfx9)?$")>;
+def : InstRW<[GFX950WriteLDSRead4Cycles],
+             (instregex "^DS_READ_B128(_gfx9|_vi|_vi_gfx9)?$")>;
+def : InstRW<[GFX950WriteLDSRead8Cycles],
+             (instregex "^DS_READ2(ST64)?_B64(_gfx9|_vi|_vi_gfx9)?$")>;
+
 } // End SchedModel = SIDPGFX950FullSpeedModel
 
 
