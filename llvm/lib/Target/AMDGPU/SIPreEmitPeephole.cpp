@@ -23,6 +23,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -84,6 +85,15 @@ private:
   // Here, we have overwritten v0 before we use it. This function checks if
   // unpacking can lead to such a situation.
   bool canUnpackingClobberRegister(const MachineInstr &MI);
+  // v_pk_mul_f32 v[0:1], s[0:1], s[0:1] op_sel:[1,0] op_sel_hi:[1,1]
+  // ==>
+  // v_mul_f32 v0, s1, s0
+  // v_mul_f32 v1, s1, s1
+  // The packed instruction reads one SGPR pair, but the first unpacked
+  // instruction reads two SGPRs. This function checks if either unpacked
+  // instruction would exceed the constant bus limit.
+  bool canUnpackingExceedConstantBusLimit(const MachineInstr &MI,
+                                          uint32_t UnpackedOpcode);
   // Unpack and insert F32 packed instructions, such as V_PK_MUL, V_PK_ADD, and
   // V_PK_FMA. Currently, only V_PK_MUL, V_PK_ADD, V_PK_FMA are supported for
   // this transformation.
@@ -99,6 +109,10 @@ private:
   // appropriate source modifers and operands into the unpacked instructions.
   void addOperandAndMods(MachineInstrBuilder &NewMI, unsigned SrcMods,
                          bool IsHiBits, const MachineOperand &SrcMO);
+  // Returns the 32-bit register of the packed source \p SrcReg that is read by
+  // the unpacked instruction for the low or high 32 bits.
+  Register getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
+                             bool IsHiBits) const;
 
 public:
   bool run(MachineFunction &MF, MachineLoopInfo *MLI);
@@ -738,6 +752,33 @@ bool SIPreEmitPeephole::canUnpackingClobberRegister(const MachineInstr &MI) {
   return false;
 }
 
+bool SIPreEmitPeephole::canUnpackingExceedConstantBusLimit(
+    const MachineInstr &MI, uint32_t UnpackedOpcode) {
+  unsigned ConstantBusLimit =
+      TII->getSubtarget().getConstantBusLimit(UnpackedOpcode);
+  // Only SGPRs need counting: the packed sources cannot be literals on the
+  // targets that unpack, and inline constants do not use the constant bus.
+  for (bool IsHiBits : {false, true}) {
+    SmallSet<Register, 3> SGPRsUsed;
+    for (auto [SrcName, ModsName] :
+         {std::pair(AMDGPU::OpName::src0, AMDGPU::OpName::src0_modifiers),
+          std::pair(AMDGPU::OpName::src1, AMDGPU::OpName::src1_modifiers),
+          std::pair(AMDGPU::OpName::src2, AMDGPU::OpName::src2_modifiers)}) {
+      const MachineOperand *SrcMO = TII->getNamedOperand(MI, SrcName);
+      if (!SrcMO || !SrcMO->isReg())
+        continue;
+      unsigned SrcMods = TII->getNamedOperand(MI, ModsName)->getImm();
+      Register SrcReg = getUnpackedSrcReg(SrcMO->getReg(), SrcMods, IsHiBits);
+      if (TII->physRegUsesConstantBus(
+              MachineOperand::CreateReg(SrcReg, /*isDef=*/false)))
+        SGPRsUsed.insert(SrcReg);
+    }
+    if (SGPRsUsed.size() > ConstantBusLimit)
+      return true;
+  }
+  return false;
+}
+
 uint32_t SIPreEmitPeephole::mapToUnpackedOpcode(MachineInstr &I) {
   unsigned Opcode = I.getOpcode();
   // Use 64 bit encoding to allow use of VOP3 instructions.
@@ -764,7 +805,6 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
                                           const MachineOperand &SrcMO) {
   unsigned NewSrcMods = 0;
   unsigned NegModifier = IsHiBits ? SISrcMods::NEG_HI : SISrcMods::NEG;
-  unsigned OpSelModifier = IsHiBits ? SISrcMods::OP_SEL_1 : SISrcMods::OP_SEL_0;
   // Packed instructions (VOP3P) do not support ABS. Hence, no checks are done
   // for ABS modifiers.
   // If NEG or NEG_HI is true, we need to negate the corresponding 32 bit
@@ -784,10 +824,8 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
     NewMI.addImm(SrcMO.getImm());
     return;
   }
-  // If op_sel == 0, select register 0 of reg:sub0_sub1.
-  Register UnpackedSrcReg = (SrcMods & OpSelModifier)
-                                ? TRI->getSubReg(SrcMO.getReg(), AMDGPU::sub1)
-                                : TRI->getSubReg(SrcMO.getReg(), AMDGPU::sub0);
+  Register UnpackedSrcReg =
+      getUnpackedSrcReg(SrcMO.getReg(), SrcMods, IsHiBits);
 
   MachineOperand UnpackedSrcMO =
       MachineOperand::CreateReg(UnpackedSrcReg, /*isDef=*/false);
@@ -812,6 +850,14 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
     UnpackedSrcMO.setIsKill(KillState);
   }
   NewMI.add(UnpackedSrcMO);
+}
+
+Register SIPreEmitPeephole::getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
+                                              bool IsHiBits) const {
+  unsigned OpSelModifier = IsHiBits ? SISrcMods::OP_SEL_1 : SISrcMods::OP_SEL_0;
+  // If op_sel == 0, select register 0 of reg:sub0_sub1.
+  return (SrcMods & OpSelModifier) ? TRI->getSubReg(SrcReg, AMDGPU::sub1)
+                                   : TRI->getSubReg(SrcReg, AMDGPU::sub0);
 }
 
 void SIPreEmitPeephole::collectUnpackingCandidates(
@@ -858,7 +904,8 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
     if (!IsUnpackable)
       continue;
 
-    if (canUnpackingClobberRegister(Instr))
+    if (canUnpackingClobberRegister(Instr) ||
+        canUnpackingExceedConstantBusLimit(Instr, UnpackedOpCode))
       return;
     // If it's a packed instruction, adjust latency: remove the packed
     // latency, add latency of two unpacked instructions (currently estimated
