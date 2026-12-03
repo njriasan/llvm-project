@@ -4,7 +4,8 @@
 # A software-pipelined loop: the MFMAs use operands that the previous iteration
 # loaded, and eight 4-way conflicted ds_read_b128 load the next ones. The reads
 # have no consumer in the block other than the loop-carried copies, so only the
-# sched model decides how early they issue.
+# sched model decides how early they issue: with their 16 LDS cycles in the
+# latency, all of them issue before the first MFMA.
 
 --- |
   define amdgpu_kernel void @pipelined_loop() { ret void }
@@ -45,30 +46,30 @@ body: |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[V_LSHL_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_LSHL_ADD_U32_e64 [[S_MOV_B32_]], 11, [[COPY]], implicit $exec
   ; CHECK-NEXT:   [[DS_READ_B128_gfx9_:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 0, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF3]], [[DEF7]], [[DEF]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_1:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF4]], [[DEF8]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_2:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF5]], [[DEF9]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_1]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[DEF:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF6]], [[DEF10]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_2]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_3:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF3]], [[DEF8]], [[DEF1]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_4:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF4]], [[DEF9]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_3]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_5:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF5]], [[DEF10]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_4]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[DEF1:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF6]], [[DEF7]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_5]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_6:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF3]], [[DEF9]], [[DEF2]], 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_7:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF4]], [[DEF10]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_6]], 0, 0, 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   [[DS_READ_B128_gfx9_1:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 1024, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
-  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_8:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF5]], [[DEF7]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_7]], 0, 0, 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   [[DS_READ_B128_gfx9_2:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 2048, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
   ; CHECK-NEXT:   [[DS_READ_B128_gfx9_3:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 3072, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
   ; CHECK-NEXT:   [[DS_READ_B128_gfx9_4:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 4096, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
   ; CHECK-NEXT:   [[DS_READ_B128_gfx9_5:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 5120, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
-  ; CHECK-NEXT:   [[DEF2:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF6]], [[DEF8]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_8]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[DS_READ_B128_gfx9_6:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 6144, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
+  ; CHECK-NEXT:   [[DS_READ_B128_gfx9_7:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 7168, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF3]], [[DEF7]], [[DEF]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_1:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF4]], [[DEF8]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_2:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF5]], [[DEF9]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_1]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[DEF:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF6]], [[DEF10]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_2]], 0, 0, 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_ADD_I32 [[S_MOV_B32_]], 1, implicit-def dead $scc
   ; CHECK-NEXT:   S_CMP_LT_I32 [[S_MOV_B32_]], [[COPY1]], implicit-def $scc
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_3:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF3]], [[DEF8]], [[DEF1]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_4:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF3]], [[DEF9]], [[DEF2]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_5:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF4]], [[DEF9]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_3]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_6:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF4]], [[DEF10]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_4]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_7:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF5]], [[DEF10]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_5]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_8:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF5]], [[DEF7]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_6]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[DEF1:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF6]], [[DEF7]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_7]], 0, 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[DEF2:%[0-9]+]]:vreg_128_align2 = V_MFMA_F32_16X16X32_BF16_vgprcd_e64 [[DEF6]], [[DEF8]], [[V_MFMA_F32_16X16X32_BF16_vgprcd_e64_8]], 0, 0, 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   [[DEF3:%[0-9]+]]:av_128_align2 = COPY [[DS_READ_B128_gfx9_]]
   ; CHECK-NEXT:   [[DEF4:%[0-9]+]]:av_128_align2 = COPY [[DS_READ_B128_gfx9_1]]
   ; CHECK-NEXT:   [[DEF5:%[0-9]+]]:av_128_align2 = COPY [[DS_READ_B128_gfx9_2]]
-  ; CHECK-NEXT:   [[DS_READ_B128_gfx9_6:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 6144, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
-  ; CHECK-NEXT:   [[DS_READ_B128_gfx9_7:%[0-9]+]]:av_128_align2 = DS_READ_B128_gfx9 [[V_LSHL_ADD_U32_e64_]], 7168, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !0, addrspace 3)
   ; CHECK-NEXT:   [[DEF6:%[0-9]+]]:av_128_align2 = COPY [[DS_READ_B128_gfx9_3]]
   ; CHECK-NEXT:   [[DEF7:%[0-9]+]]:av_128_align2 = COPY [[DS_READ_B128_gfx9_4]]
   ; CHECK-NEXT:   [[DEF8:%[0-9]+]]:av_128_align2 = COPY [[DS_READ_B128_gfx9_5]]
