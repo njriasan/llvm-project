@@ -9,8 +9,8 @@
 /// Cost estimates for DS reads that carry an !amdgpu.lds.access annotation
 /// (see AMDGPUUsage.md for the annotation itself). The per-subtarget family
 /// laws turn its lane offsets into the LDS pipeline cycles of the final
-/// instruction, which the sched model uses as the instruction's LDS
-/// occupancy. Without an annotation the cost is unknown and callers keep
+/// instruction, which the sched model adds to the instruction's
+/// latency. Without an annotation the cost is unknown and callers keep
 /// the default sched model.
 ///
 //===----------------------------------------------------------------------===//

@@ -5,10 +5,10 @@
 # RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx942 -passes=post-mi-sched -debug-only=machine-scheduler %s -filetype=null 2>&1 | FileCheck --check-prefixes=CHECK,DEFAULT %s
 # REQUIRES: asserts
 
-# DS reads with an !amdgpu.lds.access annotation occupy HWLGKM for their LDS
-# cycles under the gfx950 bank-conflict laws, and keep the
-# WriteLDS latency (5). Reads without a usable annotation, and other
-# subtargets, keep WriteLDS (one cycle of HWLGKM).
+# DS reads with an !amdgpu.lds.access annotation add their LDS cycles under
+# the gfx950 bank-conflict laws to the WriteLDS latency (5), and hold HWLGKM
+# for one cycle like WriteLDS. Reads without a usable annotation, and other
+# subtargets, keep WriteLDS.
 
 --- |
   define void @b64_free() { ret void }
@@ -86,10 +86,10 @@ body: |
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b64_free:%bb.0
     ; CHECK: SU(0): {{.*}}DS_READ_B64_gfx9
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=7 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +2x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !1, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -100,10 +100,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b64_32way:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=69 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +64x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !3, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -127,10 +127,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b64_padded:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=9 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +4x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !5, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -141,10 +141,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b64_unpadded:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=21 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +16x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !8, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -155,10 +155,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b64_pad_swz:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=18 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +13x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !13, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -169,10 +169,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b128_unswizzled:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=21 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +16x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ_B128_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !9, addrspace 3)
     $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -183,10 +183,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b128_swizzled:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=9 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +4x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ_B128_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !11, addrspace 3)
     $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -197,10 +197,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: b32_2way:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=9 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +4x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2 = DS_READ_B32_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s32), !amdgpu.lds.access !16, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -211,10 +211,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: u8_free:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=7 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +2x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2 = DS_READ_U8_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s8), !amdgpu.lds.access !18, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -225,10 +225,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: read2_b64_padded:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=13 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +8x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2_B64_gfx9 $vgpr0, 0, 4, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !20, addrspace 3), (load (s64), !amdgpu.lds.access !20, addrspace 3)
     $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -239,10 +239,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: read2_b64_conflicted:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=69 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +64x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2ST64_B64_gfx9 $vgpr0, 0, 1, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !24, addrspace 3), (load (s64), !amdgpu.lds.access !24, addrspace 3)
     $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -254,10 +254,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: read2_b64_max:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=133 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +128x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2_B64_gfx9 $vgpr0, 0, 1, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !30, addrspace 3), (load (s64), !amdgpu.lds.access !30, addrspace 3)
     $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
@@ -309,10 +309,10 @@ body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
     ; CHECK-LABEL: full_width_swizzle:%bb.0
-    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; GFX950: SU(1): Data Latency=7 Reg=$vgpr2
+    ; DEFAULT: SU(1): Data Latency=5 Reg=$vgpr2
     ; CHECK: Scheduling SU(0)
-    ; GFX950: HWLGKM +2x1u
-    ; DEFAULT: HWLGKM +1x1u
+    ; CHECK: HWLGKM +1x1u
     $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !28, addrspace 3)
     $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
 ...
