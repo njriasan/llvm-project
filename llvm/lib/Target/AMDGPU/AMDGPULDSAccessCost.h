@@ -20,9 +20,9 @@
 ///
 /// encoded as !{!{c, b_0, ..., b_{n-1}}, !{g_0, ...}, !{s_0, p_0, ...},
 /// !{m_0, b_0, h_0, ...}}. From it, the per-subtarget family laws give the
-/// LDS pipeline cycles of the final instruction, which the sched model uses as
-/// the instruction's LDS occupancy. Without an annotation the cost is unknown
-/// and callers keep the default sched model.
+/// LDS pipeline cycles of the final instruction, which the sched model adds to
+/// the instruction's latency. Without an annotation the cost is unknown and
+/// callers keep the default sched model.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -85,10 +85,10 @@ constexpr unsigned MaxAnnotatedDSReadCycles = 64;
 /// \p MI, or nullptr if there is none or the operands disagree.
 const MDNode *getLDSAccessAnnotation(const MachineInstr &MI);
 
-/// LDS occupancy of the DS read \p MI: its LDS pipeline cycles, clamped
-/// to MaxAnnotatedDSReadCycles, or 0 if \p MI has no usable annotation. Only
-/// the gfx950 sched model queries it. Results are cached per (annotation,
-/// opcode) in the function's SIMachineFunctionInfo.
+/// LDS pipeline cycles of the DS read \p MI, clamped to
+/// MaxAnnotatedDSReadCycles, or 0 if \p MI has no usable annotation. Only the
+/// gfx950 sched model queries it. Results are cached per (annotation, opcode)
+/// in the function's SIMachineFunctionInfo.
 unsigned getAnnotatedDSReadCycles(const MachineInstr &MI);
 
 } // namespace AMDGPU
