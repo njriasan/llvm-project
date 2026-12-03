@@ -1,0 +1,16 @@
+# RUN: not --crash llc -mtriple=amdgpu12.50 --passes='machine-function(verify)' -filetype=null %s 2>&1 | FileCheck -implicit-check-not="Bad machine code" %s
+
+# Only the _lo half shares an encoding with the 64-bit constant register.
+# The _hi half is a different source, so this reads the constant bus three
+# times, which is over the limit of two.
+
+# CHECK: *** Bad machine code: VOP* instruction violates constant bus restriction ***
+# CHECK-NEXT: - function:    flat_scratch_base_hi_and_64
+# CHECK: $vgpr0_vgpr1, $sgpr2 = V_MAD_U64_U32_e64 $src_flat_scratch_base_hi, $sgpr0, $src_flat_scratch_base, 0, implicit $exec
+---
+name: flat_scratch_base_hi_and_64
+body: |
+  bb.0:
+    liveins: $sgpr0
+    $vgpr0_vgpr1, $sgpr2 = V_MAD_U64_U32_e64 $src_flat_scratch_base_hi, $sgpr0, $src_flat_scratch_base, 0, implicit $exec
+...
