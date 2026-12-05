@@ -61,14 +61,28 @@
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
+#include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/InitializePasses.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "si-load-store-opt"
+
+// When the scheduling model says a ds_read2_b64 costs more than two
+// ds_read_b64, pairing only pays off through register allocation and
+// scheduling side effects. Those only show up when the function is close to a
+// register limit, so pairs are formed only in such functions: when the
+// estimated vector register pressure is above 120% of the budget, or at most
+// 12 registers above an occupancy step. The estimate is taken before
+// scheduling and register allocation, which usually lower the pressure, so
+// these thresholds lie above the limits.
+static constexpr unsigned DSRead2B64KeepPressurePct = 120;
+static constexpr unsigned DSRead2B64KeepOccupancyMargin = 12;
 
 namespace {
 enum InstClassEnum {
@@ -208,12 +222,21 @@ class SILoadStoreOptimizer {
   using MemInfoMap = DenseMap<MachineInstr *, MemAddress>;
 
 private:
+  MachineFunction *MF = nullptr;
   const GCNSubtarget *STM = nullptr;
   const SIInstrInfo *TII = nullptr;
   const SIRegisterInfo *TRI = nullptr;
   MachineRegisterInfo *MRI = nullptr;
   AliasAnalysis *AA = nullptr;
   bool OptimizeAgain;
+  // False when two ds_read_b64 must not be merged (ds_read2_b64 is the more
+  // expensive form and no register limit is in sight).
+  bool FormDSRead2B64 = true;
+
+  bool isDSRead2B64Slow() const;
+  std::optional<unsigned> estimateMaxVectorPressure() const;
+  bool shouldFormDSRead2B64() const;
+  void unmergeDSRead2B64(MachineInstr &MI);
 
   bool canSwapInstructions(const DenseSet<Register> &ARegDefs,
                            const DenseSet<Register> &ARegUses,
@@ -1304,6 +1327,9 @@ SILoadStoreOptimizer::checkAndPrepareMerge(CombineInfo &CI,
       return nullptr;
   }
 
+  if (CI.InstClass == DS_READ && CI.EltSize == 8 && !FormDSRead2B64)
+    return nullptr;
+
   DenseSet<Register> RegDefs;
   DenseSet<Register> RegUses;
   CombineInfo *Where;
@@ -1379,6 +1405,189 @@ SILoadStoreOptimizer::checkAndPrepareMerge(CombineInfo &CI,
   }
 
   return Where;
+}
+
+// Estimate the maximum number of live 32-bit vector registers (VGPR, AGPR and
+// AV classes together) at any point of the function, from SSA liveness. This
+// runs before LiveIntervals exist, so it is computed directly: block live-out
+// sets from the SSA def-use chains, then a backward scan of each block.
+// Returns std::nullopt if the live sets would be too large to build cheaply.
+std::optional<unsigned>
+SILoadStoreOptimizer::estimateMaxVectorPressure() const {
+  // Number the vector virtual registers densely.
+  constexpr unsigned NoIdx = ~0u;
+  SmallVector<unsigned, 0> Idx(MRI->getNumVirtRegs(), NoIdx);
+  SmallVector<unsigned, 0> Weight;
+  for (unsigned I = 0, E = MRI->getNumVirtRegs(); I < E; ++I) {
+    Register R = Register::index2VirtReg(I);
+    if (MRI->reg_nodbg_empty(R))
+      continue;
+    // Not isVectorRegister(), which excludes the AV classes.
+    const TargetRegisterClass *RC = MRI->getRegClassOrNull(R);
+    if (!RC || !SIRegisterInfo::hasVectorRegisters(RC))
+      continue;
+    Idx[I] = Weight.size();
+    Weight.push_back(TRI->getRegSizeInBits(*RC) / 32);
+  }
+  const unsigned NumRegs = Weight.size();
+  const unsigned NumBlocks = MF->getNumBlockIDs();
+  // Two live sets per block; stay within a few MiB.
+  constexpr uint64_t MaxSetBits = uint64_t(1) << 24;
+  if (uint64_t(NumBlocks) * NumRegs > MaxSetBits)
+    return std::nullopt;
+  auto VecIdx = [&](const MachineOperand &MO) {
+    return MO.isReg() && MO.getReg().isVirtual() && !MO.isDebug()
+               ? Idx[MO.getReg().virtRegIndex()]
+               : NoIdx;
+  };
+
+  // SSA liveness per register: walk back from each use to the definition.
+  // Every (register, block) pair is marked at most once.
+  std::vector<BitVector> LiveIn(NumBlocks, BitVector(NumRegs)),
+      LiveOut(NumBlocks, BitVector(NumRegs));
+  SmallVector<const MachineBasicBlock *> Worklist;
+  for (unsigned I = 0, E = MRI->getNumVirtRegs(); I < E; ++I) {
+    const unsigned V = Idx[I];
+    if (V == NoIdx)
+      continue;
+    Register R = Register::index2VirtReg(I);
+    const MachineInstr *DefMI = MRI->getUniqueVRegDef(R);
+    if (!DefMI)
+      continue;
+    const MachineBasicBlock *DefMBB = DefMI->getParent();
+    auto MarkLiveIn = [&](const MachineBasicBlock *MBB) {
+      if (MBB != DefMBB && !LiveIn[MBB->getNumber()].test(V)) {
+        LiveIn[MBB->getNumber()].set(V);
+        Worklist.push_back(MBB);
+      }
+    };
+    auto MarkLiveOut = [&](const MachineBasicBlock *MBB) {
+      LiveOut[MBB->getNumber()].set(V);
+      MarkLiveIn(MBB);
+    };
+    for (const MachineOperand &MO : MRI->use_nodbg_operands(R)) {
+      const MachineInstr &UseMI = *MO.getParent();
+      if (UseMI.isPHI())
+        MarkLiveOut(UseMI.getOperand(MO.getOperandNo() + 1).getMBB());
+      else
+        MarkLiveIn(UseMI.getParent());
+    }
+    while (!Worklist.empty())
+      for (const MachineBasicBlock *Pred :
+           Worklist.pop_back_val()->predecessors())
+        MarkLiveOut(Pred);
+  }
+
+  unsigned Max = 0;
+  for (const MachineBasicBlock &MBB : *MF) {
+    BitVector &Live = LiveOut[MBB.getNumber()];
+    unsigned Cur = 0;
+    for (unsigned V : Live.set_bits())
+      Cur += Weight[V];
+    Max = std::max(Max, Cur);
+    for (const MachineInstr &MI : reverse(MBB)) {
+      if (MI.isPHI())
+        break;
+      for (const MachineOperand &MO : MI.operands()) {
+        unsigned V = VecIdx(MO);
+        if (V != NoIdx && MO.isDef() && Live.test(V)) {
+          Live.reset(V);
+          Cur -= Weight[V];
+        }
+      }
+      for (const MachineOperand &MO : MI.operands()) {
+        unsigned V = VecIdx(MO);
+        if (V != NoIdx && MO.isUse() && !Live.test(V)) {
+          Live.set(V);
+          Cur += Weight[V];
+        }
+      }
+      Max = std::max(Max, Cur);
+    }
+  }
+  return Max;
+}
+
+// Whether the scheduling model gives one ds_read2_b64 a higher reciprocal
+// throughput than the two ds_read_b64 it replaces. This only considers the
+// encodings without M0, which are the ones unmergeDSRead2B64 handles.
+bool SILoadStoreOptimizer::isDSRead2B64Slow() const {
+  if (STM->ldsRequiresM0Init())
+    return false;
+  TargetSchedModel SchedModel;
+  SchedModel.init(STM);
+  return SchedModel.computeReciprocalThroughput(AMDGPU::DS_READ2_B64_gfx9) >
+         2 * SchedModel.computeReciprocalThroughput(AMDGPU::DS_READ_B64_gfx9);
+}
+
+// When ds_read2_b64 is the more expensive form, decide for the whole function
+// whether pairs of ds_read_b64 may be merged. Merging changes register
+// allocation and scheduling only through the 128-bit tuple it creates, and that
+// only helps near a register limit:
+//  - over the budget, where not merging can move or add spill code;
+//  - just above an occupancy step, which the scheduler can reach with the
+//    pairs, but where the extra load parallelism of unmerged loads can make
+//    it give up that occupancy target and fall back to a much worse schedule.
+bool SILoadStoreOptimizer::shouldFormDSRead2B64() const {
+  // The pair is one instruction (8 bytes) shorter.
+  if (MF->getFunction().hasMinSize())
+    return true;
+  std::optional<unsigned> RP = estimateMaxVectorPressure();
+  if (!RP)
+    return true;
+  auto [MaxVGPRs, MaxAGPRs] = STM->getMaxNumVectorRegs(MF->getFunction());
+  unsigned Budget = MaxVGPRs + MaxAGPRs;
+  if (uint64_t(*RP) * 100 > uint64_t(DSRead2B64KeepPressurePct) * Budget) {
+    LLVM_DEBUG(dbgs() << "Forming ds_read2_b64: pressure " << *RP << " of "
+                      << Budget << "\n");
+    return true;
+  }
+  unsigned BlockSize =
+      MF->getInfo<SIMachineFunctionInfo>()->getDynamicVGPRBlockSize();
+  if (*RP > DSRead2B64KeepOccupancyMargin &&
+      STM->getOccupancyWithNumVGPRs(*RP - DSRead2B64KeepOccupancyMargin,
+                                    BlockSize) >
+          STM->getOccupancyWithNumVGPRs(*RP, BlockSize)) {
+    LLVM_DEBUG(dbgs() << "Forming ds_read2_b64: pressure " << *RP
+                      << " is close to an occupancy step\n");
+    return true;
+  }
+  LLVM_DEBUG(dbgs() << "Not forming ds_read2_b64: pressure " << *RP << " of "
+                    << Budget << "\n");
+  return false;
+}
+
+// Instruction selection forms ds_read2_b64 for 16-byte LDS loads that are only
+// 8-byte aligned. Turn such a load back into two ds_read_b64 so that it is
+// subject to the same decision as pairs formed here.
+void SILoadStoreOptimizer::unmergeDSRead2B64(MachineInstr &MI) {
+  const MachineOperand *Dst = TII->getNamedOperand(MI, AMDGPU::OpName::vdst);
+  const MachineOperand *Addr = TII->getNamedOperand(MI, AMDGPU::OpName::addr);
+  const MachineMemOperand *MMO = *MI.memoperands_begin();
+  int64_t Off0 =
+      TII->getNamedOperand(MI, AMDGPU::OpName::offset0)->getImm() * 8;
+  const TargetRegisterClass *SubRC = TRI->getSubRegisterClass(
+      MRI->getRegClass(Dst->getReg()), AMDGPU::sub0_sub1);
+  assert(SubRC && "128-bit vector class without a 64-bit subclass");
+
+  MachineBasicBlock &MBB = *MI.getParent();
+  const DebugLoc &DL = MI.getDebugLoc();
+  Register Halves[2];
+  for (unsigned H = 0; H < 2; ++H) {
+    Halves[H] = MRI->createVirtualRegister(SubRC);
+    BuildMI(MBB, MI, DL, TII->get(AMDGPU::DS_READ_B64_gfx9), Halves[H])
+        .addReg(Addr->getReg(), getUndefRegState(Addr->isUndef()),
+                Addr->getSubReg())
+        .addImm(Off0 + 8 * H)
+        .addImm(0) // gds
+        .addMemOperand(MF->getMachineMemOperand(MMO, 8 * H, uint64_t(8)));
+  }
+  BuildMI(MBB, MI, DL, TII->get(AMDGPU::REG_SEQUENCE), Dst->getReg())
+      .addReg(Halves[0])
+      .addImm(AMDGPU::sub0_sub1)
+      .addReg(Halves[1])
+      .addImm(AMDGPU::sub2_sub3);
+  MI.eraseFromParent();
 }
 
 // Copy the merged load result from DestReg to the original dest regs of CI and
@@ -2946,6 +3155,7 @@ bool SILoadStoreOptimizerLegacy::runOnMachineFunction(MachineFunction &MF) {
 }
 
 bool SILoadStoreOptimizer::run(MachineFunction &MF) {
+  this->MF = &MF;
   STM = &MF.getSubtarget<GCNSubtarget>();
   if (!STM->loadStoreOptEnabled())
     return false;
@@ -2958,6 +3168,40 @@ bool SILoadStoreOptimizer::run(MachineFunction &MF) {
   LLVM_DEBUG(dbgs() << "Running SILoadStoreOptimizer\n");
 
   bool Modified = false;
+
+  FormDSRead2B64 = true;
+  if (isDSRead2B64Slow()) {
+    // ds_read2_b64 that ISel formed from one 16-byte load: contiguous halves.
+    SmallVector<MachineInstr *> ISelRead2;
+    bool HasB64Read = false;
+    for (MachineBasicBlock &MBB : MF) {
+      for (MachineInstr &MI : MBB) {
+        if (MI.getOpcode() == AMDGPU::DS_READ_B64_gfx9 ||
+            MI.getOpcode() == AMDGPU::DS_READ2ST64_B64_gfx9) {
+          HasB64Read = true;
+        } else if (MI.getOpcode() == AMDGPU::DS_READ2_B64_gfx9) {
+          HasB64Read = true;
+          if (TII->getNamedOperand(MI, AMDGPU::OpName::vdst)
+                  ->getReg()
+                  .isVirtual() &&
+              !TII->getNamedOperand(MI, AMDGPU::OpName::gds)->getImm() &&
+              TII->getNamedOperand(MI, AMDGPU::OpName::offset1)->getImm() ==
+                  TII->getNamedOperand(MI, AMDGPU::OpName::offset0)->getImm() +
+                      1 &&
+              MI.hasOneMemOperand() && !MI.hasOrderedMemoryRef() &&
+              (*MI.memoperands_begin())->getSize() == LocationSize::precise(16))
+            ISelRead2.push_back(&MI);
+        }
+      }
+    }
+    if (HasB64Read)
+      FormDSRead2B64 = shouldFormDSRead2B64();
+    if (!FormDSRead2B64) {
+      for (MachineInstr *MI : ISelRead2)
+        unmergeDSRead2B64(*MI);
+      Modified |= !ISelRead2.empty();
+    }
+  }
 
   // Contains the list of instructions for which constant offsets are being
   // promoted to the IMM. This is tracked for an entire block at time.

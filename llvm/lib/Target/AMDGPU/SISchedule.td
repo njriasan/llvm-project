@@ -360,6 +360,15 @@ def : InstRW<[WriteMFMAScale_16X16X128_F8F6F4, MIMFMARead],
 def : InstRW<[WriteMFMAScale_32X32X64_F8F6F4,  MIMFMARead],
         (instregex "^V_MFMA(_SCALE)?_.32_32X32X64_F8F6F4")>;
 
+// ds_read2_b64 and ds_read2st64_b64 keep the LDS pipeline busy four times as
+// long as one ds_read_b64 (8 cycles per wave versus 2).
+def GFX950WriteDSRead2B64 : SchedWriteRes<[HWLGKM]> {
+  let Latency = 5;
+  let ReleaseAtCycles = [4];
+  let RetireOOO = 1;
+}
+def : InstRW<[GFX950WriteDSRead2B64], (instregex "^DS_READ2(ST64)?_B64")>;
+
 } // End SchedModel = SIDPGFX950FullSpeedModel
 
 
