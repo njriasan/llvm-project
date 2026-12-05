@@ -5818,9 +5818,9 @@ bool SIInstrInfo::physRegUsesConstantBus(const MachineOperand &RegOp) const {
   if (RegOp.isImplicit())
     return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::M0;
 
-  // SGPRs use the constant bus
+  // SGPRs and the 64-bit aperture registers use the constant bus
   return AMDGPU::SReg_32RegClass.contains(Reg) ||
-         AMDGPU::SReg_64RegClass.contains(Reg);
+         AMDGPU::SReg_64_EncodableRegClass.contains(Reg);
 }
 
 bool SIInstrInfo::regUsesConstantBus(const MachineOperand &RegOp,

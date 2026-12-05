@@ -1,0 +1,30 @@
+# RUN: not --crash llc -mtriple=amdgpu9.00 --passes='machine-function(verify)' -filetype=null %s 2>&1 | FileCheck -implicit-check-not="Bad machine code" %s
+
+# A 64-bit aperture register uses the constant bus, like its 32-bit _lo half.
+# Reading the same aperture register twice counts once.
+
+---
+name: aperture_vgpr
+body: |
+  bb.0:
+    liveins: $vgpr2_vgpr3
+    $vgpr0_vgpr1 = V_ADD_F64_e64 0, $src_private_base, 0, $vgpr2_vgpr3, 0, 0, implicit $mode, implicit $exec
+...
+
+---
+name: aperture_twice
+body: |
+  bb.0:
+    $vgpr0_vgpr1 = V_ADD_F64_e64 0, $src_private_base, 0, $src_private_base, 0, 0, implicit $mode, implicit $exec
+...
+
+# CHECK: *** Bad machine code: VOP* instruction violates constant bus restriction ***
+# CHECK-NEXT: - function: aperture_sgpr
+# CHECK: $vgpr0_vgpr1 = V_ADD_F64_e64 0, $src_private_base, 0, $sgpr0_sgpr1, 0, 0, implicit $mode, implicit $exec
+---
+name: aperture_sgpr
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1
+    $vgpr0_vgpr1 = V_ADD_F64_e64 0, $src_private_base, 0, $sgpr0_sgpr1, 0, 0, implicit $mode, implicit $exec
+...
