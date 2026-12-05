@@ -6268,6 +6268,11 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
       if (usesConstantBus(MRI, MO, MI.getDesc().operands()[OpIdx])) {
         if (MO.isReg()) {
           SGPRUsed = MO.getReg();
+          // A 64-bit constant register (aperture, flat scratch base) has the
+          // same encoding as its _lo half, so both are one source.
+          if (SGPRUsed.isPhysical() && RI.isConstant(SGPRUsed))
+            if (MCRegister Lo = RI.getSubReg(SGPRUsed, AMDGPU::sub0))
+              SGPRUsed = Lo;
           if (!llvm::is_contained(SGPRsUsed, SGPRUsed)) {
             ++ConstantBusCount;
             SGPRsUsed.push_back(SGPRUsed);
