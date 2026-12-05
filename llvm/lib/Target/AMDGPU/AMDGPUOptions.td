@@ -344,6 +344,10 @@ defm : ValueField<"amdgpu-long-branch-factor", "double", "1.0",
 // GCNPreRAOptimizations.cpp
 defm : BoolField<"amdgpu-anti-hints", "true",
   "Enable register allocation anti-hints">;
+defm : BoolField<"amdgpu-occupancy-cse", "false",
+  "After scheduling, merge identical instructions while register pressure stays within the budget of the function's occupancy">;
+defm : ValueField<"amdgpu-occupancy-cse-vgpr-reserve", "unsigned", "8",
+  "VGPRs that amdgpu-occupancy-cse leaves free below the occupancy budget">;
 
 // GCNRegPressure.cpp
 defm : BoolField<"amdgpu-print-rp-downward", "false",
