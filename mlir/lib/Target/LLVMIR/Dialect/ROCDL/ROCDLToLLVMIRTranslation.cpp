@@ -260,6 +260,41 @@ public:
         i->setMetadata("amdgpu.no.fine.grained.memory",
                        llvm::MDNode::get(llvmContext, {}));
     }
+    if (dialect->getLdsAccessAttrHelper().getName() == attribute.getName()) {
+      auto parts = dyn_cast<ArrayAttr>(attribute.getValue());
+      if (!parts || parts.size() != 4)
+        return op->emitOpError(
+            "rocdl.lds_access must be an array of four i32 arrays");
+      llvm::Type *i32 = llvm::Type::getInt32Ty(llvmContext);
+      SmallVector<llvm::Metadata *, 4> tuples;
+      for (auto [index, part] : llvm::enumerate(parts)) {
+        auto values = dyn_cast<DenseI32ArrayAttr>(part);
+        if (!values)
+          return op->emitOpError(
+              "rocdl.lds_access must be an array of four i32 arrays");
+        // Same shape rules as the LLVM IR verifier.
+        size_t size = values.size();
+        if ((index == 0 && size != 6 && size != 7) ||
+            (index == 2 && size % 2) || (index == 3 && size % 3))
+          return op->emitOpError("rocdl.lds_access needs 6 or 7 lane values, "
+                                 "(shift, pad) pairs and (mask, base, shift) "
+                                 "triples");
+        for (size_t j = 0; index == 3 && j < size; j += 3) {
+          int64_t m = values[j], b = values[j + 1], h = values[j + 2];
+          if (m < 1 || b < 0 || h < 0 || m + b + h > 32)
+            return op->emitOpError("rocdl.lds_access swizzle out of range");
+        }
+        SmallVector<llvm::Metadata *, 8> elts;
+        for (int32_t v : values.asArrayRef())
+          elts.push_back(llvm::ConstantAsMetadata::get(
+              llvm::ConstantInt::get(i32, static_cast<uint32_t>(v))));
+        tuples.push_back(llvm::MDNode::get(llvmContext, elts));
+      }
+      llvm::MDNode *node = llvm::MDNode::get(llvmContext, tuples);
+      for (llvm::Instruction *i : instructions)
+        if (isa<llvm::LoadInst, llvm::StoreInst>(i))
+          i->setMetadata(llvm::LLVMContext::MD_amdgpu_lds_access, node);
+    }
     if (dialect->getIgnoreDenormalModeAttrHelper().getName() ==
         attribute.getName()) {
       op->emitWarning("rocdl.ignore_denormal_mode is deprecated; use "

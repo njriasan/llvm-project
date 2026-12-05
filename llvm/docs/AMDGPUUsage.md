@@ -3274,6 +3274,54 @@ arguments.
 %val = load i32, ptr %in, align 4, !amdgpu.last.use !{}
 ```
 
+(amdgpu_lds_access)=
+
+### '`amdgpu.lds.access`' Metadata
+
+A performance hint on a load or store in the local (LDS) address space that
+describes where each lane's address sits relative to a wave-uniform base. It
+never affects legality or semantics: a wrong annotation can only produce a
+worse cost estimate. Passes that cannot preserve it drop it.
+
+The presence of the metadata asserts that for every dynamic execution of the
+instruction, and for each wave executing it, there are integers `U` and `K`
+that are uniform across the active lanes and multiples of 4, such that the
+byte address of every active lane `t` is `(U + (K ^ off_w(t))) mod 2^32`,
+where `w` is the wave's index within the workgroup. `K` is 0 unless the
+padding and swizzle tuples are empty; it lets a producer leave out an offset
+it only knows at run time, which permutes the banks and dwords the lanes
+touch without changing which lanes conflict. The operand is a tuple of four
+tuples of `i32`:
+
+```text
+!{ !{c, b_0, ..., b_{n-1}}, !{g_0, ..., g_{k-1}},
+   !{s_0, p_0, ..., s_{m-1}, p_{m-1}}, !{m_0, b_0, h_0, ..., m_{r-1}, b_{r-1}, h_{r-1}} }
+
+X_w(t)   = c ^ (^ of b_i for each set bit i of t) ^ (^ of g_j for each set bit j of w)
+P(x)     = x + sum_k ((x >> s_k) << p_k)
+sigma(x) = x ^ ((x & ((2^m - 1) << (b + h))) >> h)
+off_w(t) = sigma_{r-1}(... sigma_0(P(X_w(t))))
+```
+
+The first tuple holds lane 0's offset and one XOR basis per lane-id bit
+(`n` is the log2 of the wavefront size), the second one basis per wave-id
+bit, the third optional padding pairs, and the fourth optional swizzles.
+Empty tuples are the identity.
+
+On gfx950, the scheduling model uses the annotation of `ds_read_b32`,
+`ds_read_u8`, `ds_read_b64`, `ds_read_b128`, `ds_read2_b64` and
+`ds_read2st64_b64` to compute the bank conflicts of the final instruction
+and from them how many cycles the instruction occupies the LDS. Instructions
+without an annotation keep the default cost.
+
+```llvm
+; Lane t reads 8 bytes at 8 * t.
+%v = load <2 x i32>, ptr addrspace(3) %p, align 8, !amdgpu.lds.access !0
+!0 = !{!1, !2, !2, !2}
+!1 = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
+!2 = !{}
+```
+
 ### '`amdgpu.no.remote.memory`' Metadata
 
 Asserts a memory operation does not access bytes in host memory, or

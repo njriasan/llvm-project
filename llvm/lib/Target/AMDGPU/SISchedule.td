@@ -206,6 +206,32 @@ def WriteCopy : SchedWriteVariant<[
     SchedVar<PredIsVGPR64Copy, [Write64Bit]>,
     SchedVar<NoSchedPred, [WriteSALU]>]>;
 
+// DS reads with an !amdgpu.lds.access annotation occupy the LDS for the cycles
+// that the subtarget's measured bank-conflict laws give for the annotated lane
+// addresses (AMDGPULDSAccessCost). One write per cycle count in
+// [MinAnnotatedDSReadCycles, MaxAnnotatedDSReadCycles]; reads without a usable
+// annotation keep WriteLDS.
+defvar MinAnnotatedLDSCycles = 2;
+defvar MaxAnnotatedLDSCycles = 64;
+foreach Cyc = !range(MinAnnotatedLDSCycles, !add(MaxAnnotatedLDSCycles, 1)) in {
+  def WriteLDSAnnotated # Cyc : SchedWrite;
+  def PredLDSAnnotated # Cyc : SchedPredicate<
+    "TII->getAnnotatedDSReadCycles(*MI) == " # Cyc>;
+}
+
+// Unannotated reads, the common case, resolve on the first predicate.
+def PredLDSUnannotated : SchedPredicate<
+  "TII->getAnnotatedDSReadCycles(*MI) == 0">;
+
+def WriteLDSRead : SchedWriteVariant<
+  !listconcat(
+    [SchedVar<PredLDSUnannotated, [WriteLDS]>],
+    !foreach(Cyc, !range(MinAnnotatedLDSCycles,
+                         !add(MaxAnnotatedLDSCycles, 1)),
+             SchedVar<!cast<SchedPredicate>("PredLDSAnnotated" # Cyc),
+                      [!cast<SchedWrite>("WriteLDSAnnotated" # Cyc)]>),
+    [SchedVar<NoSchedPred, [WriteLDS]>])>;
+
 // Check if any matrix inputs are interpreted as f8 in an f8f6f4 mfma
 // instruction.
 def PredIsF8_MFMA_SCALE : SchedPredicate<[{
@@ -359,6 +385,16 @@ def : InstRW<[WriteMFMAScale_16X16X128_F8F6F4, MIMFMARead],
        (instregex "^V_MFMA(_SCALE)?_.32_16X16X128_F8F6F4")>;
 def : InstRW<[WriteMFMAScale_32X32X64_F8F6F4,  MIMFMARead],
         (instregex "^V_MFMA(_SCALE)?_.32_32X32X64_F8F6F4")>;
+
+// Annotated reads keep the WriteLDS latency; only their LDS occupancy changes.
+foreach Cyc = !range(MinAnnotatedLDSCycles, !add(MaxAnnotatedLDSCycles, 1)) in
+let ReleaseAtCycles = [Cyc] in
+def : HWWriteRes<!cast<SchedWrite>("WriteLDSAnnotated" # Cyc), [HWLGKM], 5>;
+
+// DS reads with a measured cycle law; see AMDGPU::getDSReadFamily.
+def : InstRW<[WriteLDSRead],
+    (instregex "^DS_READ_(B32|B64|B128|U8)(_gfx9)?$",
+               "^DS_READ2(ST64)?_B64(_gfx9)?$")>;
 
 } // End SchedModel = SIDPGFX950FullSpeedModel
 

@@ -123,11 +123,15 @@ struct MMOMetadata {
   AAMDNodes AAInfo;
   const MDNode *Ranges = nullptr;
   const MDNode *MemCacheHint = nullptr;
+  /// !amdgpu.lds.access lane-address annotation (a performance hint).
+  const MDNode *LDSAccess = nullptr;
 
   MMOMetadata() = default;
   MMOMetadata(const AAMDNodes &AAInfo, const MDNode *Ranges = nullptr,
-              const MDNode *MemCacheHint = nullptr)
-      : AAInfo(AAInfo), Ranges(Ranges), MemCacheHint(MemCacheHint) {}
+              const MDNode *MemCacheHint = nullptr,
+              const MDNode *LDSAccess = nullptr)
+      : AAInfo(AAInfo), Ranges(Ranges), MemCacheHint(MemCacheHint),
+        LDSAccess(LDSAccess) {}
 };
 
 //===----------------------------------------------------------------------===//
@@ -196,6 +200,7 @@ private:
   AAMDNodes AAInfo;
   const MDNode *Ranges;
   const MDNode *MemCacheHint;
+  const MDNode *LDSAccess;
 
 public:
   /// Construct a MachineMemOperand object with the specified PtrInfo, flags,
@@ -286,6 +291,14 @@ public:
   /// Return the cache hint metadata for the memory reference.
   const MDNode *getMemCacheHint() const { return MemCacheHint; }
 
+  /// Return the !amdgpu.lds.access lane-address annotation, if any.
+  const MDNode *getLDSAccess() const { return LDSAccess; }
+
+  /// Return all IR metadata of the memory reference.
+  MMOMetadata getMetadata() const {
+    return MMOMetadata(AAInfo, Ranges, MemCacheHint, LDSAccess);
+  }
+
   /// Returns the synchronization scope ID for this memory operation.
   SyncScope::ID getSyncScopeID() const {
     return static_cast<SyncScope::ID>(AtomicInfo.SSID);
@@ -356,6 +369,9 @@ public:
   /// Unset the cache hint metadata.
   void clearMemCacheHint() { MemCacheHint = nullptr; }
 
+  /// Unset the LDS lane-address annotation.
+  void clearLDSAccess() { LDSAccess = nullptr; }
+
   /// Support for operator<<.
   /// @{
   LLVM_ABI void print(raw_ostream &OS, ModuleSlotTracker &MST,
@@ -374,6 +390,7 @@ public:
            LHS.getAAInfo() == RHS.getAAInfo() &&
            LHS.getRanges() == RHS.getRanges() &&
            LHS.getMemCacheHint() == RHS.getMemCacheHint() &&
+           LHS.getLDSAccess() == RHS.getLDSAccess() &&
            LHS.getAlign() == RHS.getAlign() &&
            LHS.getAddrSpace() == RHS.getAddrSpace() &&
            LHS.getSuccessOrdering() == RHS.getSuccessOrdering() &&

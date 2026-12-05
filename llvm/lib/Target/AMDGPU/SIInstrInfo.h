@@ -1407,6 +1407,10 @@ public:
     return !RI.isSGPRReg(MRI, Dest);
   }
 
+  /// LDS pipeline cycles of a DS read derived from its !amdgpu.lds.access
+  /// annotation, or 0 if it has no usable annotation.
+  unsigned getAnnotatedDSReadCycles(const MachineInstr &MI) const;
+
   bool hasVGPRUses(const MachineInstr &MI) const {
     const MachineFunction &MF = *MI.getMF();
     const MachineRegisterInfo &MRI = MF.getRegInfo();
