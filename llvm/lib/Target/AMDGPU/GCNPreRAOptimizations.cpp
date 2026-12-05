@@ -22,6 +22,16 @@
 /// although the same shall be possible with other register classes and
 /// instructions if necessary.
 ///
+/// With -amdgpu-occupancy-cse, the pass also merges identical instructions that
+/// MachineCSE kept apart, typically cheap ones whose earlier copy is not in an
+/// immediate predecessor. MachineCSE runs before scheduling and cannot know
+/// whether extending a live range costs occupancy or spills. Here the schedule
+/// and the function's occupancy are final, so a merge is kept only if the
+/// register pressure of every block whose live registers grow still fits the
+/// budget of that occupancy.
+/// Merging runs before anti-hints are computed so that they see the final
+/// code, and leaves a reserve of VGPRs for the allocator to honor them.
+///
 /// This pass also adds register allocation hints to COPY.
 /// The hints will be post-processed by SIRegisterInfo::getRegAllocationHints.
 /// When using True16, we often see COPY moving a 16-bit value between a VGPR_32
@@ -33,12 +43,20 @@
 #include "GCNPreRAOptimizations.h"
 #include "AMDGPU.h"
 #include "GCNPreRAAntiHints.h"
+#include "GCNRegPressure.h"
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIInstrInfo.h"
+#include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DepthFirstIterator.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/Register.h"
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/InitializePasses.h"
@@ -46,6 +64,11 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-pre-ra-optimizations"
+
+STATISTIC(NumOccupancyCSE, "Number of instructions merged within the "
+                           "occupancy register budget");
+STATISTIC(NumOccupancyCSERejected,
+          "Number of merges rolled back for exceeding the occupancy budget");
 
 namespace {
 
@@ -55,14 +78,42 @@ private:
   const SIRegisterInfo *TRI;
   MachineRegisterInfo *MRI;
   LiveIntervals *LIS;
+  MachineDominatorTree *MDT;
+  MachineLoopInfo *MLI;
   TargetSchedModel SchedModel;
 
   bool processReg(Register Reg);
+
+  // Occupancy-budgeted CSE.
+  bool isOccupancyCSECandidate(const MachineInstr &MI) const;
+  bool haveSameOperandValues(const MachineInstr &Keep,
+                             const MachineInstr &Dup) const;
+  bool isSafeAcrossLoopExit(const MachineInstr &Keep,
+                            const MachineInstr &Dup) const;
+  GCNRegPressure getBlockMaxPressure(const MachineBasicBlock &MBB) const;
+  DenseMap<const MachineInstr *, GCNRegPressure>
+  getBlockPressureProfile(const MachineBasicBlock &MBB) const;
+  bool fitsBudget(const GCNRegPressure &RP) const;
+  bool blockFitsBudget(const MachineBasicBlock &MBB) const;
+  bool tryMergeWithinBudget(MachineInstr &Keep, ArrayRef<MachineInstr *> Dups);
+  bool cseWithinOccupancyBudget(MachineFunction &MF);
+
+  const GCNSubtarget *ST = nullptr;
+  const MachineFunction *CurMF = nullptr;
+  unsigned BudgetOccupancy = 0;
+  unsigned VGPRReserve = 0;
+  bool ModeIsWritten = false;
+  SmallPtrSet<const MachineBasicBlock *, 8> BlocksWritingExec;
+  DenseMap<const MachineBasicBlock *,
+           DenseMap<const MachineInstr *, GCNRegPressure>>
+      Profiles;
   void hintTrue16Copy(const MachineInstr &MI);
   bool optimizeBVHStack(MachineInstr &MI);
 
 public:
-  GCNPreRAOptimizationsImpl(LiveIntervals *LS) : LIS(LS) {}
+  GCNPreRAOptimizationsImpl(LiveIntervals *LS, MachineDominatorTree *DT,
+                            MachineLoopInfo *LI)
+      : LIS(LS), MDT(DT), MLI(LI) {}
   bool run(MachineFunction &MF);
 };
 
@@ -80,6 +131,8 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<LiveIntervalsWrapperPass>();
+    AU.addRequired<MachineDominatorTreeWrapperPass>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
     AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
@@ -89,6 +142,8 @@ public:
 INITIALIZE_PASS_BEGIN(GCNPreRAOptimizationsLegacy, DEBUG_TYPE,
                       "AMDGPU Pre-RA optimizations", false, false)
 INITIALIZE_PASS_DEPENDENCY(LiveIntervalsWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_END(GCNPreRAOptimizationsLegacy, DEBUG_TYPE,
                     "Pre-RA optimizations", false, false)
 
@@ -230,14 +285,19 @@ bool GCNPreRAOptimizationsLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
   LiveIntervals *LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
-  return GCNPreRAOptimizationsImpl(LIS).run(MF);
+  MachineDominatorTree *MDT =
+      &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+  MachineLoopInfo *MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  return GCNPreRAOptimizationsImpl(LIS, MDT, MLI).run(MF);
 }
 
 PreservedAnalyses
 GCNPreRAOptimizationsPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
   LiveIntervals *LIS = &MFAM.getResult<LiveIntervalsAnalysis>(MF);
-  GCNPreRAOptimizationsImpl(LIS).run(MF);
+  MachineDominatorTree *MDT = &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
+  MachineLoopInfo *MLI = &MFAM.getResult<MachineLoopAnalysis>(MF);
+  GCNPreRAOptimizationsImpl(LIS, MDT, MLI).run(MF);
   return PreservedAnalyses::all();
 }
 
@@ -306,6 +366,12 @@ bool GCNPreRAOptimizationsImpl::run(MachineFunction &MF) {
   MRI = &MF.getRegInfo();
   TRI = ST.getRegisterInfo();
 
+  bool Changed = false;
+
+  // Merge before computing anti-hints so that they see the final code.
+  if (ST.getCLOpts().occupancy_cse)
+    Changed |= cseWithinOccupancyBudget(MF);
+
   // Anti-hints only steer register allocation, so they do not count as a
   // modification of the function.
   if (ST.getCLOpts().anti_hints) {
@@ -313,8 +379,6 @@ bool GCNPreRAOptimizationsImpl::run(MachineFunction &MF) {
     AMDGPU::HazardContext HCtx{TII, TRI, MRI, LIS, &ST, &SchedModel};
     AMDGPU::applyAntiHintRules(MF, HCtx);
   }
-
-  bool Changed = false;
 
   for (unsigned I = 0, E = MRI->getNumVirtRegs(); I != E; ++I) {
     Register Reg = Register::index2VirtReg(I);
@@ -352,5 +416,361 @@ bool GCNPreRAOptimizationsImpl::run(MachineFunction &MF) {
     }
   }
 
+  return Changed;
+}
+
+bool GCNPreRAOptimizationsImpl::isOccupancyCSECandidate(
+    const MachineInstr &MI) const {
+  if (MI.isDebugInstr() || MI.isPHI() || MI.isCopyLike() ||
+      MI.isImplicitDef() || MI.isTerminator() || MI.isCall() ||
+      MI.isInlineAsm() || MI.isBundled() || MI.mayLoadOrStore() ||
+      MI.hasUnmodeledSideEffects() || MI.isConvergent() ||
+      MI.mayRaiseFPException() || MI.getNumExplicitDefs() != 1)
+    return false;
+
+  const MachineOperand &Def = MI.getOperand(0);
+  if (!Def.isReg() || !Def.getReg().isVirtual() || Def.getSubReg() ||
+      !MRI->hasOneDef(Def.getReg()))
+    return false;
+
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg() || !MO.getReg() || &MO == &Def)
+      continue;
+    if (MO.isTied())
+      return false;
+    Register Reg = MO.getReg();
+    if (MO.isDef()) {
+      // Only dead implicit physical defs (e.g. SCC) may go away with MI.
+      if (Reg.isVirtual() || !MO.isDead())
+        return false;
+      continue;
+    }
+    if (Reg.isVirtual())
+      continue;
+    if (MRI->isConstantPhysReg(Reg))
+      continue;
+    // The value of a VALU result in a lane depends on EXEC, which is checked
+    // per block in tryMergeWithinBudget.
+    if (Reg == AMDGPU::EXEC)
+      continue;
+    if (Reg == AMDGPU::MODE && !ModeIsWritten)
+      continue;
+    return false;
+  }
+  return true;
+}
+
+// Whether every virtual register operand of Keep and Dup reads the same value.
+bool GCNPreRAOptimizationsImpl::haveSameOperandValues(
+    const MachineInstr &Keep, const MachineInstr &Dup) const {
+  SlotIndex KeepIdx = LIS->getInstructionIndex(Keep);
+  SlotIndex DupIdx = LIS->getInstructionIndex(Dup);
+  for (const MachineOperand &MO : Keep.uses()) {
+    if (!MO.isReg() || !MO.getReg().isVirtual())
+      continue;
+    const LiveInterval &LI = LIS->getInterval(MO.getReg());
+    const VNInfo *KeepVN = LI.Query(KeepIdx).valueIn();
+    if (!KeepVN || KeepVN != LI.Query(DupIdx).valueIn())
+      return false;
+  }
+  return true;
+}
+
+// A lane leaves a loop with a divergent exit while others keep iterating, and
+// a VALU result keeps, per lane, the value of that lane's last iteration. Dup
+// after the loop computes the same value only if Keep's operands do not change
+// inside the loop; a uniform operand updated by later iterations would not.
+bool GCNPreRAOptimizationsImpl::isSafeAcrossLoopExit(
+    const MachineInstr &Keep, const MachineInstr &Dup) const {
+  if (!Keep.readsRegister(AMDGPU::EXEC, TRI))
+    return true;
+  const MachineLoop *Outer = nullptr;
+  for (const MachineLoop *L = MLI->getLoopFor(Keep.getParent());
+       L && !L->contains(Dup.getParent()); L = L->getParentLoop())
+    Outer = L;
+  if (!Outer)
+    return true;
+  SlotIndex KeepIdx = LIS->getInstructionIndex(Keep);
+  for (const MachineOperand &MO : Keep.uses()) {
+    if (!MO.isReg() || !MO.getReg().isVirtual())
+      continue;
+    const VNInfo *VN = LIS->getInterval(MO.getReg()).Query(KeepIdx).valueIn();
+    if (!VN || Outer->contains(LIS->getMBBFromIndex(VN->def)))
+      return false;
+  }
+  return true;
+}
+
+GCNRegPressure GCNPreRAOptimizationsImpl::getBlockMaxPressure(
+    const MachineBasicBlock &MBB) const {
+  auto NonDbg = make_filter_range(
+      MBB, [](const MachineInstr &MI) { return !MI.isDebugInstr(); });
+  if (NonDbg.begin() == NonDbg.end())
+    return GCNRegPressure();
+  GCNUpwardRPTracker RPT(*LIS);
+  RPT.reset(MBB.back());
+  for (const MachineInstr &MI : reverse(MBB)) {
+    if (!MI.isDebugInstr())
+      RPT.recede(MI);
+  }
+  return RPT.getMaxPressure();
+}
+
+// Register pressure after each instruction of MBB, plus the block's live-ins
+// under the null key.
+DenseMap<const MachineInstr *, GCNRegPressure>
+GCNPreRAOptimizationsImpl::getBlockPressureProfile(
+    const MachineBasicBlock &MBB) const {
+  DenseMap<const MachineInstr *, GCNRegPressure> Profile;
+  auto NonDbg = make_filter_range(
+      MBB, [](const MachineInstr &MI) { return !MI.isDebugInstr(); });
+  if (NonDbg.begin() == NonDbg.end())
+    return Profile;
+  GCNUpwardRPTracker RPT(*LIS);
+  RPT.reset(MBB.back());
+  for (const MachineInstr &MI : reverse(MBB)) {
+    if (MI.isDebugInstr())
+      continue;
+    Profile[&MI] = RPT.getPressure();
+    RPT.recede(MI);
+  }
+  Profile[nullptr] = RPT.getPressure();
+  return Profile;
+}
+
+static bool rpNotGreater(const GCNRegPressure &New, const GCNRegPressure &Old) {
+  return New.getSGPRNum() <= Old.getSGPRNum() &&
+         New.getArchVGPRNum() <= Old.getArchVGPRNum() &&
+         New.getAGPRNum() <= Old.getAGPRNum() &&
+         New.getVGPRNum(true) <= Old.getVGPRNum(true);
+}
+
+bool GCNPreRAOptimizationsImpl::fitsBudget(const GCNRegPressure &RP) const {
+  const MachineFunction &MF = *CurMF;
+  GCNRPTarget Target(BudgetOccupancy, MF, RP);
+  if (!Target.satisfied())
+    return false;
+  bool Unified = ST->hasGFX90AInsts();
+  return RP.getArchVGPRNum() + VGPRReserve <= Target.getMaxVGPRs() &&
+         (!Unified || RP.getVGPRNum(true) + VGPRReserve <=
+                          ST->getMaxNumVGPRs(BudgetOccupancy,
+                                             MF.getInfo<SIMachineFunctionInfo>()
+                                                 ->getDynamicVGPRBlockSize()));
+}
+
+// The instantaneous pressure undercounts what the allocator needs when live
+// intervals fragment the register file, so also require the greedy allocation
+// estimate that the scheduler's live interval stage uses to fit.
+bool GCNPreRAOptimizationsImpl::blockFitsBudget(
+    const MachineBasicBlock &MBB) const {
+  if (!fitsBudget(getBlockMaxPressure(MBB)))
+    return false;
+  if (MBB.empty())
+    return true;
+  GCNRPTracker::LiveRegSet LiveIns =
+      getLiveRegs(LIS->getMBBStartIdx(&MBB), *LIS, *MRI);
+  unsigned GreedyVGPRs = estimateGreedyVGPRPressure(MBB.begin(), MBB.end(),
+                                                    LiveIns, *LIS, *MRI, *TRI);
+  GCNRPTarget Target(BudgetOccupancy, *CurMF, GCNRegPressure());
+  return GreedyVGPRs + VGPRReserve <= Target.getMaxVGPRs();
+}
+
+// Replace each of Dups with Keep's value, then roll all of them back unless
+// every block where Keep's live range grows still fits the occupancy budget,
+// or has no higher pressure at any point than before (as when the operands of
+// Dups now die earlier).
+bool GCNPreRAOptimizationsImpl::tryMergeWithinBudget(
+    MachineInstr &Keep, ArrayRef<MachineInstr *> Dups) {
+  Register KeepReg = Keep.getOperand(0).getReg();
+  const TargetRegisterClass *RC = MRI->getRegClass(KeepReg);
+
+  struct Removed {
+    MachineInstr *MI;
+    MachineBasicBlock *MBB;
+    MachineBasicBlock::iterator InsertPt;
+    Register Reg;
+    SmallVector<MachineOperand *, 8> Uses;
+  };
+  SmallVector<Removed, 4> Merged;
+  SmallVector<Register, 8> Regs = {KeepReg};
+  for (MachineInstr *Dup : Dups) {
+    Register DupReg = Dup->getOperand(0).getReg();
+    if (MRI->getRegClass(DupReg) != RC)
+      return false;
+    Removed R{Dup, Dup->getParent(), std::next(Dup->getIterator()), DupReg, {}};
+    for (MachineOperand &MO : MRI->use_operands(DupReg))
+      R.Uses.push_back(&MO);
+    Merged.push_back(std::move(R));
+    Regs.push_back(DupReg);
+    for (const MachineOperand &MO : Dup->uses())
+      if (MO.isReg() && MO.getReg().isVirtual() &&
+          !is_contained(Regs, MO.getReg()))
+        Regs.push_back(MO.getReg());
+  }
+
+  auto RecomputeAll = [&]() {
+    for (Register Reg : Regs) {
+      if (LIS->hasInterval(Reg))
+        LIS->removeInterval(Reg);
+      if (!MRI->reg_nodbg_empty(Reg))
+        LIS->createAndComputeVirtRegInterval(Reg);
+    }
+  };
+
+  LiveRange OldKeepRange(LIS->getInterval(KeepReg));
+  for (Removed &R : Merged) {
+    LIS->RemoveMachineInstrFromMaps(*R.MI);
+    R.MBB->remove(R.MI);
+    for (MachineOperand *MO : R.Uses) {
+      MO->setReg(KeepReg);
+      MO->setIsKill(false);
+    }
+  }
+  RecomputeAll();
+
+  // Live registers only grow where Keep's live range was extended.
+  bool Fits = true;
+  SmallPtrSet<const MachineBasicBlock *, 8> Checked;
+  for (const LiveRange::Segment &S : LIS->getInterval(KeepReg)) {
+    for (SlotIndex Idx = S.start; Fits && Idx < S.end;) {
+      const MachineBasicBlock *MBB = LIS->getMBBFromIndex(Idx);
+      SlotIndex End = LIS->getMBBEndIdx(MBB);
+      const LiveRange::Segment *Old = OldKeepRange.getSegmentContaining(Idx);
+      bool Grows = !Old || Old->end < std::min(End, S.end);
+      // The pressure model does not see registers clobbered by calls. A loop
+      // that contains none of Dups gains a live value but saves nothing; even
+      // within budget, that can keep a loop-carried value from sharing its
+      // register, and the copy then waits early on loads still in flight.
+      const MachineLoop *L = Grows ? MLI->getLoopFor(MBB) : nullptr;
+      if (Grows &&
+          (any_of(*MBB, [](const MachineInstr &MI) { return MI.isCall(); }) ||
+           (L && none_of(Merged, [&](const Removed &R) {
+              return L->contains(R.MBB);
+            })))) {
+        Fits = false;
+        break;
+      }
+      if (Grows && Checked.insert(MBB).second && !blockFitsBudget(*MBB)) {
+        const auto &OldProfile = Profiles[MBB];
+        Fits = all_of(getBlockPressureProfile(*MBB), [&](const auto &P) {
+          auto It = OldProfile.find(P.first);
+          return It != OldProfile.end() && rpNotGreater(P.second, It->second);
+        });
+      }
+      Idx = End;
+    }
+  }
+
+  if (!Fits) {
+    for (Removed &R : reverse(Merged)) {
+      R.MBB->insert(R.InsertPt, R.MI);
+      LIS->InsertMachineInstrInMaps(*R.MI);
+      for (MachineOperand *MO : R.Uses)
+        MO->setReg(R.Reg);
+    }
+    RecomputeAll();
+    ++NumOccupancyCSERejected;
+    return false;
+  }
+
+  MRI->clearKillFlags(KeepReg);
+  for (Removed &R : Merged) {
+    LLVM_DEBUG(dbgs() << "Occupancy CSE: " << printReg(R.Reg) << " -> "
+                      << printReg(KeepReg) << " in "
+                      << printMBBReference(*R.MBB) << '\n');
+    R.MBB->getParent()->deleteMachineInstr(R.MI);
+    ++NumOccupancyCSE;
+  }
+  // Pressure may have dropped anywhere the removed operands were live.
+  for (auto &[MBB, Profile] : Profiles)
+    Profile = getBlockPressureProfile(*MBB);
+  return true;
+}
+
+bool GCNPreRAOptimizationsImpl::cseWithinOccupancyBudget(MachineFunction &MF) {
+  ST = &MF.getSubtarget<GCNSubtarget>();
+  CurMF = &MF;
+  const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
+  // The scheduler has settled on this occupancy; never trade it away.
+  BudgetOccupancy = MFI.getOccupancy();
+  VGPRReserve = ST->getCLOpts().occupancy_cse_vgpr_reserve;
+
+  ModeIsWritten = false;
+  BlocksWritingExec.clear();
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB) {
+      if (MI.modifiesRegister(AMDGPU::MODE, TRI))
+        ModeIsWritten = true;
+      // Structured control flow changes EXEC only in terminators and at the
+      // start of join blocks, keeping every lane that reaches an instruction
+      // active at its dominating definitions. Any other write (e.g. whole
+      // wave mode) can break that, so leave such blocks alone.
+      if (!MI.isTerminator() && MI.modifiesRegister(AMDGPU::EXEC, TRI))
+        BlocksWritingExec.insert(&MBB);
+    }
+  }
+
+  Profiles.clear();
+  for (const MachineBasicBlock &MBB : MF)
+    Profiles[&MBB] = getBlockPressureProfile(MBB);
+
+  bool Changed = false;
+  for (unsigned Round = 0; Round < 4; ++Round) {
+    DenseMap<MachineInstr *, SmallVector<MachineInstr *, 2>,
+             MachineInstrExpressionTrait>
+        Groups;
+    for (MachineBasicBlock *MBB : depth_first(&MF))
+      for (MachineInstr &MI : *MBB)
+        if (isOccupancyCSECandidate(MI))
+          Groups[&MI].push_back(&MI);
+
+    // Merge every duplicate that an instruction dominates at once, so that
+    // their shared operands can die; if that does not fit, merge them one at
+    // a time, deepest loop first.
+    SmallPtrSet<MachineInstr *, 16> Done;
+    bool Progress = false;
+    for (auto &[Key, Insts] : Groups) {
+      if (Insts.size() < 2)
+        continue;
+      for (MachineInstr *Keep : Insts) {
+        if (Done.contains(Keep))
+          continue;
+        SmallVector<MachineInstr *, 4> Dups;
+        for (MachineInstr *Dup : Insts) {
+          if (Dup == Keep || Done.contains(Dup) || !MDT->dominates(Keep, Dup) ||
+              !haveSameOperandValues(*Keep, *Dup) ||
+              !isSafeAcrossLoopExit(*Keep, *Dup))
+            continue;
+          if (Dup->readsRegister(AMDGPU::EXEC, TRI) &&
+              (BlocksWritingExec.contains(Keep->getParent()) ||
+               BlocksWritingExec.contains(Dup->getParent())))
+            continue;
+          Dups.push_back(Dup);
+        }
+        if (Dups.empty())
+          continue;
+        if (tryMergeWithinBudget(*Keep, Dups)) {
+          Done.insert_range(Dups);
+          Progress = true;
+          continue;
+        }
+        if (Dups.size() == 1)
+          continue;
+        stable_sort(Dups, [&](MachineInstr *A, MachineInstr *B) {
+          return MLI->getLoopDepth(A->getParent()) >
+                 MLI->getLoopDepth(B->getParent());
+        });
+        for (MachineInstr *Dup : Dups) {
+          if (tryMergeWithinBudget(*Keep, Dup)) {
+            Done.insert(Dup);
+            Progress = true;
+          }
+        }
+      }
+    }
+    Changed |= Progress;
+    if (!Progress)
+      break;
+  }
   return Changed;
 }
