@@ -982,6 +982,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   unevaluated operand, such as glibc's `assert` in `decltype` at namespace
   scope.
 
+- Non-viable candidates for a call without an object argument, such as
+  `S::f(...)` naming static member functions, are now ordered by the quality of
+  their argument conversions, as candidates for free functions already were.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
