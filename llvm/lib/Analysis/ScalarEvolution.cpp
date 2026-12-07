@@ -4060,9 +4060,83 @@ void ScalarEvolution::getPoisonGeneratingValues(
     Result.insert(SU->getValue());
 }
 
+namespace {
+/// Whether canReuseInstruction may drop poison-generating annotations below an
+/// instruction on the path to the reused instruction.
+enum class DropAnnotations { Never, UnlessAddRec, Always };
+} // namespace
+
+/// Return whether annotations can be dropped below the operands of \p I, given
+/// that \p Parent applies to \p I itself. The SCEV of \p I can rely on facts
+/// that those annotations provide, such as a known zero bit that simplifies a
+/// mask, or no-wrap flags that let an extension be pushed into its operand.
+static DropAnnotations getOperandDropAnnotations(const Instruction *I,
+                                                 DropAnnotations Parent,
+                                                 const DataLayout &DL) {
+  // Extensions, divisions and min/max use the operand's no-wrap flags and
+  // range. These only come from IR flags for an addrec, which takes them from
+  // its increment.
+  auto Extend = [&] { return std::min(Parent, DropAnnotations::UnlessAddRec); };
+  switch (I->getOpcode()) {
+  case Instruction::Add:
+  case Instruction::Sub:
+  case Instruction::Mul:
+  case Instruction::Trunc:
+    return Parent;
+  case Instruction::Shl:
+    return isa<ConstantInt>(I->getOperand(1)) ? Parent : DropAnnotations::Never;
+  case Instruction::PHI:
+    return Parent == DropAnnotations::Always ? Parent : DropAnnotations::Never;
+  case Instruction::ZExt:
+  case Instruction::UDiv:
+  case Instruction::URem:
+    return Extend();
+  case Instruction::LShr:
+    return isa<ConstantInt>(I->getOperand(1)) ? Extend()
+                                              : DropAnnotations::Never;
+  case Instruction::And: {
+    // A mask of contiguous bits is modeled exactly. For other masks, SCEV uses
+    // the known bits of the operand.
+    const APInt *Mask;
+    if (match(I->getOperand(1), m_APInt(Mask)) && Mask->isShiftedMask())
+      return Extend();
+    return DropAnnotations::Never;
+  }
+  case Instruction::SExt:
+    // The SCEV of a sign-extended sub uses the nsw flag of the sub directly.
+    if (match(I->getOperand(0), m_NSWSub(m_Value(), m_Value())))
+      return DropAnnotations::Never;
+    return Extend();
+  case Instruction::AShr:
+    return isa<ConstantInt>(I->getOperand(1)) ? Extend()
+                                              : DropAnnotations::Never;
+  case Instruction::Xor:
+    // A bitwise not is modeled as -1 - x.
+    return match(I->getOperand(1), m_AllOnes()) ? Parent
+                                                : DropAnnotations::Never;
+  case Instruction::Call:
+    if (isa<MinMaxIntrinsic>(I))
+      return Extend();
+    return DropAnnotations::Never;
+  case Instruction::GetElementPtr: {
+    // Narrower indices are sign extended.
+    unsigned IndexWidth = DL.getIndexTypeSizeInBits(I->getType());
+    if (all_of(drop_begin(I->operands()), [&](const Use &Op) {
+          return isa<Constant>(Op) ||
+                 Op->getType()->getScalarSizeInBits() == IndexWidth;
+        }))
+      return Parent;
+    return Extend();
+  }
+  default:
+    return DropAnnotations::Never;
+  }
+}
+
 bool ScalarEvolution::canReuseInstruction(
     const SCEV *S, Instruction *I,
-    SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts) {
+    SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts,
+    const Instruction *OrToAdd) {
   // If the instruction cannot be poison, it's always safe to reuse.
   if (programUndefinedIfPoison(I))
     return true;
@@ -4074,15 +4148,22 @@ bool ScalarEvolution::canReuseInstruction(
   SmallPtrSet<const Value *, 8> PoisonVals;
   getPoisonGeneratingValues(PoisonVals, S);
 
-  SmallVector<Value *> Worklist;
-  SmallPtrSet<Value *, 8> Visited;
-  Worklist.push_back(I);
+  // Dropping annotations is only safe if each instruction between them and I
+  // computes the same SCEV without them. Revisit a value if a later path to it
+  // allows less than the paths it was reached on before.
+  SmallVector<std::pair<Value *, DropAnnotations>> Worklist;
+  SmallDenseMap<Value *, DropAnnotations, 16> Visited;
+  Worklist.emplace_back(I, DropAnnotations::Always);
   unsigned NumVisitedInsts = 0;
   const unsigned InstLimit = std::max<unsigned>(16, S->getExpressionSize());
   while (!Worklist.empty()) {
-    Value *V = Worklist.pop_back_val();
-    if (!Visited.insert(V).second)
-      continue;
+    auto [V, Drop] = Worklist.pop_back_val();
+    auto [It, FirstVisit] = Visited.try_emplace(V, Drop);
+    if (!FirstVisit) {
+      if (It->second <= Drop)
+        continue;
+      It->second = Drop;
+    }
 
     // Either the value can't be poison, or the S would also be poison if it
     // is.
@@ -4090,7 +4171,7 @@ bool ScalarEvolution::canReuseInstruction(
       continue;
 
     // Avoid walking large instruction graphs.
-    if (++NumVisitedInsts > InstLimit)
+    if (FirstVisit && ++NumVisitedInsts > InstLimit)
       return false;
 
     auto *I = dyn_cast<Instruction>(V);
@@ -4101,7 +4182,7 @@ bool ScalarEvolution::canReuseInstruction(
     // can't replace an arbitrary add with disjoint or, even if we drop the
     // flag. We would need to convert the or into an add.
     if (auto *PDI = dyn_cast<PossiblyDisjointInst>(I))
-      if (PDI->isDisjoint())
+      if (PDI->isDisjoint() && I != OrToAdd)
         return false;
 
     // FIXME: Ignore vscale, even though it technically could be poison. Do this
@@ -4115,10 +4196,17 @@ bool ScalarEvolution::canReuseInstruction(
       return false;
 
     // If the instruction can't create poison, we can recurse to its operands.
-    if (I->hasPoisonGeneratingAnnotations())
-      DropPoisonGeneratingInsts.push_back(I);
+    if (I->hasPoisonGeneratingAnnotations()) {
+      if (Drop == DropAnnotations::Never)
+        return false;
+      if (FirstVisit)
+        DropPoisonGeneratingInsts.push_back(I);
+    }
 
-    llvm::append_range(Worklist, I->operands());
+    if (I != OrToAdd)
+      Drop = getOperandDropAnnotations(I, Drop, getDataLayout());
+    for (Value *Op : I->operands())
+      Worklist.emplace_back(Op, Drop);
   }
   return true;
 }
