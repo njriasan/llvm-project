@@ -958,13 +958,19 @@ unsigned getBitOp2(unsigned Opc) {
   switch (Opc) {
   default:
     return 0;
+  // The VOPD component table maps the e32 and e64 forms to the same logical
+  // opcode, so both must convert to BITOP2.
   case AMDGPU::V_AND_B32_e32:
+  case AMDGPU::V_AND_B32_e64:
     return 0x40;
   case AMDGPU::V_OR_B32_e32:
+  case AMDGPU::V_OR_B32_e64:
     return 0x54;
   case AMDGPU::V_XOR_B32_e32:
+  case AMDGPU::V_XOR_B32_e64:
     return 0x14;
   case AMDGPU::V_XNOR_B32_e32:
+  case AMDGPU::V_XNOR_B32_e64:
     return 0x41;
   }
 }
