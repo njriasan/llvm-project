@@ -206,7 +206,7 @@ def WriteCopy : SchedWriteVariant<[
     SchedVar<PredIsVGPR64Copy, [Write64Bit]>,
     SchedVar<NoSchedPred, [WriteSALU]>]>;
 
-// DS reads with an !amdgpu.lds.access annotation occupy the LDS for the cycles
+// DS reads with an !amdgpu.lds.access annotation take longer by the LDS cycles
 // that the subtarget's measured bank-conflict laws give for the annotated lane
 // addresses (AMDGPULDSAccessCost). One write per cycle count in
 // [MinAnnotatedDSReadCycles, MaxAnnotatedDSReadCycles]; reads without a usable
@@ -386,10 +386,15 @@ def : InstRW<[WriteMFMAScale_16X16X128_F8F6F4, MIMFMARead],
 def : InstRW<[WriteMFMAScale_32X32X64_F8F6F4,  MIMFMARead],
         (instregex "^V_MFMA(_SCALE)?_.32_32X32X64_F8F6F4")>;
 
-// Annotated reads keep the WriteLDS latency; only their LDS occupancy changes.
+// Annotated reads hold HWLGKM for one cycle, like WriteLDS, and their LDS
+// cycles add to the WriteLDS latency. HWLGKM is buffered, so a longer
+// ReleaseAtCycles would only feed the critical-resource heuristics, which
+// run before the latency heuristic and move reads next to their consumers.
+// The LDS is shared by the four SIMDs of a CU, so with all four issuing, a
+// read waits about its own cycle count, in issue cycles, for its result.
 foreach Cyc = !range(MinAnnotatedLDSCycles, !add(MaxAnnotatedLDSCycles, 1)) in
-let ReleaseAtCycles = [Cyc] in
-def : HWWriteRes<!cast<SchedWrite>("WriteLDSAnnotated" # Cyc), [HWLGKM], 5>;
+def : HWWriteRes<!cast<SchedWrite>("WriteLDSAnnotated" # Cyc), [HWLGKM],
+                 !add(5, Cyc)>;
 
 // DS reads with a measured cycle law; see AMDGPU::getDSReadFamily.
 def : InstRW<[WriteLDSRead],
