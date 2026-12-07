@@ -390,6 +390,7 @@ private:
   void visitAllocTokenMetadata(Instruction &I, MDNode *MD);
   void visitInlineHistoryMetadata(Instruction &I, MDNode *MD);
   void visitMemCacheHintMetadata(Instruction &I, MDNode *MD);
+  void visitAMDGPULDSAccessMetadata(Instruction &I, MDNode *MD);
 
 #define HANDLE_SPECIALIZED_MDNODE_LEAF(CLASS) void visit##CLASS(const CLASS &N);
 #include "llvm/IR/Metadata.def"
@@ -6118,6 +6119,41 @@ void Verifier::visitInlineHistoryMetadata(Instruction &I, MDNode *MD) {
   }
 }
 
+void Verifier::visitAMDGPULDSAccessMetadata(Instruction &I, MDNode *MD) {
+  Check((isa<LoadInst, StoreInst, CallBase>(I)),
+        "!amdgpu.lds.access is only valid on loads, stores and calls", &I);
+  Check(MD->getNumOperands() == 4,
+        "!amdgpu.lds.access must have four operands (lanes, waves, pad, swz)",
+        MD);
+  SmallVector<const MDTuple *, 4> Parts;
+  for (const MDOperand &Op : MD->operands()) {
+    const auto *Part = dyn_cast_or_null<MDTuple>(Op.get());
+    Check(Part, "!amdgpu.lds.access operands must be tuples", MD);
+    for (const MDOperand &E : Part->operands()) {
+      auto *CI = mdconst::dyn_extract_or_null<ConstantInt>(E);
+      Check(CI && CI->getType()->isIntegerTy(32),
+            "!amdgpu.lds.access tuple elements must be i32 constants", MD);
+    }
+    Parts.push_back(Part);
+  }
+  unsigned NumLanes = Parts[0]->getNumOperands();
+  Check(NumLanes == 6 || NumLanes == 7,
+        "!amdgpu.lds.access lanes must hold a constant and 5 or 6 bases", MD);
+  Check(Parts[2]->getNumOperands() % 2 == 0,
+        "!amdgpu.lds.access pad must hold (shift, pad) pairs", MD);
+  Check(Parts[3]->getNumOperands() % 3 == 0,
+        "!amdgpu.lds.access swz must hold (mask, base, shift) triples", MD);
+  for (unsigned J = 0; J + 2 < Parts[3]->getNumOperands(); J += 3) {
+    auto Get = [&](unsigned K) {
+      return mdconst::extract<ConstantInt>(Parts[3]->getOperand(J + K))
+          ->getSExtValue();
+    };
+    int64_t M = Get(0), B = Get(1), H = Get(2);
+    Check(M >= 1 && B >= 0 && H >= 0 && B + H + M <= 32,
+          "!amdgpu.lds.access swz entry out of range", MD);
+  }
+}
+
 void Verifier::visitMemCacheHintMetadata(Instruction &I, MDNode *MD) {
   Check(I.mayReadOrWriteMemory(),
         "!mem.cache_hint is only valid on memory operations", &I);
@@ -6442,6 +6478,9 @@ void Verifier::visitInstruction(Instruction &I) {
       break;
     case LLVMContext::MD_mem_cache_hint:
       visitMemCacheHintMetadata(I, MD);
+      break;
+    case LLVMContext::MD_amdgpu_lds_access:
+      visitAMDGPULDSAccessMetadata(I, MD);
       break;
     default:
       if (Kind == MDAMDGPUExpectedActiveLanes) {

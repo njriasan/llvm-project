@@ -3771,6 +3771,7 @@ bool MIParser::parseMachineMemoryOperand(MachineMemOperand *&Dest) {
   AAMDNodes AAInfo;
   MDNode *Range = nullptr;
   MDNode *MemCacheHint = nullptr;
+  MDNode *LDSAccess = nullptr;
   while (consumeIfPresent(MIToken::comma)) {
     switch (Token.kind()) {
     case MIToken::kw_align: {
@@ -3827,18 +3828,24 @@ bool MIParser::parseMachineMemoryOperand(MachineMemOperand *&Dest) {
       if (parseMDNode(MemCacheHint))
         return true;
       break;
+    case MIToken::md_amdgpu_lds_access:
+      lex();
+      if (parseMDNode(LDSAccess))
+        return true;
+      break;
     // TODO: Report an error on duplicate metadata nodes.
     default:
       return error("expected 'align' or '!tbaa' or '!alias.scope' or "
                    "'!noalias' or '!range' or '!mem.cache_hint' or "
-                   "'!noalias.addrspace'");
+                   "'!amdgpu.lds.access' or '!noalias.addrspace'");
     }
   }
   if (expectAndConsume(MIToken::rparen))
     return true;
-  Dest = MF.getMachineMemOperand(Ptr, Flags, MemoryType, Align(BaseAlignment),
-                                 MMOMetadata(AAInfo, Range, MemCacheHint), SSID,
-                                 Order, FailureOrder);
+  Dest = MF.getMachineMemOperand(
+      Ptr, Flags, MemoryType, Align(BaseAlignment),
+      MMOMetadata(AAInfo, Range, MemCacheHint, LDSAccess), SSID, Order,
+      FailureOrder);
   return false;
 }
 

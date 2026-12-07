@@ -56,6 +56,8 @@ void MachineModuleSlotTracker::collectMachineFunctionMetadata(
           Metadata.push_back(N);
         if (const MDNode *N = MMO->getMemCacheHint())
           Metadata.push_back(N);
+        if (const MDNode *N = MMO->getLDSAccess())
+          Metadata.push_back(N);
       }
     }
 

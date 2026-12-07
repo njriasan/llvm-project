@@ -204,6 +204,8 @@ def ROCDL_Dialect : Dialect {
      "::mlir::UnitAttr":$last_use,
      "::mlir::UnitAttr":$no_remote_memory,
      "::mlir::UnitAttr":$no_fine_grained_memory,
+     // !amdgpu.lds.access: [lanes, waves, pad, swz] as four i32 arrays.
+     "::mlir::ArrayAttr":$lds_access,
      // Deprecated: use `ignore_denormal_mode` on `llvm.atomicrmw` instead.
      "::mlir::UnitAttr":$ignore_denormal_mode
   );

@@ -25,3 +25,35 @@ llvm.func @rocdl_deprecated_ignore_denormal_mode(%ptr: !llvm.ptr<1>, %data: f32)
   llvm.atomicrmw fadd %ptr, %data monotonic {rocdl.ignore_denormal_mode} : !llvm.ptr<1>, f32
   llvm.return
 }
+
+// -----
+
+llvm.func @lds_access_wrong_arity(%ptr: !llvm.ptr<3>) -> i32 {
+  // expected-error @below {{rocdl.lds_access must be an array of four i32 arrays}}
+  %0 = llvm.load %ptr {rocdl.lds_access = [array<i32: 0>, array<i32>]} : !llvm.ptr<3> -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+llvm.func @lds_access_wrong_element(%ptr: !llvm.ptr<3>) -> i32 {
+  // expected-error @below {{rocdl.lds_access must be an array of four i32 arrays}}
+  %0 = llvm.load %ptr {rocdl.lds_access = [array<i32: 0, 8, 16, 32, 64, 128, 256>, array<i32>, array<i32>, 1 : i32]} : !llvm.ptr<3> -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+llvm.func @lds_access_wrong_lanes(%ptr: !llvm.ptr<3>) -> i32 {
+  // expected-error @below {{rocdl.lds_access needs 6 or 7 lane values, (shift, pad) pairs and (mask, base, shift) triples}}
+  %0 = llvm.load %ptr {rocdl.lds_access = [array<i32: 0>, array<i32>, array<i32>, array<i32>]} : !llvm.ptr<3> -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+llvm.func @lds_access_bad_swizzle(%ptr: !llvm.ptr<3>) -> i32 {
+  // expected-error @below {{rocdl.lds_access swizzle out of range}}
+  %0 = llvm.load %ptr {rocdl.lds_access = [array<i32: 0, 8, 16, 32, 64, 128, 256>, array<i32>, array<i32>, array<i32: 3, 20, 10>]} : !llvm.ptr<3> -> i32
+  llvm.return %0 : i32
+}
