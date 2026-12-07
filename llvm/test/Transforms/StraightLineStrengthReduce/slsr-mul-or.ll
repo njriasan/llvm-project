@@ -75,3 +75,112 @@ define i16 @or_candidate_masked_basis(i8 %x, i16 %s) {
   %m1 = mul i16 %o, %s
   ret i16 %m1
 }
+
+; Disjointness may come entirely from the flag. %m0 may then be poison, while
+; %m1 is not.
+define i8 @disjoint_flag_basis(i8 %x, i8 %s) {
+; CHECK-LABEL: define i8 @disjoint_flag_basis(
+; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
+; CHECK-NEXT:    [[O0:%.*]] = add i8 [[X]], 4
+; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[O0]], [[S]]
+; CHECK-NEXT:    call void @sink(i8 [[M0]])
+; CHECK-NEXT:    [[TMP1:%.*]] = shl i8 [[S]], 2
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[M0]], [[TMP1]]
+; CHECK-NEXT:    ret i8 [[M1]]
+;
+  %o0 = or disjoint i8 %x, 4
+  %m0 = mul i8 %o0, %s
+  call void @sink(i8 %m0)
+  %o1 = add i8 %x, 8
+  %m1 = mul i8 %o1, %s
+  ret i8 %m1
+}
+
+; Reusing the basis requires converting both disjoint ORs to additions.
+define i8 @nested_disjoint(i8 %x, i8 %s) {
+; CHECK-LABEL: define i8 @nested_disjoint(
+; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
+; CHECK-NEXT:    [[INNER:%.*]] = add i8 [[X]], 4
+; CHECK-NEXT:    [[OUTER:%.*]] = add i8 [[INNER]], 8
+; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[OUTER]], [[S]]
+; CHECK-NEXT:    call void @sink(i8 [[M0]])
+; CHECK-NEXT:    ret i8 [[M0]]
+;
+  %inner = or disjoint i8 %x, 4
+  %outer = or disjoint i8 %inner, 8
+  %m0 = mul i8 %outer, %s
+  call void @sink(i8 %m0)
+  %sum = add i8 %x, 12
+  %m1 = mul i8 %sum, %s
+  ret i8 %m1
+}
+
+; A disjoint OR below an add of a non-OR basis. Reusing the basis drops nsw
+; and converts the OR to an addition.
+define i8 @add_basis_with_disjoint_or(i8 %x, i8 %s) {
+; CHECK-LABEL: define i8 @add_basis_with_disjoint_or(
+; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
+; CHECK-NEXT:    [[O:%.*]] = add i8 [[X]], 4
+; CHECK-NEXT:    [[A0:%.*]] = add i8 [[O]], 1
+; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[A0]], [[S]]
+; CHECK-NEXT:    call void @sink(i8 [[M0]])
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[M0]], [[S]]
+; CHECK-NEXT:    ret i8 [[M1]]
+;
+  %o = or disjoint i8 %x, 4
+  %a0 = add nsw i8 %o, 1
+  %m0 = mul i8 %a0, %s
+  call void @sink(i8 %m0)
+  %a1 = add i8 %o, 2
+  %m1 = mul i8 %a1, %s
+  ret i8 %m1
+}
+
+; The disjoint OR is only reachable through a mask. The mask is contiguous,
+; so SCEV models it exactly and the OR can still become an add.
+define i8 @disjoint_or_under_mask_basis(i8 %x, i8 %s) {
+; CHECK-LABEL: define i8 @disjoint_or_under_mask_basis(
+; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
+; CHECK-NEXT:    [[O:%.*]] = add i8 [[X]], 4
+; CHECK-NEXT:    [[K:%.*]] = and i8 [[O]], 124
+; CHECK-NEXT:    [[A0:%.*]] = add i8 [[K]], 1
+; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[A0]], [[S]]
+; CHECK-NEXT:    call void @sink(i8 [[M0]])
+; CHECK-NEXT:    [[M1:%.*]] = add i8 [[M0]], [[S]]
+; CHECK-NEXT:    ret i8 [[M1]]
+;
+  %o = or disjoint i8 %x, 4
+  %k = and i8 %o, 124
+  %a0 = add nsw i8 %k, 1
+  %m0 = mul i8 %a0, %s
+  call void @sink(i8 %m0)
+  %k1 = and i8 %o, 124
+  %a1 = add i8 %k1, 2
+  %m1 = mul i8 %a1, %s
+  ret i8 %m1
+}
+
+; SCEV uses the disjoint flag to model %bits as %x + 1. For x = 1, converting
+; %or into an add would carry into bit 1, which %bits masks off. %or is also a
+; direct operand of %m0, which does not make the path through the mask safe.
+define i8 @disjoint_or_under_noncontiguous_mask(i8 %a) {
+; CHECK-LABEL: define i8 @disjoint_or_under_noncontiguous_mask(
+; CHECK-SAME: i8 [[A:%.*]]) {
+; CHECK-NEXT:    [[X:%.*]] = and i8 [[A]], 1
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i8 [[X]], 1
+; CHECK-NEXT:    [[BITS:%.*]] = and i8 [[OR]], 5
+; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[BITS]], [[OR]]
+; CHECK-NEXT:    [[S1:%.*]] = add i8 [[X]], 1
+; CHECK-NEXT:    [[S2:%.*]] = add i8 [[X]], 2
+; CHECK-NEXT:    [[M1:%.*]] = mul i8 [[S1]], [[S2]]
+; CHECK-NEXT:    ret i8 [[M1]]
+;
+  %x = and i8 %a, 1
+  %or = or disjoint i8 %x, 1
+  %bits = and i8 %or, 5
+  %m0 = mul i8 %bits, %or
+  %s1 = add i8 %x, 1
+  %s2 = add i8 %x, 2
+  %m1 = mul i8 %s1, %s2
+  ret i8 %m1
+}
