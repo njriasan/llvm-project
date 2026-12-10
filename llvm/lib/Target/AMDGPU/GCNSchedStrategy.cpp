@@ -621,13 +621,17 @@ SUnit *GCNSchedStrategy::pickNodeBidirectional(bool &IsTopNode,
   // Pick best from BotCand and TopCand.
   LLVM_DEBUG(dbgs() << "Top Cand: "; traceCandidate(TopCand);
              dbgs() << "Bot Cand: "; traceCandidate(BotCand););
+  // A cached candidate keeps no queue membership, and the debug re-pick
+  // above must not be what fills these in.
+  BotPending = Bot.Pending.isInQueue(BotCand.SU);
+  TopPending = Top.Pending.isInQueue(TopCand.SU);
   SchedCandidate Cand = BotPending ? TopCand : BotCand;
   SchedCandidate TryCand = BotPending ? BotCand : TopCand;
   PickedPending = BotPending && TopPending;
 
   TryCand.Reason = NoCand;
   if (BotPending || TopPending) {
-    PickedPending |= tryPendingCandidate(Cand, TopCand, nullptr);
+    PickedPending |= tryPendingCandidate(Cand, TryCand, nullptr);
   } else {
     tryCandidate(Cand, TryCand, nullptr);
   }
@@ -701,10 +705,18 @@ SUnit *GCNSchedStrategy::pickNode(bool &IsTopNode) {
     Zone.releasePending();
   }
 
-  if (SU->isTopReady())
+  // Removing a shared node reorders the other zone's queue, and tie-breaking
+  // follows queue order, so its cached candidate no longer stands.
+  if (SU->isTopReady()) {
+    if (!IsTopNode)
+      TopCand.reset(CandPolicy());
     Top.removeReady(SU);
-  if (SU->isBottomReady())
+  }
+  if (SU->isBottomReady()) {
+    if (IsTopNode)
+      BotCand.reset(CandPolicy());
     Bot.removeReady(SU);
+  }
 
   LLVM_DEBUG(dbgs() << "Scheduling " << *SU << " " << *SU->getInstr());
   return SU;

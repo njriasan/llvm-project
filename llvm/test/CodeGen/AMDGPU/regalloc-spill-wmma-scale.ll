@@ -1,8 +1,10 @@
 ; RUN: llc -mtriple=amdgpu12.50 < %s | FileCheck %s
-; RUN: %if asserts %{ llc -mtriple=amdgpu12.50 -stress-regalloc=24 -mattr=-needs-lds-flush-for-async-lds-access -debug-only=regalloc -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=NO-REASSIGN --implicit-check-not="can reassign:" %}
-; RUN: %if asserts %{ llc -mtriple=amdgpu12.50 -stress-regalloc=24 -mattr=-needs-lds-flush-for-async-lds-access -enable-local-reassign=true -debug-only=regalloc -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=REASSIGN %}
-; RUN: %if asserts %{ llc -mtriple=amdgpu12.50 -stress-regalloc=24 -mattr=-needs-lds-flush-for-async-lds-access -enable-local-reassign=false -debug-only=regalloc -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=NO-REASSIGN --implicit-check-not="can reassign:" %}
+; RUN: %if asserts %{ llc -mtriple=amdgpu12.50 -misched-prera-direction=bottomup -stress-regalloc=24 -mattr=-needs-lds-flush-for-async-lds-access -debug-only=regalloc -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=NO-REASSIGN --implicit-check-not="can reassign:" %}
+; RUN: %if asserts %{ llc -mtriple=amdgpu12.50 -misched-prera-direction=bottomup -stress-regalloc=24 -mattr=-needs-lds-flush-for-async-lds-access -enable-local-reassign=true -debug-only=regalloc -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=REASSIGN %}
+; RUN: %if asserts %{ llc -mtriple=amdgpu12.50 -misched-prera-direction=bottomup -stress-regalloc=24 -mattr=-needs-lds-flush-for-async-lds-access -enable-local-reassign=false -debug-only=regalloc -o /dev/null %s 2>&1 | FileCheck %s --check-prefix=NO-REASSIGN --implicit-check-not="can reassign:" %}
 
+; The reassign lines pin the scheduling direction, since what they check
+; is the allocator's response to a particular pressure pattern.
 ; REASSIGN: can reassign:
 ; NO-REASSIGN: GREEDY REGISTER ALLOCATION
 
