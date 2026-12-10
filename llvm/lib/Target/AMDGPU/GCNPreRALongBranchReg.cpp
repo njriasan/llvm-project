@@ -122,18 +122,24 @@ bool GCNPreRALongBranchReg::run(MachineFunction &MF) {
   generateBlockInfo(MF, BlockInfo);
 
   for (const MachineBasicBlock &MBB : MF) {
-    MachineBasicBlock::const_iterator Last = MBB.getLastNonDebugInstr();
-    if (Last == MBB.end() || !Last->isUnconditionalBranch())
-      continue;
-    MachineBasicBlock *DestBB = TII->getBranchDestBlock(*Last);
-    uint64_t BlockDistance =
-        static_cast<uint64_t>(STM.getCLOpts().long_branch_factor *
-                              BlockInfo[DestBB->getNumber()].Offset);
-    // If the distance falls outside the threshold assume it is a long branch
-    // and we need to reserve the registers
-    if (!TII->isBranchOffsetInRange(Last->getOpcode(), BlockDistance)) {
-      MFI->setLongBranchReservedReg(LongBranchReservedReg);
-      return true;
+    // Branches are at the end of their block.
+    const BasicBlockInfo &SrcInfo = BlockInfo[MBB.getNumber()];
+    int64_t BranchOffset = SrcInfo.Offset + SrcInfo.Size;
+    for (const MachineInstr &MI : MBB.terminators()) {
+      // Branch relaxation also needs the registers for an out of range
+      // conditional branch, which it turns into a long unconditional one.
+      if (!MI.isConditionalBranch() && !MI.isUnconditionalBranch())
+        continue;
+      MachineBasicBlock *DestBB = TII->getBranchDestBlock(MI);
+      int64_t DestOffset = BlockInfo[DestBB->getNumber()].Offset;
+      int64_t BlockDistance = static_cast<int64_t>(
+          STM.getCLOpts().long_branch_factor * (DestOffset - BranchOffset));
+      // If the distance falls outside the threshold assume it is a long branch
+      // and we need to reserve the registers
+      if (!TII->isBranchOffsetInRange(MI.getOpcode(), BlockDistance)) {
+        MFI->setLongBranchReservedReg(LongBranchReservedReg);
+        return true;
+      }
     }
   }
   return false;
