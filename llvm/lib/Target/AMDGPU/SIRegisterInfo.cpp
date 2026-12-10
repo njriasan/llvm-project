@@ -4308,7 +4308,8 @@ bool SIRegisterInfo::shouldApplyAntiHints(
 
   const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
   unsigned DynamicVGPRBlockSize = MFI->getDynamicVGPRBlockSize();
-  unsigned RecordedMaxOccupancy = MFI->getOccupancy();
+  unsigned RecordedMaxOccupancy =
+      std::max(MFI->getOccupancy(), MFI->getMinWavesPerEU());
   unsigned CurrentOccupancy = std::min(
       ST.getOccupancyWithNumVGPRs(NumAllocatedVGPRs, DynamicVGPRBlockSize),
       RecordedMaxOccupancy);
