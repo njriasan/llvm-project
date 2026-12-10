@@ -1,13 +1,12 @@
 # RUN: llc -mtriple=amdgpu9.50 -amdgpu-s-branch-bits=4 -passes=amdgpu-pre-ra-long-branch-reg %s -o - | FileCheck %s
 
 # With 4 branch bits a branch reaches 32 bytes, and the pass estimates 8 bytes
-# per instruction.
+# per instruction. The estimate is the distance from the branch to its
+# destination, for conditional and unconditional branches.
 
 # A short branch late in the function needs no registers.
-# FIXME: The pass compares the destination's offset from the function entry,
-# not its distance from the branch, so it reserves the registers.
 # CHECK-LABEL: name: short_forward_branch_late
-# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
+# CHECK: longBranchReservedReg: ''
 ---
 name: short_forward_branch_late
 tracksRegLiveness: true
@@ -54,9 +53,8 @@ body: |
 ...
 
 # A long backward conditional branch, as at a loop latch.
-# FIXME: The pass only checks unconditional branches, so it reserves nothing.
 # CHECK-LABEL: name: long_backward_conditional_branch
-# CHECK: longBranchReservedReg: ''
+# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
 ---
 name: long_backward_conditional_branch
 tracksRegLiveness: true
