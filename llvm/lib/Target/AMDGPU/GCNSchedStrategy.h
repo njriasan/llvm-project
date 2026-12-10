@@ -692,12 +692,8 @@ class GCNPostScheduleDAGMILive final : public ScheduleDAGMI {
 private:
   std::vector<std::unique_ptr<ScheduleDAGMutation>> SavedMutations;
 
-  bool HasIGLPInstrs = false;
-
 public:
   void schedule() override;
-
-  void finalizeSchedule() override;
 
   GCNPostScheduleDAGMILive(MachineSchedContext *C,
                            std::unique_ptr<MachineSchedStrategy> S,
