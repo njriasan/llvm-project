@@ -4336,12 +4336,15 @@ bool SIRegisterInfo::shouldApplyAntiHints(
     return true;
 
   // Do not apply anti-hints if we are reaching close to the VGPR budget of the
-  // recorded max occupancy. The 80% cutoff is conservative: anti-hints are
-  // disabled early enough that later registers still have headroom to stay at
+  // recorded max occupancy. Anti-hints are disabled a fixed number of VGPRs
+  // below the budget so later registers still have headroom to stay at the
   // recorded max occupancy.
+  unsigned MaxVGPRsForRecordedMaxOccupancy =
+      ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize);
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
-      (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /
-      100;
+      MaxVGPRsForRecordedMaxOccupancy -
+      std::min(ST.getCLOpts().anti_hint_vgpr_margin,
+               MaxVGPRsForRecordedMaxOccupancy);
 
   if (NumAllocatedVGPRs >= MaxVGPRsCutOffForRecordedMaxOccupancy) {
     LLVM_DEBUG(dbgs() << "anti-hints: not applied, at or above the "

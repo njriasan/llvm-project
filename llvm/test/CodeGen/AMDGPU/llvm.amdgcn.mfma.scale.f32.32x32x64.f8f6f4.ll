@@ -8289,6 +8289,7 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__vgprcd_nonma
 ; GISEL-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
 ; GISEL-NEXT:    v_mov_b64_e32 v[48:49], 0
 ; GISEL-NEXT:    v_mov_b64_e32 v[50:51], 16
+; GISEL-NEXT:    v_mov_b64_e32 v[52:53], 32
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
 ; GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[38:39]
@@ -8306,16 +8307,14 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__vgprcd_nonma
 ; GISEL-NEXT:    v_mov_b64_e32 v[20:21], s[12:13]
 ; GISEL-NEXT:    v_mov_b64_e32 v[18:19], s[10:11]
 ; GISEL-NEXT:    v_mov_b64_e32 v[16:17], s[8:9]
-; GISEL-NEXT:    s_nop 1
+; GISEL-NEXT:    v_mov_b64_e32 v[54:55], 48
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    v_mfma_f32_32x32x64_f8f6f4 v[0:15], v[32:39], v[40:47], v[16:31] blgp:2
 ; GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[10:11]
 ; GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[8:9]
 ; GISEL-NEXT:    v_mov_b64_e32 v[38:39], s[14:15]
 ; GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[12:13]
 ; GISEL-NEXT:    v_mov_b64_e32 v[42:43], s[18:19]
-; GISEL-NEXT:    s_nop 9
-; GISEL-NEXT:    v_mov_b64_e32 v[16:17], 32
-; GISEL-NEXT:    v_mov_b64_e32 v[18:19], 48
 ; GISEL-NEXT:    v_mov_b64_e32 v[40:41], s[16:17]
 ; GISEL-NEXT:    v_mov_b64_e32 v[46:47], s[22:23]
 ; GISEL-NEXT:    v_mov_b64_e32 v[44:45], s[20:21]
@@ -8323,17 +8322,18 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__vgprcd_nonma
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    global_store_dwordx4 v[50:51], v[36:39], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-NEXT:    global_store_dwordx4 v[16:17], v[40:43], off sc0 sc1
+; GISEL-NEXT:    global_store_dwordx4 v[52:53], v[40:43], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-NEXT:    global_store_dwordx4 v[18:19], v[44:47], off sc0 sc1
+; GISEL-NEXT:    global_store_dwordx4 v[54:55], v[44:47], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GISEL-NEXT:    s_nop 3
 ; GISEL-NEXT:    global_store_dwordx4 v[48:49], v[0:3], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    global_store_dwordx4 v[50:51], v[4:7], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-NEXT:    global_store_dwordx4 v[16:17], v[8:11], off sc0 sc1
+; GISEL-NEXT:    global_store_dwordx4 v[52:53], v[8:11], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-NEXT:    global_store_dwordx4 v[18:19], v[12:15], off sc0 sc1
+; GISEL-NEXT:    global_store_dwordx4 v[54:55], v[12:15], off sc0 sc1
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    s_endpgm
 ;
@@ -8414,6 +8414,7 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__vgprcd_nonma
 ; AGPR-GISEL-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x40
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[48:49], 0
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[50:51], 16
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[52:53], 32
 ; AGPR-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[36:37]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[38:39]
@@ -8431,16 +8432,14 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__vgprcd_nonma
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[20:21], s[12:13]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[18:19], s[10:11]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[16:17], s[8:9]
-; AGPR-GISEL-NEXT:    s_nop 1
+; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[54:55], 48
+; AGPR-GISEL-NEXT:    s_nop 0
 ; AGPR-GISEL-NEXT:    v_mfma_f32_32x32x64_f8f6f4 v[0:15], v[32:39], v[40:47], v[16:31] blgp:2
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[34:35], s[10:11]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[32:33], s[8:9]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[38:39], s[14:15]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[36:37], s[12:13]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[42:43], s[18:19]
-; AGPR-GISEL-NEXT:    s_nop 9
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[16:17], 32
-; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[18:19], 48
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[40:41], s[16:17]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[46:47], s[22:23]
 ; AGPR-GISEL-NEXT:    v_mov_b64_e32 v[44:45], s[20:21]
@@ -8448,17 +8447,18 @@ define amdgpu_kernel void @test_mfma_scale_f32_32x32x64_f8f6f4_0_0__vgprcd_nonma
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; AGPR-GISEL-NEXT:    global_store_dwordx4 v[50:51], v[36:39], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; AGPR-GISEL-NEXT:    global_store_dwordx4 v[16:17], v[40:43], off sc0 sc1
+; AGPR-GISEL-NEXT:    global_store_dwordx4 v[52:53], v[40:43], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; AGPR-GISEL-NEXT:    global_store_dwordx4 v[18:19], v[44:47], off sc0 sc1
+; AGPR-GISEL-NEXT:    global_store_dwordx4 v[54:55], v[44:47], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; AGPR-GISEL-NEXT:    s_nop 3
 ; AGPR-GISEL-NEXT:    global_store_dwordx4 v[48:49], v[0:3], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; AGPR-GISEL-NEXT:    global_store_dwordx4 v[50:51], v[4:7], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; AGPR-GISEL-NEXT:    global_store_dwordx4 v[16:17], v[8:11], off sc0 sc1
+; AGPR-GISEL-NEXT:    global_store_dwordx4 v[52:53], v[8:11], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; AGPR-GISEL-NEXT:    global_store_dwordx4 v[18:19], v[12:15], off sc0 sc1
+; AGPR-GISEL-NEXT:    global_store_dwordx4 v[54:55], v[12:15], off sc0 sc1
 ; AGPR-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; AGPR-GISEL-NEXT:    s_endpgm
   %result = call <16 x float> @llvm.amdgcn.mfma.scale.f32.32x32x64.f8f6f4.v8i32.v8i32(<8 x i32> %arg0, <8 x i32> %arg1, <16 x float> %arg2, i32 0, i32 2, i32 0, i32 0, i32 0, i32 0)

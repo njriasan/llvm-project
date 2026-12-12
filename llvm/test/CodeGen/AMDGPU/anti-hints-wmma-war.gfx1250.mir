@@ -9,8 +9,7 @@
 # registers that are dead at the consumer are anti-hinted.
 # With anti-hints enabled:
 #   - VALU and TRANS results in the window get registers other than A and B
-#   - No V_NOPs, except in the SWMMAC, COPY, second XDL WMMA and next-block
-#     tests
+#   - No V_NOPs, except in the SWMMAC, COPY and next-block tests
 # Without anti-hints:
 #   - Hazardous vregs may get the same physical registers
 #   - As a result, V_NOPs get inserted
@@ -1618,11 +1617,9 @@ body:             |
 # Test: two bf16 WMMAs back to back, then four V_ADDs
 # The second WMMA takes one slot of the first WMMA's window, so only the first
 # three V_ADDs are anti-hinted against the first A/B. The second WMMA's sources
-# stay live, so they are not anti-hinted. The third V_ADD still gets A: at 51
-# VGPRs in use, the 80% occupancy cutoff, the register allocator stops applying
-# anti-hints.
-# With anti-hints: first A %0 gets vgpr0-7, %7/%8 get vgpr49/50, %9 gets vgpr0
-# (overlaps!, 1 V_NOP)
+# stay live, so they are not anti-hinted. The third V_ADD is allocated with 51
+# VGPRs in use, below the cutoff of 56 VGPRs, so it is still anti-hinted.
+# With anti-hints: first A %0 gets vgpr0-7, %7-%9 get vgpr49-51 (no V_NOP)
 # Without anti-hints: first A %0 gets vgpr0-7, %7 gets vgpr0 (overlaps!,
 # 3 V_NOPs)
 name:            war_second_wmma_flushes_family
@@ -1640,10 +1637,9 @@ body:             |
     ; CHECK-NEXT: early-clobber renamable $vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 8, killed $vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47, 0, 0, 0, 0, implicit $exec
     ; CHECK-NEXT: renamable $vgpr49 = V_ADD_U32_e32 1, $vgpr48, implicit $exec
     ; CHECK-NEXT: renamable $vgpr50 = V_ADD_U32_e32 2, $vgpr48, implicit $exec
-    ; CHECK-NEXT: V_NOP_e32 implicit $exec
-    ; CHECK-NEXT: renamable $vgpr0 = V_ADD_U32_e32 3, $vgpr48, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr1 = V_ADD_U32_e32 4, killed $vgpr48, implicit $exec
-    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, implicit killed renamable $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit killed renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, implicit killed renamable $vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47, implicit killed renamable $vgpr49, implicit killed renamable $vgpr50, implicit killed renamable $vgpr0, implicit killed renamable $vgpr1
+    ; CHECK-NEXT: renamable $vgpr51 = V_ADD_U32_e32 3, $vgpr48, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr0 = V_ADD_U32_e32 4, killed $vgpr48, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, implicit killed renamable $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit killed renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, implicit killed renamable $vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47, implicit killed renamable $vgpr49, implicit killed renamable $vgpr50, implicit killed renamable $vgpr51, implicit killed renamable $vgpr0
     ;
     ; NOAH-LABEL: name: war_second_wmma_flushes_family
     ; NOAH: renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = IMPLICIT_DEF

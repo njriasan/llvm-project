@@ -9093,22 +9093,22 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX1250-NEXT:    scratch_store_b128 v0, v[2:5], off offset:240
 ; GFX1250-NEXT:    scratch_store_b128 v0, v[6:9], off offset:224
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    v_dual_lshlrev_b32 v34, 16, v34 :: v_dual_lshlrev_b32 v66, 16, v32
+; GFX1250-NEXT:    v_dual_lshlrev_b32 v34, 16, v34 :: v_dual_lshlrev_b32 v67, 16, v32
+; GFX1250-NEXT:    v_dual_lshlrev_b32 v65, 16, v31 :: v_dual_lshlrev_b32 v66, 16, v33
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v49, 16, v29 :: v_dual_lshlrev_b32 v52, 16, v30
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v64, 16, v25 :: v_dual_lshlrev_b32 v53, 16, v24
-; GFX1250-NEXT:    v_dual_lshlrev_b32 v54, 16, v31 :: v_dual_lshlrev_b32 v65, 16, v33
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v23, 16, v23 :: v_dual_lshlrev_b32 v48, 16, v28
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v27, 16, v27 :: v_dual_lshlrev_b32 v26, 16, v26
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v36, 16, v20 :: v_dual_lshlrev_b32 v82, 16, v18
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v69, 16, v17 :: v_dual_lshlrev_b32 v37, 16, v16
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[8:9], v34
-; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[6:7], v66
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[6:7], v67
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v68, 16, v21 :: v_dual_lshlrev_b32 v22, 16, v22
-; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[4:5], v52
-; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[2:3], v53
-; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[54:55], v54
-; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[52:53], v65
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[4:5], v65
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[2:3], v66
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[54:55], v52
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[52:53], v53
 ; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[66:67], v49
 ; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[64:65], v64
 ; GFX1250-NEXT:    v_dual_lshlrev_b32 v11, 16, v14 :: v_dual_lshlrev_b32 v14, 16, v15
@@ -9135,8 +9135,8 @@ define <32 x double> @global_extload_v32bf16_to_v32f64(ptr addrspace(1) %ptr) #0
 ; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[10:11], v38
 ; GFX1250-NEXT:    s_clause 0xd
 ; GFX1250-NEXT:    scratch_store_b128 v0, v[6:9], off offset:208
-; GFX1250-NEXT:    scratch_store_b128 v0, v[52:55], off offset:192
-; GFX1250-NEXT:    scratch_store_b128 v0, v[2:5], off offset:176
+; GFX1250-NEXT:    scratch_store_b128 v0, v[2:5], off offset:192
+; GFX1250-NEXT:    scratch_store_b128 v0, v[52:55], off offset:176
 ; GFX1250-NEXT:    scratch_store_b128 v0, v[64:67], off offset:160
 ; GFX1250-NEXT:    scratch_store_b128 v0, v[48:51], off offset:144
 ; GFX1250-NEXT:    scratch_store_b128 v0, v[34:37], off offset:128

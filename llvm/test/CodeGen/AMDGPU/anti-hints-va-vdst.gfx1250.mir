@@ -279,17 +279,17 @@ body:             |
     S_ENDPGM 0, implicit %3, implicit %1, implicit %2
 ...
 ---
-# Test: recorded occupancy 4 (amdgpu-waves-per-eu=4,4) with 220 VGPRs live.
-# This is at or above 80% of the 4-wave budget (204 VGPRs), so the anti-hint is
-# not applied and the va_vdst wait remains.
+# Test: recorded occupancy 4 (amdgpu-waves-per-eu=4,4) with 248 VGPRs live.
+# This is at the cutoff 8 VGPRs below the 4-wave budget of 256, so the
+# anti-hint is not applied and the va_vdst wait remains.
 name:            test_dsread_recorded_occupancy_4_at_cutoff
 machineFunctionInfo:
   occupancy:       4
 body:             |
   bb.0:
-    liveins: $vgpr219
+    liveins: $vgpr247
     ; CHECK-LABEL: name: test_dsread_recorded_occupancy_4_at_cutoff
-    ; CHECK: liveins: $vgpr219
+    ; CHECK: liveins: $vgpr247
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: renamable $vgpr0 = IMPLICIT_DEF
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
@@ -298,11 +298,11 @@ body:             |
     ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
-    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr219, 0, 0, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr247, 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
     ;
     ; NOAH-LABEL: name: test_dsread_recorded_occupancy_4_at_cutoff
-    ; NOAH: liveins: $vgpr219
+    ; NOAH: liveins: $vgpr247
     ; NOAH-NEXT: {{  $}}
     ; NOAH-NEXT: renamable $vgpr0 = IMPLICIT_DEF
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
@@ -311,10 +311,10 @@ body:             |
     ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
-    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr219, 0, 0, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr247, 0, 0, implicit $exec
     ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
     %0:vgpr_32 = IMPLICIT_DEF
-    %4:vgpr_32 = COPY $vgpr219
+    %4:vgpr_32 = COPY $vgpr247
     %1:vgpr_32 = V_ADD_U32_e32 1, %0, implicit $exec
     %2:vgpr_32 = V_ADD_U32_e32 2, %0, implicit $exec
     %3:vreg_128_align2 = DS_READ_B128_gfx9 %4:vgpr_32, 0, 0, implicit $exec
@@ -324,7 +324,7 @@ body:             |
 # Test: recorded occupancy 12 below amdgpu-waves-per-eu=16,16, with 62 VGPRs
 # live. Register allocation cannot use more than the 16-wave budget of 64
 # VGPRs, so the anti-hint budget is that one, not the 12-wave budget. 62 VGPRs
-# is at or above its 80% cutoff (51 VGPRs), so the anti-hint does not apply.
+# is at or above its cutoff (56 VGPRs), so the anti-hint does not apply.
 name:            test_dsread_recorded_occupancy_below_min_waves
 machineFunctionInfo:
   occupancy:       12

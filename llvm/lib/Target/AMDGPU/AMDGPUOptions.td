@@ -449,6 +449,8 @@ defm : BoolField<"amdgpu-skip-cache-invalidations", "false",
 defm : BoolField<"amdgpu-prealloc-sgpr-spill-vgprs", "false", "">;
 
 // SIRegisterInfo.cpp
+defm : ValueField<"amdgpu-anti-hint-vgpr-margin", "unsigned", "8",
+  "Stop applying anti-hints this many VGPRs below the VGPR budget of the recorded occupancy">;
 defm : BoolField<"amdgpu-spill-cfi-saved-regs", "false",
   "Enable spilling the registers required for CFI emission">;
 defm : BoolField<"amdgpu-spill-sgpr-to-vgpr", "true",
