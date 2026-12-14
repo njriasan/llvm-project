@@ -101,6 +101,13 @@ public:
   /// spilling is needed.
   MCRegister reservedPrivateSegmentBufferReg(const MachineFunction &MF) const;
 
+  /// \returns the VGPRs available for the whole-wave allocation pool in \p
+  /// MF, highest first and no more than `-amdgpu-num-vgprs-for-wwm-alloc`.
+  /// Callers estimating spill lanes need this rather than the option alone,
+  /// since reserved or physically used registers can shrink the pool.
+  SmallVector<MCRegister>
+  getRegsForWWMAllocation(const MachineFunction &MF) const;
+
   BitVector getReservedRegs(const MachineFunction &MF) const override;
   bool isAsmClobberable(const MachineFunction &MF,
                         MCRegister PhysReg) const override;
