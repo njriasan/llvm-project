@@ -626,6 +626,17 @@ GCNSubtarget::getStressLimitedMaxNumSGPRs(const MachineFunction &MF) const {
   return MaxNumSGPRs;
 }
 
+unsigned GCNSubtarget::getMaxNumSGPRs(const MachineFunction &MF,
+                                      unsigned WavesPerEU) const {
+  unsigned Budget = getMaxNumSGPRs(WavesPerEU, false);
+  unsigned Reserved = getReservedNumSGPRs(MF);
+  Budget -= std::min(Budget, Reserved);
+  // A requested or stressed total can sit well below the wave budget, and a
+  // target that forgets it stops seeing the spilling it should reduce.
+  return std::min({Budget, getMaxNumSGPRs(WavesPerEU, true),
+                   getStressLimitedMaxNumSGPRs(MF)});
+}
+
 unsigned GCNSubtarget::getBaseMaxNumVGPRs(
     const Function &F, std::pair<unsigned, unsigned> NumVGPRBounds) const {
   const auto [Min, Max] = NumVGPRBounds;

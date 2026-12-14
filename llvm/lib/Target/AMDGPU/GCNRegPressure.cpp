@@ -245,6 +245,104 @@ bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
                           O.getVGPRNum(ST.hasGFX90AInsts()));
 }
 
+unsigned llvm::getFunctionOccupancy(const MachineFunction &MF,
+                                    ArrayRef<GCNRegPressure> RegionPressures,
+                                    unsigned MaxOccupancy) {
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
+
+  // Numbered-register limits from the queries SIRegisterInfo uses to reserve
+  // registers, not the final totals occupancy is based on.
+  auto [MaxArchVGPRs, MaxAGPRs] =
+      ST.getStressLimitedMaxNumVectorRegs(MF.getFunction());
+  unsigned MaxSGPRs = ST.getStressLimitedMaxNumSGPRs(MF);
+
+  // Greedy RA split-spills a peak that doesn't fit its bank into the AV
+  // superclass, so move the excess where the other bank has room and spill
+  // only what fits nowhere. Pressure no longer knows the register classes,
+  // so this also moves tuple widths that have no AV superclass; those ranges
+  // can't actually change banks, and the estimate runs low for them.
+  auto FitToBanks = [&](unsigned &ArchVGPRs, unsigned &AGPRs) {
+    if (ArchVGPRs > MaxArchVGPRs && AGPRs < MaxAGPRs) {
+      unsigned Transfer = std::min(ArchVGPRs - MaxArchVGPRs, MaxAGPRs - AGPRs);
+      ArchVGPRs -= Transfer;
+      AGPRs += Transfer;
+    } else if (AGPRs > MaxAGPRs && ArchVGPRs < MaxArchVGPRs) {
+      unsigned Transfer = std::min(AGPRs - MaxAGPRs, MaxArchVGPRs - ArchVGPRs);
+      AGPRs -= Transfer;
+      ArchVGPRs += Transfer;
+    }
+    ArchVGPRs = std::min(ArchVGPRs, MaxArchVGPRs);
+    AGPRs = std::min(AGPRs, MaxAGPRs);
+  };
+
+  // Bank flexible AVGPRs in each region before taking peaks. Folding first
+  // would double-count an AGPR range a flexible peak reuses. With
+  // `-amdgpu-avgpr-banking=0` the rest of the scheduler charges every AVGPR
+  // to ArchVGPRs, so only rigid excess may move here.
+  //
+  // Region maxima fold program points, unlike the points checkScheduling()
+  // sees, and carry no tuple packing, hints, or physical registers. The
+  // allocation can therefore land on either side of this estimate.
+  const bool UnifiedVGPRFile = ST.hasGFX90AInsts();
+  const bool BankAVGPRs = ST.getCLOpts().avgpr_banking;
+  unsigned SGPRPeak = 0, ArchVGPRPeak = 0, AGPRPeak = 0;
+  for (const GCNRegPressure &RP : RegionPressures) {
+    SGPRPeak = std::max(SGPRPeak, RP.getSGPRNum());
+    unsigned ArchVGPRs, AGPRs;
+    if (BankAVGPRs) {
+      std::tie(ArchVGPRs, AGPRs) = RP.getBankedVGPRNum(MaxArchVGPRs, MaxAGPRs);
+      FitToBanks(ArchVGPRs, AGPRs);
+    } else {
+      ArchVGPRs = RP.getNumRegs(GCNRegPressure::VGPR);
+      AGPRs = RP.getAGPRNum();
+      FitToBanks(ArchVGPRs, AGPRs);
+      ArchVGPRs = std::min(MaxArchVGPRs, ArchVGPRs + RP.getAVGPRNum());
+    }
+    ArchVGPRPeak = std::max(ArchVGPRPeak, ArchVGPRs);
+    AGPRPeak = std::max(AGPRPeak, AGPRs);
+  }
+
+  auto OccupancyWithLanes = [&](unsigned NumLanes) {
+    unsigned ArchVGPRs = ArchVGPRPeak + NumLanes, AGPRs = AGPRPeak;
+    FitToBanks(ArchVGPRs, AGPRs);
+
+    // The numbered limit excludes the reserved special registers, so add them
+    // back to whatever fits. SGPR-init-bug targets report a fixed count
+    // whatever the allocator used.
+    unsigned NumSGPRs =
+        ST.hasSGPRInitBug()
+            ? unsigned(AMDGPU::IsaInfo::FIXED_NUM_SGPRS_FOR_INIT_BUG)
+            : std::min(SGPRPeak, MaxSGPRs) + ST.getReservedNumSGPRs(MF);
+
+    // The peaks are within their bank limits, so the unified total needs no
+    // clamp that could undo the ArchVGPR alignment.
+    unsigned NumVGPRs =
+        UnifiedVGPRFile
+            ? GCNRegPressure::getBankedUnifiedVGPRNum(ArchVGPRs, AGPRs)
+            : std::max(ArchVGPRs, AGPRs);
+
+    return std::min(
+        {MaxOccupancy, ST.getOccupancyWithNumSGPRs(NumSGPRs),
+         ST.getOccupancyWithNumVGPRs(NumVGPRs, MFI.getDynamicVGPRBlockSize())});
+  };
+
+  // Excess SGPRs spill to VGPR lanes live for the whole function, one VGPR
+  // per wave's worth, but only as far as the whole-wave pool allows. The pool
+  // candidates can still change before lowering, and finding them rebuilds
+  // the reserved-register set, so only ask when a lane could change the
+  // answer.
+  const SIRegisterInfo *TRI = ST.getRegisterInfo();
+  unsigned MaxLanes = 0;
+  if (SGPRPeak > MaxSGPRs && TRI->spillSGPRToVGPR())
+    MaxLanes = std::min(divideCeil(SGPRPeak - MaxSGPRs, ST.getWavefrontSize()),
+                        ST.getCLOpts().num_vgprs_for_wwm_alloc);
+  if (!MaxLanes || OccupancyWithLanes(MaxLanes) == OccupancyWithLanes(0))
+    return OccupancyWithLanes(0);
+  return OccupancyWithLanes(
+      std::min<unsigned>(MaxLanes, TRI->getRegsForWWMAllocation(MF).size()));
+}
+
 Printable llvm::print(const GCNRegPressure &RP, const GCNSubtarget *ST,
                       unsigned DynamicVGPRBlockSize) {
   return Printable([&RP, ST, DynamicVGPRBlockSize](raw_ostream &OS) {
@@ -393,7 +491,7 @@ GCNRPTarget::GCNRPTarget(unsigned Occupancy, const MachineFunction &MF,
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   unsigned DynamicVGPRBlockSize =
       MF.getInfo<SIMachineFunctionInfo>()->getDynamicVGPRBlockSize();
-  setTarget(ST.getMaxNumSGPRs(Occupancy, /*Addressable=*/false),
+  setTarget(ST.getMaxNumSGPRs(MF, Occupancy),
             ST.getMaxNumVGPRs(Occupancy, DynamicVGPRBlockSize));
 }
 

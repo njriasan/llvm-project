@@ -867,6 +867,12 @@ public:
   /// are reserved.
   unsigned getStressLimitedMaxNumSGPRs(const MachineFunction &MF) const;
 
+  /// \returns the numbered SGPRs \p MF may use and still reach \p
+  /// WavesPerEU waves per execution unit. The per-wave budget includes the
+  /// reserved special registers, so virtual register pressure has to fit
+  /// what's left after them.
+  unsigned getMaxNumSGPRs(const MachineFunction &MF, unsigned WavesPerEU) const;
+
   /// \returns VGPR allocation granularity supported by the subtarget.
   unsigned getVGPRAllocGranule(unsigned DynamicVGPRBlockSize) const {
     return AMDGPU::IsaInfo::getVGPRAllocGranule(*this, DynamicVGPRBlockSize);

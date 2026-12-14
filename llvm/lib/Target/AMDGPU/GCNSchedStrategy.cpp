@@ -32,6 +32,7 @@
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/CalcSpillWeights.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
@@ -1394,7 +1395,34 @@ bool PreRARematStage::initGCNSchedStage() {
   // fixed if there is another pass after this pass.
   assert(!S.hasNextStage());
 
-  if (!GCNSchedStage::initGCNSchedStage() || DAG.Regions.size() <= 1)
+  if (!GCNSchedStage::initGCNSchedStage())
+    return false;
+
+  // The CFG doesn't change while this stage runs, so work out once which
+  // regions can actually execute.
+  df_iterator_default_set<MachineBasicBlock *> Reachable;
+  if (!MF.empty())
+    for (MachineBasicBlock *MBB : depth_first_ext(&MF, Reachable))
+      (void)MBB;
+  ReachableRegions.resize(DAG.Regions.size());
+  for (unsigned Idx : seq(DAG.Regions.size()))
+    if (Reachable.count(DAG.Regions[Idx].first->getParent()))
+      ReachableRegions.set(Idx);
+
+  // Earlier stages looked at one region at a time and skipped some, so the
+  // recorded occupancy may exceed what the combined ranges allow. This stage
+  // runs last and has every region's pressure, so correct it here, before any
+  // early return.
+  //
+  // Limit the MFI separately from MinOccupancy: under relaxed occupancy the
+  // latter is a deliberately lowered target. Don't raise either, since
+  // spilling pressure can map to more waves than earlier stages retained.
+  unsigned Occupancy = computeFunctionOccupancy();
+  MFI.limitOccupancy(Occupancy);
+  if (Occupancy < DAG.MinOccupancy)
+    DAG.setTargetOccupancy(Occupancy);
+
+  if (DAG.Regions.size() <= 1)
     return false;
 
   // Set up "spilling targets" for all regions.
@@ -1403,21 +1431,36 @@ bool PreRARematStage::initGCNSchedStage() {
 
   const unsigned VGPRBlockSize = MFI.getDynamicVGPRBlockSize();
   bool HasVectorRegisterExcess = false;
-  for (const GCNRegPressure &RP : DAG.Pressure) {
-    if (GCNRPTarget(MaxSGPRs, MaxVGPRs, MF, RP).hasVectorRegisterExcess()) {
+  for (unsigned Idx : ReachableRegions.set_bits()) {
+    if (GCNRPTarget(MaxSGPRs, MaxVGPRs, MF, DAG.Pressure[Idx])
+            .hasVectorRegisterExcess()) {
       HasVectorRegisterExcess = true;
       break;
     }
   }
-  if (HasVectorRegisterExcess || DAG.MinOccupancy >= DAG.getMaxOccupancy()) {
+  // SGPR-init-bug targets report a fixed SGPR count at any virtual pressure,
+  // which getFunctionOccupancy() already honours. The DAG cap doesn't, so
+  // without this the stage chases a wave no schedule can reach and rolls the
+  // spill reduction back with it.
+  unsigned MaxOccupancy = DAG.getMaxOccupancy();
+  if (ST.hasSGPRInitBug())
+    MaxOccupancy = std::min(MaxOccupancy,
+                            ST.getOccupancyWithNumSGPRs(
+                                AMDGPU::IsaInfo::FIXED_NUM_SGPRS_FOR_INIT_BUG));
+  if (HasVectorRegisterExcess || DAG.MinOccupancy >= MaxOccupancy) {
     // In addition to register usage being above addressable limits, occupancy
     // below the minimum is considered like "spilling" as well.
     TargetOcc = std::nullopt;
   } else {
-    // There is no spilling and room to improve occupancy; set up "increased
-    // occupancy targets" for all regions.
+    // There is no vector spilling and room to improve occupancy; set up
+    // "increased occupancy targets" for all regions. SGPR spilling alone
+    // doesn't rule out another wave, and finalizeGCNSchedStage() keeps a
+    // spill reduction the missed wave would otherwise discard.
     TargetOcc = DAG.MinOccupancy + 1;
-    MaxSGPRs = ST.getMaxNumSGPRs(*TargetOcc, false);
+    MaxSGPRs = ST.getMaxNumSGPRs(MF, *TargetOcc);
+    // GCNRPTarget has no allocatable split between the banks, so each region
+    // gets the whole budget. That can miss a gain no single region appears to
+    // need, but finalizeGCNSchedStage() can't record one that didn't happen.
     MaxVGPRs = ST.getMaxNumVGPRs(*TargetOcc, VGPRBlockSize);
   }
 
@@ -1450,9 +1493,13 @@ bool PreRARematStage::initGCNSchedStage() {
     Strategy->startRecordingRemats();
   }
 
+  unsigned SGPRExcessBefore = TargetOcc ? computeSGPRExcess() : 0;
   RescheduleRegions.resize(DAG.Regions.size());
   MutableArrayRef<GCNRegPressure> MaxPressure = DAG.Pressure;
-  Strategy->rematerializeFor(MaxSGPRs, MaxVGPRs,
+  // Dead pressure must not ask for a rematerialization either. Spill
+  // reduction keeps what it does, so a dead region could otherwise sink
+  // constants into a reachable loop.
+  Strategy->rematerializeFor(MaxSGPRs, MaxVGPRs, ReachableRegions,
                              /*ReduceSpill=*/!TargetOcc.has_value(),
                              RescheduleRegions, &MaxPressure);
   if (RescheduleRegions.none())
@@ -1466,7 +1513,9 @@ bool PreRARematStage::initGCNSchedStage() {
                       << DAG.Pressure[RegionIdx].getOccupancy(ST, VGPRBlockSize)
                       << '\n');
   }
-  AchievedOcc = computeAchievedOccupancy();
+  AchievedOcc = computeFunctionOccupancy();
+  RematsReducedSGPRSpilling =
+      TargetOcc && computeSGPRExcess() < SGPRExcessBefore;
 
   LLVM_DEBUG({
     dbgs() << "Retrying function scheduling with new min. occupancy of "
@@ -1612,8 +1661,10 @@ bool ClusteredLowOccStage::initGCNRegion() {
 }
 
 bool PreRARematStage::initGCNRegion() {
+  // checkScheduling() lets a rescheduled region lower DAG.MinOccupancy, so
+  // dead code must not get that vote over the code that runs.
   return !RevertAllRegions && RescheduleRegions[RegionIdx] &&
-         GCNSchedStage::initGCNRegion();
+         ReachableRegions[RegionIdx] && GCNSchedStage::initGCNRegion();
 }
 
 void GCNSchedStage::setupNewBlock() {
@@ -2171,29 +2222,47 @@ unsigned PreRARematStage::getStageTargetOccupancy() const {
   return TargetOcc ? *TargetOcc : MFI.getMinWavesPerEU();
 }
 
-unsigned PreRARematStage::computeAchievedOccupancy() const {
-  unsigned Occ = DAG.getMaxOccupancy();
-  for (const GCNRegPressure &RP : DAG.Pressure)
-    Occ = std::min(Occ, RP.getOccupancy(ST, MFI.getDynamicVGPRBlockSize()));
-  return Occ;
+unsigned PreRARematStage::computeFunctionOccupancy() const {
+  if (ReachableRegions.all())
+    return getFunctionOccupancy(MF, DAG.Pressure, DAG.getMaxOccupancy());
+  SmallVector<GCNRegPressure> Pressures;
+  for (unsigned Idx : ReachableRegions.set_bits())
+    Pressures.push_back(DAG.Pressure[Idx]);
+  return getFunctionOccupancy(MF, Pressures, DAG.getMaxOccupancy());
+}
+
+unsigned PreRARematStage::computeSGPRExcess() const {
+  unsigned MaxSGPRs = ST.getStressLimitedMaxNumSGPRs(MF);
+  unsigned Excess = 0;
+  for (unsigned Idx : ReachableRegions.set_bits()) {
+    unsigned SGPRs = DAG.Pressure[Idx].getSGPRNum();
+    if (SGPRs > MaxSGPRs)
+      Excess += SGPRs - MaxSGPRs;
+  }
+  return Excess;
 }
 
 void PreRARematStage::finalizeGCNSchedStage() {
   // We consider that reducing spilling is always beneficial so we never
   // rollback rematerializations or revert scheduling in such cases.
   if (!TargetOcc) {
-    // Re-scheduling targeted the minimum waves per EU, which is only a floor.
-    // Record the occupancy the final schedule has instead.
-    DAG.setTargetOccupancy(
-        std::max(DAG.MinOccupancy, computeAchievedOccupancy()));
+    // Re-scheduling targeted the minimum waves per EU, which is only a floor
+    // and may sit above what the function can reach. Record the occupancy
+    // the final schedule has instead; DAG.MinOccupancy still holds that
+    // floor whenever no rescheduled region voted it down.
+    DAG.setTargetOccupancy(computeFunctionOccupancy());
     return;
   }
 
   // When increasing occupancy, it is possible that re-scheduling is not able to
   // achieve the target occupancy in all regions, in which case re-scheduling in
-  // all regions should be reverted.
-  if (DAG.MinOccupancy >= *TargetOcc)
+  // all regions should be reverted. DAG.MinOccupancy can't decide this: this
+  // stage raised it to the target, and checkScheduling() only lowers it when
+  // a single region falls short.
+  if (unsigned FinalOcc = computeFunctionOccupancy(); FinalOcc >= *TargetOcc) {
+    DAG.setTargetOccupancy(FinalOcc);
     return;
+  }
 
   // Revert re-scheduling in all affected regions.
   for (const auto &[RegionIdx, OrigMIOrder, MaxPressure] : RegionReverts) {
@@ -2206,18 +2275,24 @@ void PreRARematStage::finalizeGCNSchedStage() {
   // It is possible that re-scheduling lowers occupancy over the one achieved
   // just through rematerializations, in which case we revert re-scheduling in
   // all regions but do not roll back rematerializations.
-  if (AchievedOcc >= *TargetOcc) {
+  //
+  // Target mode comes from vector excess alone, since SGPR spilling doesn't
+  // rule out another wave. If DAG.MinOccupancy still holds the target, no
+  // rescheduled region fell short on its own, so keep rematerializations that
+  // reduced SGPR spilling rather than discarding them for the missed wave.
+  if (AchievedOcc >= *TargetOcc ||
+      (RematsReducedSGPRSpilling && DAG.MinOccupancy >= *TargetOcc)) {
     DAG.setTargetOccupancy(AchievedOcc);
     return;
   }
 
-  // Reset the target occupancy to what it was pre-rematerialization.
-  DAG.setTargetOccupancy(*TargetOcc - 1);
   Strategy->rollbackRecordedRemats();
   for (unsigned RegionIdx : RescheduleRegions.set_bits()) {
     DAG.RegionLiveOuts.getLiveRegsForRegionIdx(RegionIdx) = LiveOuts[RegionIdx];
     DAG.Pressure[RegionIdx] = DAG.getRealRegPressure(RegionIdx);
   }
+  // The rolled-back function isn't necessarily one wave below the target.
+  DAG.setTargetOccupancy(computeFunctionOccupancy());
 
 #ifdef EXPENSIVE_CHECKS
   // In particular, we want to check for coherent MI/slot order in regions in

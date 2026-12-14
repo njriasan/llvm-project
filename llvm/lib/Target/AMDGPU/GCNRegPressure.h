@@ -258,6 +258,17 @@ inline GCNRegPressure operator-(const GCNRegPressure &P1,
   return Diff;
 }
 
+/// \returns the scheduler's estimate of the occupancy \p RegionPressures
+/// allow for \p MF as a whole, capped by \p MaxOccupancy and with no floor.
+///
+/// This isn't the minimum of the per-region occupancies: on a unified
+/// register file, ArchVGPR and AGPR peaks in different regions still need
+/// separate ranges, so they add up. Pressure past a bank's limit moves to
+/// the other bank where it fits and is treated as spilled otherwise.
+unsigned getFunctionOccupancy(const MachineFunction &MF,
+                              ArrayRef<GCNRegPressure> RegionPressures,
+                              unsigned MaxOccupancy);
+
 ////////////////////////////////////////////////////////////////////////////////
 // GCNRPTarget
 

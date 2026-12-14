@@ -1,0 +1,300 @@
+# NOTE: Do not autogenerate. Generated MIR checks don't assert machine function info.
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-num-vgprs-for-wwm-alloc=0 %s -o - | FileCheck %s --check-prefix=NOWWM
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-num-vgprs-for-wwm-alloc=1 %s -o - | FileCheck %s --check-prefix=ONELANE
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-stress-vgpr=32 -amdgpu-stress-agpr=32 -amdgpu-stress-sgpr=32 %s -o - | FileCheck %s --check-prefix=STRESS
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-avgpr-banking=0 %s -o - | FileCheck %s --check-prefix=NOBANK
+# RUN: llc -mtriple=amdgpu8.02 -passes=machine-scheduler -amdgpu-stress-sgpr=32 %s -o - | FileCheck %s --check-prefix=INITBUG
+
+# The register limits behind the occupancy that
+# machine-scheduler-remat-recorded-occupancy.mir checks: the whole-wave
+# pool SGPR spills need, the stress options, AVGPR banking, and the fixed
+# SGPR count of the init-bug targets. The regions have one schedulable
+# instruction where the case needs the earlier stages to leave the recorded
+# value alone, so initialization is what's under test there.
+
+--- |
+  define amdgpu_kernel void @sgpr_spill_lane_needs_whole_wave_pool() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @stress_vector_limits() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @stress_sgpr_limit() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @avgpr_banking_option() #2 {
+    ret void
+  }
+
+  define amdgpu_kernel void @sgpr_init_bug_fixed_count() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @num_sgpr_limit_in_target() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @sgpr_init_bug_no_impossible_target() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @sgpr_init_bug_spill_floor_not_recorded() #4 {
+    ret void
+  }
+
+  attributes #0 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-sgpr"="32" }
+  attributes #1 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" }
+  attributes #2 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="2,4" }
+  attributes #3 = { "amdgpu-flat-work-group-size"="1,64" }
+  attributes #4 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="10,10" }
+...
+
+# 100 SGPRs live through 127 VGPRs, against a numbered SGPR limit of 28.
+# The excess needs two VGPR spill lanes, and those lanes take the function
+# from 4 waves to 3. With no whole-wave registers to allocate, lowering sends
+# the spills to memory instead, so there is no lane to count; a pool of one
+# register holds one lane and spills the other whole-wave register itself.
+# CHECK-LABEL: name: sgpr_spill_lane_needs_whole_wave_pool
+# CHECK: occupancy: 3
+# NOWWM-LABEL: name: sgpr_spill_lane_needs_whole_wave_pool
+# NOWWM: occupancy: 4
+# ONELANE-LABEL: name: sgpr_spill_lane_needs_whole_wave_pool
+# ONELANE: occupancy: 4
+---
+name:            sgpr_spill_lane_needs_whole_wave_pool
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_256, implicit-def %v8:vreg_128, implicit-def %v9:vreg_64, implicit-def %v10:vgpr_32
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9, implicit %v10
+
+  bb.2:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# The stress options reserve every register above their limits, so the
+# model reads them through the same queries as register reservation. The
+# separate 128-VGPR and 128-AGPR ranges allow 2 waves normally and 8 when
+# each bank stops at 32 and the rest spills.
+# CHECK-LABEL: name: stress_vector_limits
+# CHECK: occupancy: 2
+# STRESS-LABEL: name: stress_vector_limits
+# STRESS: occupancy: 8
+---
+name:            stress_vector_limits
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# 112 SGPRs spill against the addressable limit and allow 7 waves. A stress
+# limit of 32 numbered SGPRs, plus the reserved registers, allows 8.
+# CHECK-LABEL: name: stress_sgpr_limit
+# CHECK: occupancy: 7
+# STRESS-LABEL: name: stress_sgpr_limit
+# STRESS: occupancy: 8
+---
+name:            stress_sgpr_limit
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %s0:sgpr_512, implicit-def %s1:sgpr_512, implicit-def %s2:sgpr_512, implicit-def %s3:sgpr_512, implicit-def %s4:sgpr_512, implicit-def %s5:sgpr_512, implicit-def %s6:sgpr_512
+
+  bb.1:
+    S_NOP 0
+    S_ENDPGM 0
+...
+
+# Banking puts the 16 flexible registers that don't fit the 128-register
+# ArchVGPR bank into AGPRs, for 144 vector registers and 3 waves. With
+# banking off, every flexible register goes to ArchVGPRs and the overflow
+# spills.
+# CHECK-LABEL: name: avgpr_banking_option
+# CHECK: occupancy: 3
+# NOBANK-LABEL: name: avgpr_banking_option
+# NOBANK: occupancy: 4
+---
+name:            avgpr_banking_option
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %av0:av_512, implicit-def %av1:av_512, implicit-def %av2:av_512, implicit-def %av3:av_512, implicit-def %av4:av_512, implicit-def %av5:av_512, implicit-def %av6:av_512, implicit-def %av7:av_512, implicit-def %av8:av_512
+
+  bb.1:
+    S_NOP 0
+    S_ENDPGM 0
+...
+
+# gfx802 reports a fixed 96 SGPRs whatever the allocator used, so a stress
+# limit can't talk the scheduler into the 10 waves the clamped pressure
+# would otherwise suggest. The fixed total allows 8.
+# CHECK-LABEL: name: sgpr_init_bug_fixed_count
+# CHECK: occupancy: 7
+# INITBUG-LABEL: name: sgpr_init_bug_fixed_count
+# INITBUG: occupancy: 8
+---
+name:            sgpr_init_bug_fixed_count
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 10
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %s0:sgpr_512, implicit-def %s1:sgpr_512, implicit-def %s2:sgpr_512, implicit-def %s3:sgpr_512, implicit-def %s4:sgpr_512, implicit-def %s5:sgpr_512, implicit-def %s6:sgpr_512
+
+  bb.1:
+    S_NOP 0
+    S_ENDPGM 0
+...
+
+# The 160 VGPRs put the function at 3 waves, so the stage chases a fourth.
+# The SGPR budget for that wave still has to respect "amdgpu-num-sgpr"="32",
+# which leaves 28 numbered SGPRs against the 40 in bb.1, or the stage won't
+# see the spilling it should reduce.
+# CHECK-LABEL: name: num_sgpr_limit_in_target
+# CHECK: occupancy: 3
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32
+# CHECK: bb.5:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 12
+---
+name:            num_sgpr_limit_in_target
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    %c0:sreg_32 = S_MOV_B32 1
+    %c1:sreg_32 = S_MOV_B32 2
+    %c2:sreg_32 = S_MOV_B32 3
+    %c3:sreg_32 = S_MOV_B32 4
+    %c4:sreg_32 = S_MOV_B32 5
+    %c5:sreg_32 = S_MOV_B32 6
+    %c6:sreg_32 = S_MOV_B32 7
+    %c7:sreg_32 = S_MOV_B32 8
+    %c8:sreg_32 = S_MOV_B32 9
+    %c9:sreg_32 = S_MOV_B32 10
+    %c10:sreg_32 = S_MOV_B32 11
+    %c11:sreg_32 = S_MOV_B32 12
+
+  bb.1:
+    S_NOP 0, implicit-def %l0:sgpr_512, implicit-def %l1:sgpr_256, implicit-def %l2:sgpr_128
+
+  bb.2:
+    S_NOP 0, implicit %l0, implicit %l1, implicit %l2
+
+  bb.3:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512, implicit-def %v8:vreg_512, implicit-def %v9:vreg_512
+
+  bb.4:
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9
+
+  bb.5:
+    S_NOP 0, implicit %c0, implicit %c1, implicit %c2, implicit %c3, implicit %c4, implicit %c5, implicit %c6, implicit %c7, implicit %c8, implicit %c9, implicit %c10, implicit %c11
+    S_ENDPGM 0
+...
+
+# gfx802 reports a fixed 96 SGPRs, so a ninth wave isn't available at any
+# virtual pressure. The stage reduces spilling instead of rematerializing
+# every constant toward that wave and then rolling them all back.
+# INITBUG-LABEL: name: sgpr_init_bug_no_impossible_target
+# INITBUG: occupancy: 8
+# INITBUG: bb.0:
+# INITBUG-NOT: S_MOV_B32 1
+# INITBUG: S_MOV_B32 3
+# INITBUG: bb.3:
+# INITBUG: S_MOV_B32 1
+# INITBUG: S_MOV_B32 2
+---
+name:            sgpr_init_bug_no_impossible_target
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 10
+body:             |
+  bb.0:
+    %c0:sreg_32 = S_MOV_B32 1
+    %c1:sreg_32 = S_MOV_B32 2
+    %c2:sreg_32 = S_MOV_B32 3
+    %c3:sreg_32 = S_MOV_B32 4
+    %c4:sreg_32 = S_MOV_B32 5
+    %c5:sreg_32 = S_MOV_B32 6
+    %c6:sreg_32 = S_MOV_B32 7
+    %c7:sreg_32 = S_MOV_B32 8
+    %c8:sreg_32 = S_MOV_B32 9
+    %c9:sreg_32 = S_MOV_B32 10
+    %c10:sreg_32 = S_MOV_B32 11
+    %c11:sreg_32 = S_MOV_B32 12
+
+  bb.1:
+    S_NOP 0, implicit-def %l0:sgpr_512, implicit-def %l1:sgpr_512, implicit-def %l2:sgpr_512, implicit-def %l3:sgpr_512, implicit-def %l4:sgpr_512, implicit-def %l5:sgpr_128
+
+  bb.2:
+    S_NOP 0, implicit %l0, implicit %l1, implicit %l2, implicit %l3, implicit %l4, implicit %l5
+
+  bb.3:
+    S_NOP 0, implicit %c0, implicit %c1, implicit %c2, implicit %c3, implicit %c4, implicit %c5, implicit %c6, implicit %c7, implicit %c8, implicit %c9, implicit %c10, implicit %c11, implicit-def %o0:sgpr_512, implicit-def %o1:sgpr_512, implicit-def %o2:sgpr_512, implicit-def %o3:sgpr_512, implicit-def %o4:sgpr_512, implicit-def %o5:sgpr_128
+
+  bb.4:
+    S_ENDPGM 0
+...
+
+# Spill reduction reschedules against the requested minimum of 10 waves, but
+# gfx802's fixed SGPR count allows 8 at any virtual pressure. No rescheduled
+# region votes the floor down here, so finalization has to record the folded
+# occupancy rather than the target it scheduled against.
+# INITBUG-LABEL: name: sgpr_init_bug_spill_floor_not_recorded
+# INITBUG: occupancy: 8
+---
+name:            sgpr_init_bug_spill_floor_not_recorded
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 10
+body:             |
+  bb.0:
+    %c0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    %c1:vgpr_32 = V_MOV_B32_e32 2, implicit $exec
+    %c2:vgpr_32 = V_MOV_B32_e32 3, implicit $exec
+    %c3:vgpr_32 = V_MOV_B32_e32 4, implicit $exec
+    %c4:vgpr_32 = V_MOV_B32_e32 5, implicit $exec
+    %c5:vgpr_32 = V_MOV_B32_e32 6, implicit $exec
+    %c6:vgpr_32 = V_MOV_B32_e32 7, implicit $exec
+    %c7:vgpr_32 = V_MOV_B32_e32 8, implicit $exec
+    %c8:vgpr_32 = V_MOV_B32_e32 9, implicit $exec
+    %c9:vgpr_32 = V_MOV_B32_e32 10, implicit $exec
+    %c10:vgpr_32 = V_MOV_B32_e32 11, implicit $exec
+    %c11:vgpr_32 = V_MOV_B32_e32 12, implicit $exec
+    %c12:vgpr_32 = V_MOV_B32_e32 13, implicit $exec
+    %c13:vgpr_32 = V_MOV_B32_e32 14, implicit $exec
+    %c14:vgpr_32 = V_MOV_B32_e32 15, implicit $exec
+    %c15:vgpr_32 = V_MOV_B32_e32 16, implicit $exec
+  bb.1:
+    S_NOP 0, implicit-def %v0:vreg_512
+    S_NOP 0, implicit %v0
+  bb.2:
+    S_NOP 0, implicit %c0, implicit %c1, implicit %c2, implicit %c3, implicit %c4, implicit %c5, implicit %c6, implicit %c7, implicit %c8, implicit %c9, implicit %c10, implicit %c11, implicit %c12, implicit %c13, implicit %c14, implicit %c15
+    S_ENDPGM 0
+...

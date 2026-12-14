@@ -94,10 +94,11 @@ void GCNRematStrategy::RematRegions::addToLiveMaps(Register Reg,
 }
 
 GCNRematStrategy::RematTargets::RematTargets(
-    unsigned MaxSGPRs, unsigned MaxVGPRs, bool SpillReduction,
-    const MachineFunction &MF, const RematRegions &Regions,
+    unsigned MaxSGPRs, unsigned MaxVGPRs, const BitVector &TargetRegions,
+    bool SpillReduction, const MachineFunction &MF, const RematRegions &Regions,
     ArrayRef<GCNRegPressure> *MaxPressure)
-    : ExcessRP(Regions.size()), RecomputeRP(Regions.size()), Regions(Regions),
+    : ExcessRP(Regions.size()), TargetRegions(TargetRegions),
+      RecomputeRP(Regions.size()), Regions(Regions),
       SpillReduction(SpillReduction) {
   RPTargets.reserve(Regions.size());
   for (unsigned RegionIdx : seq(Regions.size())) {
@@ -107,7 +108,7 @@ GCNRematStrategy::RematTargets::RematTargets(
       RPTargets.emplace_back(MaxSGPRs, MaxVGPRs, MF,
                              Regions.computeMaxRegPressure(RegionIdx));
     }
-    if (!RPTargets.back().satisfied())
+    if (TargetRegions.test(RegionIdx) && !RPTargets.back().satisfied())
       ExcessRP.set(RegionIdx);
   }
 }
@@ -133,7 +134,8 @@ bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets() {
     // Since we were optimistic in assessing RP decreases in these regions, we
     // may need to remark the target as a target region if RP didn't decrease
     // as expected.
-    if (!ExcessRP.test(RegionIdx) && !Target.satisfied()) {
+    if (TargetRegions.test(RegionIdx) && !ExcessRP.test(RegionIdx) &&
+        !Target.satisfied()) {
       LLVM_DEBUG(dbgs() << "  [" << RegionIdx << "] Incorrect RP estimation\n");
       TooOptimistic = true;
       ExcessRP.set(RegionIdx);
@@ -250,13 +252,15 @@ void GCNRematStrategy::RematCandidate::rematerialize(
 }
 
 void GCNRematStrategy::rematerializeFor(
-    unsigned MaxSGPRs, unsigned MaxVGPRs, bool SpillReduction,
-    BitVector &AffectedRegions, MutableArrayRef<GCNRegPressure> *MaxPressure) {
+    unsigned MaxSGPRs, unsigned MaxVGPRs, const BitVector &TargetRegions,
+    bool SpillReduction, BitVector &AffectedRegions,
+    MutableArrayRef<GCNRegPressure> *MaxPressure) {
+  assert(TargetRegions.size() == Regions.size());
   assert(AffectedRegions.size() == Regions.size());
   assert(!MaxPressure || MaxPressure->size() == Regions.size());
 
-  RematTargets Targets(MaxSGPRs, MaxVGPRs, SpillReduction, MF, Regions,
-                       MaxPressure);
+  RematTargets Targets(MaxSGPRs, MaxVGPRs, TargetRegions, SpillReduction, MF,
+                       Regions, MaxPressure);
   if (Targets.allAchieved())
     return;
   if (!CandidatesCreated) {
