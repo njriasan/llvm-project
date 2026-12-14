@@ -569,6 +569,10 @@ private:
   /// Returns the occupancy the stage is trying to achieve.
   unsigned getStageTargetOccupancy() const;
 
+  /// Returns the occupancy implied by the final register pressure of the
+  /// function, capped by the maximum waves per EU.
+  unsigned computeOccupancyFromPressure() const;
+
   /// If remat alone did not increase occupancy to the target one, rollbacks all
   /// rematerializations and resets live-ins/RP in all regions impacted by the
   /// stage to their pre-stage values.
