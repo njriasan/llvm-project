@@ -1460,9 +1460,7 @@ bool PreRARematStage::initGCNSchedStage() {
                       << DAG.Pressure[RegionIdx].getOccupancy(ST, VGPRBlockSize)
                       << '\n');
   }
-  AchievedOcc = MFI.getMaxWavesPerEU();
-  for (const GCNRegPressure &RP : DAG.Pressure)
-    AchievedOcc = std::min(AchievedOcc, RP.getOccupancy(ST, VGPRBlockSize));
+  AchievedOcc = computeAchievedOccupancy();
 
   LLVM_DEBUG({
     dbgs() << "Retrying function scheduling with new min. occupancy of "
@@ -2165,6 +2163,13 @@ void GCNSchedStage::modifyRegionSchedule(unsigned RegionIdx,
 
 unsigned PreRARematStage::getStageTargetOccupancy() const {
   return TargetOcc ? *TargetOcc : MFI.getMinWavesPerEU();
+}
+
+unsigned PreRARematStage::computeAchievedOccupancy() const {
+  unsigned Occ = MFI.getMaxWavesPerEU();
+  for (const GCNRegPressure &RP : DAG.Pressure)
+    Occ = std::min(Occ, RP.getOccupancy(ST, MFI.getDynamicVGPRBlockSize()));
+  return Occ;
 }
 
 void PreRARematStage::finalizeGCNSchedStage() {
