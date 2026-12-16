@@ -286,6 +286,7 @@ body: |
     liveins: $sgpr8, $sgpr10_sgpr11, $sgpr12_sgpr13
     ; GCN-LABEL: name: break_smem_clause_store_load_into_data_smrd4
     ; GCN: S_STORE_DWORD_IMM $sgpr8, $sgpr10_sgpr11, 0, 0
+    ; XNACK-NEXT: S_NOP 0
     ; GCN-NEXT: $sgpr8 = S_LOAD_DWORD_IMM $sgpr12_sgpr13, 0, 0
     ; GCN-NEXT: S_ENDPGM 0
     S_STORE_DWORD_IMM $sgpr8, $sgpr10_sgpr11, 0, 0
@@ -373,5 +374,21 @@ body: |
     ; GCN-NEXT: S_ENDPGM 0
     $sgpr0_sgpr1 = S_LOAD_DWORDX2_IMM $sgpr10_sgpr11, 0, 0, implicit $sgpr12_sgpr13
     $sgpr12_sgpr13 = S_LOAD_DWORDX2_IMM $sgpr6_sgpr7, 0, 0
+    S_ENDPGM 0
+...
+---
+# The scalar ISA rule has no store exemption: a load joining a store's
+# clause may not overwrite its own address either.
+name: break_smem_clause_store_load_overwrite_own_ptr
+body: |
+  bb.0:
+    liveins: $sgpr8, $sgpr10_sgpr11, $sgpr20_sgpr21
+    ; GCN-LABEL: name: break_smem_clause_store_load_overwrite_own_ptr
+    ; GCN: S_STORE_DWORD_IMM $sgpr8, $sgpr10_sgpr11, 0, 0
+    ; XNACK-NEXT: S_NOP 0
+    ; GCN-NEXT: $sgpr20_sgpr21 = S_LOAD_DWORDX2_IMM $sgpr20_sgpr21, 0, 0
+    ; GCN-NEXT: S_ENDPGM 0
+    S_STORE_DWORD_IMM $sgpr8, $sgpr10_sgpr11, 0, 0
+    $sgpr20_sgpr21 = S_LOAD_DWORDX2_IMM $sgpr20_sgpr21, 0, 0
     S_ENDPGM 0
 ...
