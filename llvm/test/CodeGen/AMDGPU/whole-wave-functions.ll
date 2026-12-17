@@ -755,7 +755,8 @@ define amdgpu_gfx_whole_wave void @sgpr_spill_only(i1 %active, i32 %a, i32 %b) #
 ; GFX1250-DAGISEL-NEXT:    ;;#ASMSTART
 ; GFX1250-DAGISEL-NEXT:    ; clobber CSR SGPR
 ; GFX1250-DAGISEL-NEXT:    ;;#ASMEND
-; GFX1250-DAGISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-DAGISEL-NEXT:    v_nop
+; GFX1250-DAGISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-DAGISEL-NEXT:    v_readlane_b32 s68, v0, 0
 ; GFX1250-DAGISEL-NEXT:    s_xor_b32 exec_lo, s0, -1
 ; GFX1250-DAGISEL-NEXT:    scratch_load_b32 v0, off, s32 nv ; 4-byte Folded Reload

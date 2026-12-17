@@ -18,6 +18,7 @@ define amdgpu_kernel void @spill_i16_alu() #0 {
 ; GFX1250-TRUE16-NEXT:    ;;#ASMEND
 ; GFX1250-TRUE16-NEXT:    scratch_load_u16 v1, off, off offset:2 th:TH_LOAD_LU nv ; 2-byte Folded Reload
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-TRUE16-NEXT:    v_nop
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v1.l
 ; GFX1250-TRUE16-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-TRUE16-NEXT:    scratch_store_b16 off, v0, off scope:SCOPE_SYS
