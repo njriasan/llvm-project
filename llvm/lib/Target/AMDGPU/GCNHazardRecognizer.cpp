@@ -16,6 +16,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -2648,29 +2649,94 @@ bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
 }
 
 bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
-  if (!ST.hasTransCoexecutionHazard() || // Coexecution disabled.
-      !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
-      SIInstrInfo::isTRANS(*MI))
+  if (!ST.hasTransCoexecutionHazard()) // Coexecution disabled.
     return false;
+
+  // Inline asm may begin with a VALU that reads any register the asm reads and
+  // writes any register it writes, so it takes part unless it has no register
+  // operands.
+  const bool IsAsm = MI->isInlineAsm();
+  if (IsAsm) {
+    if (none_of(MI->operands(),
+                [](const MachineOperand &MO) { return MO.isReg(); }))
+      return false;
+  } else if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+             SIInstrInfo::isTRANS(*MI)) {
+    return false;
+  }
 
   const SIInstrInfo *TII = ST.getInstrInfo();
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
 
-  auto IsTransHazardFn = [MI, TII, TRI](const MachineInstr &I) {
+  // Inline asm can have hundreds of register operands, so the physical
+  // registers of an asm MI are looked up in a set instead of by scanning its
+  // operands.
+  LiveRegUnits AsmUses, AsmDefs;
+  if (IsAsm) {
+    AsmUses.init(*TRI);
+    AsmDefs.init(*TRI);
+    for (const MachineOperand &MO : MI->operands()) {
+      if (MO.isReg() && MO.getReg().isPhysical())
+        (MO.isDef() ? AsmDefs : AsmUses).addReg(MO.getReg().asMCReg());
+    }
+  }
+
+  auto ReadsReg = [&](Register Reg) {
+    if (IsAsm)
+      return Reg.isPhysical() ? !AsmUses.available(Reg.asMCReg())
+                              : MI->readsRegister(Reg, TRI);
+    for (const MachineOperand &ValuUse : MI->explicit_uses()) {
+      if (ValuUse.isReg() && TRI->regsOverlap(Reg, ValuUse.getReg()))
+        return true;
+    }
+    return false;
+  };
+
+  auto WritesReg = [&](Register Reg) {
+    if (IsAsm && Reg.isPhysical())
+      return !AsmDefs.available(Reg.asMCReg());
+    return MI->modifiesRegister(Reg, TRI);
+  };
+
+  // Inline asm does not end the window, so for an asm MI a run of inline asm
+  // would make the search quadratic. Past this many instructions, assume a
+  // hazard: the V_NOP inserted for it ends the window for later instructions.
+  constexpr unsigned AsmSearchLimit = 32;
+  unsigned Searched = 0;
+
+  auto IsTransHazardFn = [TII, IsAsm, &ReadsReg, &WritesReg,
+                          &Searched](const MachineInstr &I) {
+    if (IsAsm && ++Searched > AsmSearchLimit)
+      return true;
+
+    // Inline asm may end with a TRANS that writes any register the asm writes
+    // and reads any register the asm reads or writes, since it can use its
+    // outputs as scratch. LangRef does not allow deciding otherwise from the
+    // asm string.
+    if (I.isInlineAsm()) {
+      for (const MachineOperand &Def : I.all_defs()) {
+        if (ReadsReg(Def.getReg()))
+          return true;
+      }
+      for (const MachineOperand &MO : I.operands()) {
+        if (MO.isReg() && WritesReg(MO.getReg()))
+          return true;
+      }
+      return false;
+    }
+
     if (!SIInstrInfo::isTRANS(I))
       return false;
 
     // RAW: Trans(I) writes, VALU(MI) reads.
     Register TransDef = TII->getNamedOperand(I, AMDGPU::OpName::vdst)->getReg();
-    for (const MachineOperand &ValuUse : MI->explicit_uses()) {
-      if (ValuUse.isReg() && TRI->regsOverlap(TransDef, ValuUse.getReg()))
-        return true;
-    }
+    if (ReadsReg(TransDef))
+      return true;
 
     // WAR: Trans(I) reads, VALU(MI) writes. Use modifiesRegister for
     // multi-dest VALUs.
     for (const MachineOperand &TransUse : I.explicit_uses()) {
-      if (TransUse.isReg() && MI->modifiesRegister(TransUse.getReg(), TRI))
+      if (TransUse.isReg() && WritesReg(TransUse.getReg()))
         return true;
     }
 
