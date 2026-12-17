@@ -1636,6 +1636,19 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
 
   unsigned Opc = MI->getOpcode();
 
+  // The folds below replace the operation with a different one, so the
+  // poison-generating flags of the original instruction don't describe
+  // the result. The clearest case is the shift-add fold: nuw on
+  // (x << s) + 0 says the addition doesn't wrap, which is true however
+  // much the shift overflowed, and keeping it on the V_LSHLREV would let a
+  // later pass assume the shift itself doesn't lose bits. The copy and
+  // move folds have the milder version of the same problem, with nuw or
+  // disjoint left on an instruction that isn't arithmetic at all.
+  auto Mutate = [this, MI](unsigned NewOpc) {
+    MI->clearFlags(MachineInstr::getPoisonGeneratingFlags());
+    TII->mutateAndCleanupImplicit(*MI, TII->get(NewOpc));
+  };
+
   // (src0 << src1) + 0 -> src0 << src1
   if (Opc == AMDGPU::V_LSHL_ADD_U32_e64) {
     int DataIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0);
@@ -1648,7 +1661,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
       MI->removeOperand(AddIdx);
       MI->removeOperand(DataIdx);
       MI->addOperand(*MF, Data);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::V_LSHLREV_B32_e64));
+      Mutate(AMDGPU::V_LSHLREV_B32_e64);
       return true;
     }
   }
@@ -1664,8 +1677,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
        Opc == AMDGPU::S_NOT_B32) &&
       Src0Imm) {
     MI->getOperand(1).ChangeToImmediate(~*Src0Imm);
-    TII->mutateAndCleanupImplicit(
-        *MI, TII->get(getMovOpc(Opc == AMDGPU::S_NOT_B32)));
+    Mutate(getMovOpc(Opc == AMDGPU::S_NOT_B32));
     return true;
   }
 
@@ -1693,7 +1705,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     // instruction.
     MI->getOperand(Src0Idx).ChangeToImmediate(NewImm);
     MI->removeOperand(Src1Idx);
-    TII->mutateAndCleanupImplicit(*MI, TII->get(getMovOpc(IsSGPR)));
+    Mutate(getMovOpc(IsSGPR));
     return true;
   }
 
@@ -1703,7 +1715,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Imm && static_cast<int32_t>(*Src1Imm) == 0) {
       // y = sub x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      Mutate(AMDGPU::COPY);
       return true;
     }
     return false;
@@ -1723,7 +1735,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Val == 0) {
       // y = add x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      Mutate(AMDGPU::COPY);
       return true;
     }
     return false;
@@ -1735,12 +1747,11 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Val == 0) {
       // y = or x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      Mutate(AMDGPU::COPY);
     } else if (Src1Val == -1) {
       // y = or x, -1 => y = v_mov_b32 -1
       MI->removeOperand(Src0Idx);
-      TII->mutateAndCleanupImplicit(
-          *MI, TII->get(getMovOpc(Opc == AMDGPU::S_OR_B32)));
+      Mutate(getMovOpc(Opc == AMDGPU::S_OR_B32));
     } else
       return false;
 
@@ -1753,12 +1764,11 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (C == 0) {
       // y = and x, 0 => y = mov 0
       MI->removeOperand(Src0Idx);
-      TII->mutateAndCleanupImplicit(
-          *MI, TII->get(TII->getMovOpcode(TII->getOpRegClass(*MI, 0))));
+      Mutate(TII->getMovOpcode(TII->getOpRegClass(*MI, 0)));
     } else if (C == -1) {
       // y = and x, -1 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      Mutate(AMDGPU::COPY);
     } else
       return false;
 
@@ -1770,7 +1780,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Val == 0) {
       // y = xor x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      Mutate(AMDGPU::COPY);
       return true;
     }
   }
