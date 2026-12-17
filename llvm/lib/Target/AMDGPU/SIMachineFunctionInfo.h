@@ -425,6 +425,9 @@ class SIMachineFunctionInfo final : public AMDGPUMachineFunctionInfo,
   // State of MODE register, assumed FP mode.
   SIModeRegisterDefaults Mode;
 
+  mutable DenseMap<std::pair<const MDNode *, unsigned>, unsigned>
+      LDSAccessCyclesCache;
+
   // Registers that may be reserved for spilling purposes. These may be the same
   // as the input registers.
   Register ScratchRSrcReg = AMDGPU::PRIVATE_RSRC_REG;
@@ -684,6 +687,14 @@ public:
   void clearPerLaneVGPRAllocMask() { PerLaneVGPRMask.clear(); }
 
   SIModeRegisterDefaults getMode() const { return Mode; }
+
+  /// Annotated DS read cycles keyed by (!amdgpu.lds.access node, opcode).
+  /// The cost depends only on these two, so the cache stays valid while
+  /// instructions are rewritten. See AMDGPULDSAccessCost.h.
+  DenseMap<std::pair<const MDNode *, unsigned>, unsigned> &
+  getLDSAccessCyclesCache() const {
+    return LDSAccessCyclesCache;
+  }
 
   ArrayRef<SIRegisterInfo::SpilledReg>
   getSGPRSpillToVirtualVGPRLanes(int FrameIndex) const {

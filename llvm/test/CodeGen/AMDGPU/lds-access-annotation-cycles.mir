@@ -1,0 +1,310 @@
+# RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx950 -passes=postmisched -debug-only=machine-scheduler %s -o /dev/null 2>&1 | FileCheck --check-prefixes=CHECK,GFX950 %s
+# RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx942 -passes=postmisched -debug-only=machine-scheduler %s -o /dev/null 2>&1 | FileCheck --check-prefixes=CHECK,DEFAULT %s
+# REQUIRES: asserts
+
+# DS reads with an !amdgpu.lds.access annotation occupy HWLGKM for their LDS
+# cycles under the gfx950 bank-conflict laws, clamped to 64, and keep the
+# WriteLDS latency (5). Reads without a usable annotation, and other
+# subtargets, keep WriteLDS (one cycle of HWLGKM).
+
+--- |
+  define void @b64_free() { ret void }
+  define void @b64_32way() { ret void }
+  define void @b64_none() { ret void }
+  define void @b64_mx_pad() { ret void }
+  define void @b64_mx_nopad() { ret void }
+  define void @b64_pad_swz() { ret void }
+  define void @b128_unswizzled() { ret void }
+  define void @b128_swizzled() { ret void }
+  define void @b32_2way() { ret void }
+  define void @u8_free() { ret void }
+  define void @read2_b64_padded() { ret void }
+  define void @read2_b64_conflicted() { ret void }
+  define void @read2_b64_clamped() { ret void }
+  define void @read2_b64_mismatch() { ret void }
+  define void @b64_wave32_payload() { ret void }
+  define void @b96_no_law() { ret void }
+  define void @full_width_swizzle() { ret void }
+
+  !0 = !{}
+  ; Lane t at 8t.
+  !1 = !{!2, !0, !0, !0}
+  !2 = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
+  ; Lane t at 256t: 32-way per half-wave.
+  !3 = !{!4, !0, !0, !0}
+  !4 = !{i32 0, i32 256, i32 512, i32 1024, i32 2048, i32 4096, i32 8192}
+  ; MXFP6 corpus layout, with and without its 16 B per 1 KiB padding.
+  !5 = !{!6, !0, !7, !0}
+  !6 = !{i32 0, i32 128, i32 1024, i32 2048, i32 4096, i32 32, i32 64}
+  !7 = !{i32 10, i32 4}
+  !8 = !{!6, !0, !0, !0}
+  ; 64x64 fp16 tile, row stride 128 B, unswizzled and swizzled.
+  !9 = !{!10, !0, !0, !0}
+  !10 = !{i32 0, i32 128, i32 256, i32 512, i32 1024, i32 16, i32 32}
+  !11 = !{!12, !0, !0, !0}
+  !12 = !{i32 0, i32 144, i32 288, i32 576, i32 1024, i32 16, i32 32}
+  ; FlyDSL S<3,3,3> o (16,64):(72,1): pad 16 B per 128 B, then swizzle.
+  !13 = !{!10, !0, !14, !15}
+  !14 = !{i32 7, i32 4}
+  !15 = !{i32 3, i32 4, i32 3}
+  ; Lane t at 4t, with lane bit 0 moved to 128 B: 2-way on 32 banks.
+  !16 = !{!17, !0, !0, !0}
+  !17 = !{i32 0, i32 128, i32 4, i32 8, i32 16, i32 32, i32 64}
+  !18 = !{!19, !0, !0, !0}
+  !19 = !{i32 0, i32 4, i32 8, i32 16, i32 32, i32 64, i32 128}
+  ; kda_paged_prefill: padded_shared [512:+4] bf16, 4 waves.
+  !20 = !{!21, !22, !23, !0}
+  !21 = !{i32 0, i32 1024, i32 2048, i32 4096, i32 8192, i32 8, i32 16}
+  !22 = !{i32 0, i32 0}
+  !23 = !{i32 10, i32 3}
+  ; Lane t at 64t: 16-way per read2 half group.
+  !24 = !{!25, !0, !0, !0}
+  !25 = !{i32 0, i32 64, i32 128, i32 256, i32 512, i32 1024, i32 2048}
+  ; Only five lane bases: does not match wave64.
+  !26 = !{!27, !0, !0, !0}
+  !27 = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128}
+  ; A 32-bit swizzle maps every lane to offset 0: a broadcast.
+  !28 = !{!4, !0, !0, !29}
+  !29 = !{i32 32, i32 0, i32 0}
+  ; Lane t at 128t: one bank pair per read2 half group, 128 cycles.
+  !30 = !{!31, !0, !0, !0}
+  !31 = !{i32 0, i32 128, i32 256, i32 512, i32 1024, i32 2048, i32 4096}
+...
+
+---
+name: b64_free
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_free:%bb.0
+    ; CHECK: SU(0): {{.*}}DS_READ_B64_gfx9
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +2x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !1, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b64_32way
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_32way:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +64x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !3, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b64_none
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_none:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; CHECK: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b64_mx_pad
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_mx_pad:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +4x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !5, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b64_mx_nopad
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_mx_nopad:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +16x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !8, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b64_pad_swz
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_pad_swz:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +13x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !13, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b128_unswizzled
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b128_unswizzled:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +16x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ_B128_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !9, addrspace 3)
+    $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b128_swizzled
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b128_swizzled:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +4x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ_B128_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s128), !amdgpu.lds.access !11, addrspace 3)
+    $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b32_2way
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b32_2way:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +4x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2 = DS_READ_B32_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s32), !amdgpu.lds.access !16, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: u8_free
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: u8_free:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +2x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2 = DS_READ_U8_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s8), !amdgpu.lds.access !18, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: read2_b64_padded
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: read2_b64_padded:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +8x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2_B64_gfx9 $vgpr0, 0, 4, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !20, addrspace 3), (load (s64), !amdgpu.lds.access !20, addrspace 3)
+    $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: read2_b64_conflicted
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: read2_b64_conflicted:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +64x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2ST64_B64_gfx9 $vgpr0, 0, 1, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !24, addrspace 3), (load (s64), !amdgpu.lds.access !24, addrspace 3)
+    $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+# Costlier than the WriteLDS range: clamped to 64 cycles.
+---
+name: read2_b64_clamped
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: read2_b64_clamped:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +64x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2_B64_gfx9 $vgpr0, 0, 1, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !30, addrspace 3), (load (s64), !amdgpu.lds.access !30, addrspace 3)
+    $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+# The halves of a merged read2 carry different annotations: fall back.
+---
+name: read2_b64_mismatch
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: read2_b64_mismatch:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; CHECK: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4_vgpr5 = DS_READ2_B64_gfx9 $vgpr0, 0, 4, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !20, addrspace 3), (load (s64), !amdgpu.lds.access !1, addrspace 3)
+    $vgpr6 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: b64_wave32_payload
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b64_wave32_payload:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; CHECK: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !26, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+# No measured law for ds_read_b96.
+---
+name: b96_no_law
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: b96_no_law:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; CHECK: HWLGKM +1x1u
+    $vgpr2_vgpr3_vgpr4 = DS_READ_B96_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s96), !amdgpu.lds.access !1, addrspace 3)
+    $vgpr5 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...
+
+---
+name: full_width_swizzle
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1
+    ; CHECK-LABEL: full_width_swizzle:%bb.0
+    ; CHECK: SU(1): Data Latency=5 Reg=$vgpr2
+    ; CHECK: Scheduling SU(0)
+    ; GFX950: HWLGKM +2x1u
+    ; DEFAULT: HWLGKM +1x1u
+    $vgpr2_vgpr3 = DS_READ_B64_gfx9 $vgpr0, 0, 0, implicit $exec :: (load (s64), !amdgpu.lds.access !28, addrspace 3)
+    $vgpr4 = V_ADD_U32_e32 $vgpr2, $vgpr1, implicit $exec
+...

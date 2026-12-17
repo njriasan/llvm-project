@@ -1511,7 +1511,8 @@ public:
   /// Metadata describing the loaded value (e.g. !range) is excluded, since
   /// it may not apply to a value loaded with a different type or byte range.
   MMOMetadata getMMOMetadataForSubAccess() const {
-    return MMOMetadata(getAAInfo(), /*Ranges=*/nullptr, getMemCacheHint());
+    return MMOMetadata(getAAInfo(), /*Ranges=*/nullptr, getMemCacheHint(),
+                       getMemOperand()->getLDSAccess());
   }
 
   /// Returns the synchronization scope ID for this memory operation.
@@ -1613,6 +1614,8 @@ public:
       if (MMO->getMemCacheHint() &&
           MMO->getMemCacheHint() != NewMMO->getMemCacheHint())
         MMO->clearMemCacheHint();
+      if (MMO->getLDSAccess() && MMO->getLDSAccess() != NewMMO->getLDSAccess())
+        MMO->clearLDSAccess();
     }
   }
 
