@@ -8,8 +8,8 @@ define i8 @or_nsw_poison_reuse(i8 %x, i8 %s) {
 ; CHECK-LABEL: define i8 @or_nsw_poison_reuse(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[S:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = and i8 [[X]], 127
-; CHECK-NEXT:    [[B:%.*]] = add nsw i8 [[A]], 1
-; CHECK-NEXT:    [[O:%.*]] = or i8 [[B]], -128
+; CHECK-NEXT:    [[B:%.*]] = add i8 [[A]], 1
+; CHECK-NEXT:    [[O:%.*]] = add i8 [[B]], -128
 ; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[O]], [[S]]
 ; CHECK-NEXT:    call void @sink(i8 [[M0]])
 ; CHECK-NEXT:    ret i8 [[M0]]
@@ -31,7 +31,7 @@ define i8 @or_basis_and_stride(i8 %x, i8 %y, i8 %s) {
 ; CHECK-LABEL: define i8 @or_basis_and_stride(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[Y:%.*]], i8 [[S:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = and i8 [[X]], 3
-; CHECK-NEXT:    [[O0:%.*]] = or i8 [[A]], 4
+; CHECK-NEXT:    [[O0:%.*]] = add i8 [[A]], 4
 ; CHECK-NEXT:    [[N0:%.*]] = mul i8 [[Y]], [[O0]]
 ; CHECK-NEXT:    [[M0:%.*]] = mul i8 [[O0]], [[S]]
 ; CHECK-NEXT:    call void @sink(i8 [[M0]])
