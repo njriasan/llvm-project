@@ -10,11 +10,10 @@
 define amdgpu_ps void @buffer_anchor_nuw_shift_or(<4 x i32> inreg %rsrc, i32 %x) {
 ; CHECK-LABEL: buffer_anchor_nuw_shift_or:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    v_or_b32_e32 v1, 32, v0
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v2, 1, v0
-; CHECK-NEXT:    v_lshlrev_b32_e32 v3, 1, v1
+; CHECK-NEXT:    v_or_b32_e32 v1, 32, v0
 ; CHECK-NEXT:    buffer_store_dword v0, v2, s[0:3], 0 offen
-; CHECK-NEXT:    buffer_store_dword v1, v3, s[0:3], 0 offen
+; CHECK-NEXT:    buffer_store_dword v1, v2, s[0:3], 0 offen offset:64
 ; CHECK-NEXT:    s_endpgm
   %a1 = or disjoint i32 %x, 32
   %o0 = shl nuw nsw i32 %x, 1

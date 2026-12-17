@@ -61,14 +61,20 @@
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/InitializePasses.h"
+#include "llvm/Support/MathExtras.h"
+#include <deque>
 
 using namespace llvm;
 
 #define DEBUG_TYPE "si-load-store-opt"
+
+STATISTIC(NumBufferAddressesAnchored,
+          "Number of buffer accesses anchored on another address register");
 
 namespace {
 enum InstClassEnum {
@@ -107,6 +113,8 @@ struct AddressRegs {
 
 // GFX10 image_sample instructions can have 12 vaddrs + srsrc + ssamp.
 const unsigned MaxAddressRegs = 12 + 1 + 1;
+
+class BufferAddressAnalyzer;
 
 class SILoadStoreOptimizer {
   struct CombineInfo {
@@ -297,6 +305,10 @@ private:
   bool promoteConstantOffsetToImm(MachineInstr &CI,
                                   MemInfoMap &Visited,
                                   SmallPtrSet<MachineInstr *, 4> &Promoted) const;
+  /// Reuses one existing address register for offen buffer accesses
+  /// whose addresses differ only by a constant the offset field can hold.
+  bool anchorBufferAddresses(MachineBasicBlock &MBB,
+                             BufferAddressAnalyzer &Analyzer) const;
   void addInstToMergeableList(const CombineInfo &CI,
                   std::list<std::list<CombineInfo> > &MergeableInsts) const;
 
@@ -2671,8 +2683,758 @@ bool SILoadStoreOptimizer::promoteConstantOffsetToImm(
   return false;
 }
 
-void SILoadStoreOptimizer::addInstToMergeableList(const CombineInfo &CI,
-                 std::list<std::list<CombineInfo> > &MergeableInsts) const {
+//===----------------------------------------------------------------------===//
+// Buffer address anchoring
+//
+// Selection can bury the constant that separates two buffer addresses
+// under a shift or a disjoint-or tree. The accesses then keep separate
+// address registers live, often for a long time, even though the
+// instruction's offset field could have distinguished them:
+//
+//   %3 = disjoint V_OR_B32_e64 %0, 32
+//   %4 = nuw V_LSHLREV_B32_e64 1, %0
+//   %5 = nuw V_LSHLREV_B32_e64 1, %3
+//   BUFFER_STORE_DWORD_OFFEN_exact %1, %4, ..., 0
+//   BUFFER_STORE_DWORD_OFFEN_exact %1, %5, ..., 0
+// ==>
+//   BUFFER_STORE_DWORD_OFFEN_exact %1, %4, ..., 0
+//   BUFFER_STORE_DWORD_OFFEN_exact %1, %4, ..., 64
+//
+// The analysis writes an address as a constant plus opaque leaf registers
+// with coefficients, and it only looks through disjoint ors, adds and
+// left shifts carrying nuw, copies and moves. On GFX1250+ the hardware
+// zero-extends the 32-bit voffset and adds the immediate in a wider value
+// before it bounds-checks the result, and the GFX9 raw-mode check in
+// splitBufferOffsets has the same shape, so agreement modulo 2^32 isn't
+// enough in general.
+//
+// The flags don't give integer equality outright, and the argument needs
+// the poison case as well. nuw and disjoint say each step either is an
+// exact integer equality or produces poison. Ordering is what makes
+// that enough, without a list of instructions that may not return: an
+// existing access through the anchor register has to precede every
+// access moved onto it, in the same block and EXEC region. If a
+// rewritten access executes, the anchor already served a memory access
+// earlier, so a poison anchor tree was already undefined, and a poison
+// target is undefined if it executes at all. A halt, trap, sleep or
+// barrier between them changes nothing, because the later access only
+// matters in executions that got past it. In every defined execution
+// both decompositions therefore hold exactly, and the anchor register
+// plus the new immediate reproduces the original sum. nsw alone wouldn't be enough, since it says nothing
+// about the unsigned value the hardware checks.
+//
+// Selected addresses stay out entirely, including as leaves. Lowering
+// builds null and sentinel addresses with S_CSELECT and V_CNDMASK, and it
+// puts nuw arithmetic above them that came from the original pointer
+// arithmetic: the private half of a flat i64 atomic, for example, adds
+// four with nuw to a cselect whose other arm is -1. Rather than decide
+// whether the backend relies on that wrapping, the pass doesn't anchor a
+// tree that reaches a select, including one hiding below an opaque leaf
+// or past the depth cap. A PHI leaf doesn't get the same treatment:
+// the nuw above it came from the user's own arithmetic and covers every
+// incoming value, while a sentinel select was inserted by lowering
+// after those flags were already there, and that's the gap this code
+// won't paper over. Fused ternary operations stay out
+// for a simpler reason: this code has no guarantee that their flags
+// describe the inner operation, and nuw on (x << s) + 0 is true however
+// much the shift overflowed, so treating them as opaque is the
+// conservative choice.
+//
+// Only offen buffer forms qualify, whether untyped or typed: both put a
+// 32-bit byte offset in vaddr and take the same unsigned immediate, and
+// the format operand on a typed buffer doesn't take part in the address
+// calculation. Only DisableWQM forms count, though. SIWholeQuadMode runs
+// later and can widen EXEC for a plain buffer load while an exact store
+// next to it stays narrow, so accesses that share a region here don't
+// necessarily share a mask in the final code, and an anchor computed
+// narrow would feed stale lanes to the widened load. Indexed, bothen
+// and addr64 forms scale or widen the
+// address, atomics would need an alignment argument this code doesn't
+// make, LDS DMA derives its LDS side from the same instruction, and a
+// swizzled address isn't a plain sum of voffset and immediate.
+//===----------------------------------------------------------------------===//
+
+namespace {
+
+/// A buffer address as a constant plus leaves with coefficients. Terms
+/// stay sorted by register so two expressions compare directly, and every
+/// coefficient and the constant fit in 32 bits.
+struct BufferAddressExpr {
+  SmallVector<std::pair<Register, int64_t>, 4> Terms;
+  int64_t Const = 0;
+};
+
+/// Decomposes buffer addresses in one block, and knows where each
+/// definition sits with respect to EXEC.
+///
+/// EXEC needs care because a vector definition only writes the lanes that
+/// are active when it runs. An address defined while EXEC was narrow and
+/// read after it widened again doesn't hold the value its tree describes
+/// in the lanes that came back, so anchoring another access on it would
+/// spread stale lanes into an access that was previously fine. The
+/// analyzer therefore numbers the regions between EXEC definitions in
+/// the access block, and a vector definition there only gets looked
+/// through in the same region as the access.
+///
+/// Across blocks there isn't a cheap proof like that. Region zero of
+/// another block says nothing about the mask a predecessor left behind,
+/// and by this point the function has been through tail duplication,
+/// MachineLICM and folding with the control-flow pseudos still
+/// unlowered, so structurized control flow doesn't supply one either;
+/// execMayBeModifiedBeforeUse gives up across blocks for the same
+/// reason. A vector definition in another block therefore only counts
+/// when nothing in the function modifies EXEC at all, which is the case
+/// that matters in practice and is easy to check once. Scalar
+/// definitions ignore EXEC and always count. The leaves of a tree need
+/// no check, since each looked-through instruction read whatever its
+/// leaves held in exactly the lanes the access can observe.
+class BufferAddressAnalyzer {
+public:
+  BufferAddressAnalyzer(const MachineFunction &MF,
+                        const MachineRegisterInfo &MRI, const SIInstrInfo &TII,
+                        const SIRegisterInfo &TRI)
+      : MRI(MRI), TII(TII), TRI(TRI) {
+    // Before any block is merged, so the answer describes the function
+    // the accesses came from. modifiesRegister catches register masks,
+    // so a call counts just like an explicit EXEC definition.
+    FunctionModifiesExec = any_of(MF, [&TRI](const MachineBasicBlock &Block) {
+      return any_of(Block, [&TRI](const MachineInstr &MI) {
+        return MI.modifiesRegister(AMDGPU::EXEC, &TRI);
+      });
+    });
+  }
+
+  /// Point the analyzer at a new block. Nothing here carries over from
+  /// one block to the next, which keeps merging an earlier block from
+  /// leaving stale instruction pointers behind.
+  void setBlock(MachineBasicBlock &Block) {
+    MBB = &Block;
+    Position.clear();
+    ExecRegions.clear();
+    Results.clear();
+    Cache.clear();
+    ReachesSelect.clear();
+    unsigned Pos = 0, Region = 0;
+    for (MachineInstr &MI : Block) {
+      Position[&MI] = Pos++;
+      ExecRegions[&MI] = Region;
+      // modifiesRegister also catches register masks, so a call that
+      // may change EXEC ends a region just like an explicit definition.
+      if (MI.modifiesRegister(AMDGPU::EXEC, &TRI))
+        ++Region;
+    }
+  }
+
+  unsigned position(const MachineInstr &MI) const {
+    return Position.lookup(&MI);
+  }
+
+  unsigned execRegion(const MachineInstr &MI) const {
+    return ExecRegions.lookup(&MI);
+  }
+
+  /// The decomposition of \p Reg for an access in \p Region, or nullptr
+  /// when the register is or depends on an undef. A register the analysis
+  /// can't or won't look through comes back as a single leaf.
+  const BufferAddressExpr *decompose(Register Reg, unsigned Region) {
+    NodeBudget = MaxNodes;
+    BudgetHit = false;
+    return decompose(Reg, Region, /*Depth=*/0);
+  }
+
+  /// Whether \p Reg already holds its value at \p Pos in the access block.
+  /// A definition in another block dominates the whole block, so only a
+  /// same-block definition can come too late.
+  bool isAvailableAt(Register Reg, unsigned Pos) const {
+    MachineInstr *Def = MRI.getUniqueVRegDef(Reg);
+    return !Def || Def->getParent() != MBB || position(*Def) < Pos;
+  }
+
+  /// Non-debug uses of \p Reg anywhere in the function, cached across
+  /// blocks. Counting them per block is quadratic on a function with
+  /// many blocks sharing one address.
+  unsigned numUses(Register Reg) {
+    auto [It, Inserted] = UseCounts.try_emplace(Reg, 0);
+    if (Inserted)
+      It->second = llvm::range_size(MRI.use_nodbg_operands(Reg));
+    return It->second;
+  }
+
+  /// Where \p Reg is defined in the access block, or -1 when it comes
+  /// from another block and therefore lives in from the start.
+  int defPosition(Register Reg) const {
+    MachineInstr *Def = MRI.getUniqueVRegDef(Reg);
+    return Def && Def->getParent() == MBB ? int(position(*Def)) : -1;
+  }
+
+private:
+  // Address trees from selection are shallow and have a leaf or two. The
+  // caps keep a pathological tree from turning this into unbounded
+  // recursion or a compile-time problem; anything past them is a leaf.
+  static constexpr unsigned MaxDepth = 16;
+  static constexpr unsigned MaxTerms = 8;
+  // Depth alone doesn't bound a binary tree, which can hold thousands
+  // of nodes within sixteen levels and get rewalked in every block that
+  // uses it. Real address trees from selection have a handful of nodes;
+  // this leaves them plenty of room while failing closed to a leaf.
+  static constexpr unsigned MaxNodes = 32;
+  unsigned NodeBudget = MaxNodes;
+  bool BudgetHit = false;
+
+  const MachineRegisterInfo &MRI;
+  const SIInstrInfo &TII;
+  const SIRegisterInfo &TRI;
+  MachineBasicBlock *MBB = nullptr;
+  bool FunctionModifiesExec = false;
+  DenseMap<const MachineInstr *, unsigned> Position;
+  DenseMap<const MachineInstr *, unsigned> ExecRegions;
+  // Results live in a deque so the pointers handed out stay valid, and the
+  // cache holds indexes into it, keyed by region and register. A region
+  // matters because the same register can be a leaf in one region and
+  // decompose in another.
+  std::deque<std::optional<BufferAddressExpr>> Results;
+  DenseMap<Register, bool> ReachesSelect;
+  DenseMap<Register, unsigned> UseCounts;
+  DenseMap<uint64_t, unsigned> Cache;
+
+  const BufferAddressExpr *store(std::optional<BufferAddressExpr> Expr) {
+    Results.push_back(std::move(Expr));
+    const std::optional<BufferAddressExpr> &Stored = Results.back();
+    return Stored ? &*Stored : nullptr;
+  }
+
+  const BufferAddressExpr *leaf(Register Reg) {
+    BufferAddressExpr Expr;
+    Expr.Terms.emplace_back(Reg, 1);
+    return store(std::move(Expr));
+  }
+
+  /// Checked addition of two expressions. Every coefficient and constant
+  /// here is non-negative, so terms can't cancel; the 32-bit bound just
+  /// rejects trees whose leaves would have to be tiny for the flags above
+  /// them to hold, which isn't a shape worth anchoring.
+  bool add(const BufferAddressExpr &A, const BufferAddressExpr &B,
+           BufferAddressExpr &Out) {
+    if (AddOverflow(A.Const, B.Const, Out.Const) || Out.Const > UINT32_MAX)
+      return false;
+    auto I = A.Terms.begin(), J = B.Terms.begin();
+    while (I != A.Terms.end() || J != B.Terms.end()) {
+      if (J == B.Terms.end() ||
+          (I != A.Terms.end() && I->first.id() < J->first.id())) {
+        Out.Terms.push_back(*I++);
+      } else if (I == A.Terms.end() || J->first.id() < I->first.id()) {
+        Out.Terms.push_back(*J++);
+      } else {
+        int64_t Coeff;
+        if (AddOverflow(I->second, J->second, Coeff) || Coeff > UINT32_MAX)
+          return false;
+        Out.Terms.emplace_back(I->first, Coeff);
+        ++I;
+        ++J;
+      }
+      if (Out.Terms.size() > MaxTerms)
+        return false;
+    }
+    return true;
+  }
+
+  bool scale(const BufferAddressExpr &A, int64_t Scale,
+             BufferAddressExpr &Out) {
+    if (MulOverflow(A.Const, Scale, Out.Const) || Out.Const > UINT32_MAX)
+      return false;
+    for (auto [Reg, Coeff] : A.Terms) {
+      int64_t Scaled;
+      if (MulOverflow(Coeff, Scale, Scaled) || Scaled > UINT32_MAX)
+        return false;
+      Out.Terms.emplace_back(Reg, Scaled);
+    }
+    return true;
+  }
+
+  /// One operand of a looked-through instruction. Returns nullptr for an
+  /// operand that isn't a plain register or immediate, such as a frame
+  /// index or a subregister, in which case the whole definition is a leaf.
+  /// \p Rejected distinguishes undef, which poisons the tree above it
+  /// rather than merely stopping the decomposition.
+  const BufferAddressExpr *decomposeOperand(const MachineOperand &MO,
+                                            unsigned Region, unsigned Depth,
+                                            bool &Rejected) {
+    if (MO.isImm()) {
+      BufferAddressExpr Expr;
+      Expr.Const = static_cast<uint32_t>(MO.getImm());
+      return store(std::move(Expr));
+    }
+    if (!MO.isReg() || !MO.getReg().isVirtual() || MO.getSubReg())
+      return nullptr;
+    if (MO.isUndef()) {
+      Rejected = true;
+      return nullptr;
+    }
+    const BufferAddressExpr *Expr = decompose(MO.getReg(), Region, Depth);
+    Rejected = !Expr;
+    return Expr;
+  }
+
+  const BufferAddressExpr *decompose(Register Reg, unsigned Region,
+                                     unsigned Depth) {
+    // Depth belongs in the key: a truncated expression is exact, but
+    // reusing it for a shallow access would throw away leaves.
+    uint64_t Key =
+        (uint64_t(Region) << 40) | (uint64_t(Depth) << 32) | Reg.id();
+    auto It = Cache.find(Key);
+    if (It != Cache.end()) {
+      const std::optional<BufferAddressExpr> &Cached = Results[It->second];
+      return Cached ? &*Cached : nullptr;
+    }
+    if (NodeBudget == 0) {
+      BudgetHit = true;
+      return reachesSelect(Reg) ? nullptr : leaf(Reg);
+    }
+    --NodeBudget;
+    bool HitBefore = BudgetHit;
+    MachineInstr *Def = MRI.getUniqueVRegDef(Reg);
+    if (!Def)
+      return cache(Key, leafExpr(Reg));
+    // An implicit def is an undef, and separate uses of an undef don't
+    // have to agree. Anchoring one access on it would force them to.
+    // Check before the depth cap, or an implicit def exactly at the cap
+    // comes back as an ordinary shared leaf.
+    // A select the decomposition reaches takes the address out, as the
+    // header comment describes, so this also comes before the depth cap.
+    if (isSelect(Def->getOpcode()))
+      return cache(Key, std::nullopt);
+    if (Def->getOpcode() == AMDGPU::IMPLICIT_DEF ||
+        any_of(Def->all_defs(), [Reg](const MachineOperand &MO) {
+          return MO.getReg() == Reg && MO.isImplicit();
+        }))
+      return cache(Key, std::nullopt);
+    if (Depth >= MaxDepth)
+      return reachesSelect(Reg) ? nullptr : leaf(Reg);
+
+    std::optional<BufferAddressExpr> Expr =
+        decomposeDef(Reg, *Def, Region, Depth);
+    if (Expr &&
+        any_of(Expr->Terms, [this](const std::pair<Register, int64_t> &T) {
+          return reachesSelect(T.first);
+        }))
+      Expr = std::nullopt;
+    // A truncated result is exact, but caching it would hand the
+    // truncation to a later request that arrives with a full budget.
+    return BudgetHit == HitBefore ? cache(Key, std::move(Expr))
+                                  : store(std::move(Expr));
+  }
+
+  static bool isSelect(unsigned Opc) {
+    switch (Opc) {
+    case AMDGPU::S_CSELECT_B32:
+    case AMDGPU::S_CSELECT_B64:
+    case AMDGPU::S_CMOV_B32:
+    case AMDGPU::S_CMOV_B64:
+    case AMDGPU::S_CMOVK_I32:
+    case AMDGPU::V_CNDMASK_B16_fake16_dpp:
+    case AMDGPU::V_CNDMASK_B16_fake16_e32:
+    case AMDGPU::V_CNDMASK_B16_fake16_e64:
+    case AMDGPU::V_CNDMASK_B16_fake16_e64_dpp:
+    case AMDGPU::V_CNDMASK_B16_fake16_sdwa:
+    case AMDGPU::V_CNDMASK_B16_t16_dpp:
+    case AMDGPU::V_CNDMASK_B16_t16_e32:
+    case AMDGPU::V_CNDMASK_B16_t16_e64:
+    case AMDGPU::V_CNDMASK_B16_t16_e64_dpp:
+    case AMDGPU::V_CNDMASK_B16_t16_sdwa:
+    case AMDGPU::V_CNDMASK_B32_dpp:
+    case AMDGPU::V_CNDMASK_B32_e32:
+    case AMDGPU::V_CNDMASK_B32_e64:
+    case AMDGPU::V_CNDMASK_B32_e64_dpp:
+    case AMDGPU::V_CNDMASK_B32_sdwa:
+    case AMDGPU::V_CNDMASK_B64_PSEUDO:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  /// Whether a select or an implicit def sits anywhere in \p Reg's definition
+  /// tree. The search walks register operands regardless of opcode, so a select
+  /// below an opaque leaf or past the decomposition's depth cap still
+  /// counts. A tree or a definition too large to search within the budget
+  /// counts too, which keeps the exclusion real rather than best-effort.
+  bool reachesSelect(Register Reg) {
+    auto It = ReachesSelect.find(Reg);
+    if (It != ReachesSelect.end())
+      return It->second;
+    unsigned Budget = 64;
+    SmallVector<Register, 16> Work{Reg};
+    DenseSet<Register> Seen;
+    bool Found = false;
+    while (!Work.empty() && !Found) {
+      Register R = Work.pop_back_val();
+      if (!Seen.insert(R).second)
+        continue;
+      if (Budget-- == 0) {
+        Found = true;
+        break;
+      }
+      MachineInstr *Def = MRI.getUniqueVRegDef(R);
+      if (!Def)
+        continue;
+      if (isSelect(Def->getOpcode()) ||
+          Def->getOpcode() == AMDGPU::IMPLICIT_DEF) {
+        Found = true;
+        break;
+      }
+      for (const MachineOperand &MO : Def->uses()) {
+        // Operand enumeration charges the budget too. A call with
+        // thousands of implicit uses is one instruction, but walking
+        // its operands for every leaf below it isn't bounded work.
+        if (Budget-- == 0) {
+          Found = true;
+          break;
+        }
+        if (MO.isReg() && MO.getReg().isVirtual())
+          Work.push_back(MO.getReg());
+      }
+    }
+    ReachesSelect[Reg] = Found;
+    return Found;
+  }
+
+  BufferAddressExpr leafExpr(Register Reg) {
+    BufferAddressExpr Expr;
+    Expr.Terms.emplace_back(Reg, 1);
+    return Expr;
+  }
+
+  const BufferAddressExpr *cache(uint64_t Key,
+                                 std::optional<BufferAddressExpr> Expr) {
+    const BufferAddressExpr *Stored = store(std::move(Expr));
+    Cache[Key] = Results.size() - 1;
+    return Stored;
+  }
+
+  /// Whether \p Def ran under a mask the access in \p Region can trust,
+  /// as the class comment describes.
+  bool isInTrustedRegion(MachineInstr &Def, Register Reg, unsigned Region) {
+    if (TRI.isSGPRReg(MRI, Reg))
+      return true;
+    if (Def.getParent() != MBB)
+      return !FunctionModifiesExec;
+    return execRegion(Def) == Region;
+  }
+
+  /// The expression for \p Def, a leaf when the definition isn't one this
+  /// analysis looks through, and nullopt when the tree contains an undef.
+  std::optional<BufferAddressExpr> decomposeDef(Register Reg, MachineInstr &Def,
+                                                unsigned Region,
+                                                unsigned Depth) {
+    if (!isInTrustedRegion(Def, Reg, Region))
+      return leafExpr(Reg);
+    if (TII.hasAnyModifiersSet(Def))
+      return leafExpr(Reg);
+
+    bool NoUWrap = Def.getFlag(MachineInstr::NoUWrap);
+    bool Disjoint = Def.getFlag(MachineInstr::Disjoint);
+    const MachineOperand *Src0 = TII.getNamedOperand(Def, AMDGPU::OpName::src0);
+    const MachineOperand *Src1 = TII.getNamedOperand(Def, AMDGPU::OpName::src1);
+    bool Rejected = false;
+
+    auto Binary = [&]() -> std::optional<BufferAddressExpr> {
+      if (!Src0 || !Src1)
+        return leafExpr(Reg);
+      const BufferAddressExpr *A =
+          decomposeOperand(*Src0, Region, Depth + 1, Rejected);
+      if (Rejected)
+        return std::nullopt;
+      const BufferAddressExpr *B =
+          A ? decomposeOperand(*Src1, Region, Depth + 1, Rejected) : nullptr;
+      if (Rejected)
+        return std::nullopt;
+      BufferAddressExpr Out;
+      if (!A || !B || !add(*A, *B, Out))
+        return leafExpr(Reg);
+      return Out;
+    };
+    auto Shift =
+        [&](const MachineOperand *Data,
+            const MachineOperand *Amount) -> std::optional<BufferAddressExpr> {
+      if (!Data || !Amount)
+        return leafExpr(Reg);
+      MachineInstr *AmountDef = nullptr;
+      std::optional<int64_t> Imm =
+          TII.getImmOrMaterializedImm(MRI, *Amount, &AmountDef);
+      // A materialized amount is a definition like any other: a vector
+      // move under a narrow EXEC doesn't hold the constant in every lane
+      // the shift can observe, an undef amount doesn't hold it at all,
+      // and a conditional move only writes it when SCC says so.
+      if (!Imm || *Imm < 0 || *Imm >= 32 ||
+          (Amount->isReg() && Amount->isUndef()))
+        return leafExpr(Reg);
+      if (AmountDef &&
+          (!Amount->isReg() ||
+           !llvm::is_contained({AMDGPU::S_MOV_B32, AMDGPU::V_MOV_B32_e32,
+                                AMDGPU::V_MOV_B32_e64},
+                               AmountDef->getOpcode()) ||
+           !isInTrustedRegion(*AmountDef, Amount->getReg(), Region)))
+        return leafExpr(Reg);
+      const BufferAddressExpr *A =
+          decomposeOperand(*Data, Region, Depth + 1, Rejected);
+      if (Rejected)
+        return std::nullopt;
+      BufferAddressExpr Out;
+      if (!A || !scale(*A, int64_t(1) << *Imm, Out))
+        return leafExpr(Reg);
+      return Out;
+    };
+
+    switch (Def.getOpcode()) {
+    case AMDGPU::COPY: {
+      const BufferAddressExpr *A =
+          decomposeOperand(Def.getOperand(1), Region, Depth + 1, Rejected);
+      if (Rejected)
+        return std::nullopt;
+      return A ? *A : leafExpr(Reg);
+    }
+    case AMDGPU::S_MOV_B32:
+    case AMDGPU::V_MOV_B32_e32:
+    case AMDGPU::V_MOV_B32_e64: {
+      if (!Src0)
+        return leafExpr(Reg);
+      const BufferAddressExpr *A =
+          decomposeOperand(*Src0, Region, Depth + 1, Rejected);
+      if (Rejected)
+        return std::nullopt;
+      return A ? *A : leafExpr(Reg);
+    }
+    case AMDGPU::S_ADD_I32:
+    case AMDGPU::S_ADD_U32:
+    case AMDGPU::V_ADD_U32_e32:
+    case AMDGPU::V_ADD_U32_e64:
+      return NoUWrap ? Binary() : leafExpr(Reg);
+    case AMDGPU::S_OR_B32:
+    case AMDGPU::V_OR_B32_e32:
+    case AMDGPU::V_OR_B32_e64:
+      // A disjoint or has no bit set in both inputs, so it adds exactly.
+      return Disjoint ? Binary() : leafExpr(Reg);
+    case AMDGPU::S_LSHL_B32:
+    case AMDGPU::V_LSHL_B32_e32:
+    case AMDGPU::V_LSHL_B32_e64:
+      return NoUWrap ? Shift(Src0, Src1) : leafExpr(Reg);
+    case AMDGPU::V_LSHLREV_B32_e32:
+    case AMDGPU::V_LSHLREV_B32_e64:
+      return NoUWrap ? Shift(Src1, Src0) : leafExpr(Reg);
+    default:
+      return leafExpr(Reg);
+    }
+  }
+};
+
+struct BufferAccess {
+  MachineInstr *MI;
+  const BufferAddressExpr *Expr;
+  Register Addr;
+  int64_t Total; // Expr->Const plus the immediate the instruction carries.
+  unsigned Pos;
+  unsigned Region;
+  unsigned NumUses; // Non-debug uses of Addr anywhere in the function.
+  unsigned LastUse;
+  int DefPos;
+};
+
+} // namespace
+
+bool SILoadStoreOptimizer::anchorBufferAddresses(
+    MachineBasicBlock &MBB, BufferAddressAnalyzer &Analyzer) const {
+  // Most blocks don't have two buffer accesses, and indexing one that
+  // can't produce a group isn't worth it.
+  unsigned NumBuffers = 0;
+  for (MachineInstr &MI : MBB)
+    NumBuffers += SIInstrInfo::isBUF(MI);
+  if (NumBuffers < 2)
+    return false;
+
+  Analyzer.setBlock(MBB);
+  SmallVector<BufferAccess, 16> Accesses;
+
+  for (MachineInstr &MI : MBB) {
+    unsigned Opc = MI.getOpcode();
+    if (!SIInstrInfo::isBUF(MI) || SIInstrInfo::isAtomic(MI) ||
+        SIInstrInfo::isLDSDMA(MI) || !SIInstrInfo::isDisableWQM(MI) ||
+        !AMDGPU::getBUFOffen(Opc) || AMDGPU::getBUFIdxen(Opc) ||
+        AMDGPU::getBUFAddr64(Opc))
+      continue;
+    if (const MachineOperand *Swz =
+            TII->getNamedOperand(MI, AMDGPU::OpName::swz);
+        Swz && Swz->getImm())
+      continue;
+    MachineOperand *AddrOp = TII->getNamedOperand(MI, AMDGPU::OpName::vaddr);
+    const MachineOperand *OffsetOp =
+        TII->getNamedOperand(MI, AMDGPU::OpName::offset);
+    if (!AddrOp || !OffsetOp || !AddrOp->isReg() ||
+        !AddrOp->getReg().isVirtual() || AddrOp->getSubReg() ||
+        AddrOp->isUndef() || !OffsetOp->isImm())
+      continue;
+    int64_t Offset = OffsetOp->getImm();
+    if (Offset < 0 || Offset > UINT32_MAX ||
+        !TII->isLegalMUBUFImmOffset(Offset))
+      continue;
+
+    unsigned Region = Analyzer.execRegion(MI);
+    const BufferAddressExpr *Expr =
+        Analyzer.decompose(AddrOp->getReg(), Region);
+    if (!Expr || Expr->Terms.empty())
+      continue;
+    Register Addr = AddrOp->getReg();
+    Accesses.push_back({&MI, Expr, Addr, Expr->Const + Offset,
+                        Analyzer.position(MI), Region, Analyzer.numUses(Addr),
+                        Analyzer.position(MI), Analyzer.defPosition(Addr)});
+  }
+  if (Accesses.size() < 2)
+    return false;
+  // The anchor's last use comes from the accesses collected here rather
+  // than another scan of every use. A later non-buffer use only makes
+  // the profitability guard more conservative.
+  DenseMap<Register, unsigned> LastAccess;
+  for (const BufferAccess &A : Accesses) {
+    unsigned &Last = LastAccess[A.Addr];
+    Last = std::max(Last, A.Pos);
+  }
+  for (BufferAccess &A : Accesses)
+    A.LastUse = LastAccess[A.Addr];
+
+  // Sort rather than hash into groups. The order is then the same on every
+  // run, and accesses that can share an anchor end up next to each other
+  // in offset order.
+  llvm::sort(Accesses, [](const BufferAccess &A, const BufferAccess &B) {
+    if (A.Region != B.Region)
+      return A.Region < B.Region;
+    if (A.Expr->Terms != B.Expr->Terms)
+      return std::lexicographical_compare(
+          A.Expr->Terms.begin(), A.Expr->Terms.end(), B.Expr->Terms.begin(),
+          B.Expr->Terms.end(),
+          [](const std::pair<Register, int64_t> &X,
+             const std::pair<Register, int64_t> &Y) {
+            return std::pair(X.first.id(), X.second) <
+                   std::pair(Y.first.id(), Y.second);
+          });
+    return std::tie(A.Total, A.Pos) < std::tie(B.Total, B.Pos);
+  });
+
+  bool Changed = false;
+  for (auto Group = Accesses.begin(); Group != Accesses.end();) {
+    auto End =
+        std::find_if(Group, Accesses.end(), [Group](const BufferAccess &A) {
+          return A.Region != Group->Region ||
+                 A.Expr->Terms != Group->Expr->Terms;
+        });
+    SmallVector<BufferAccess, 8> Rest(Group, End);
+    Group = End;
+    if (Rest.size() < 2)
+      continue;
+
+    // Accesses of one register move together or not at all, so group
+    // them once here rather than rediscovering them in every round.
+    SmallVector<SmallVector<unsigned, 4>, 8> ByRegister;
+    DenseMap<Register, unsigned> RegisterIndex;
+    for (auto [I, A] : llvm::enumerate(Rest)) {
+      auto [It, Inserted] =
+          RegisterIndex.try_emplace(A.Addr, ByRegister.size());
+      if (Inserted)
+        ByRegister.emplace_back();
+      ByRegister[It->second].push_back(I);
+    }
+    // One entry per register. Registers leave only by becoming the anchor
+    // or by moving entirely, which is what makes the rounds below easy to
+    // reason about.
+    SmallVector<bool, 8> Done(ByRegister.size(), false);
+    // A register with a use outside this group can never move, though it
+    // can still anchor. Keep those out of the target scan entirely, or a
+    // block full of them gets rescanned from every anchor. Targets stay
+    // in order of their smallest total.
+    SmallVector<unsigned, 8> Targets;
+    for (auto [Reg, Idxs] : llvm::enumerate(ByRegister))
+      if (Idxs.size() == Rest[Idxs.front()].NumUses)
+        Targets.push_back(Reg);
+    size_t FirstTarget = 0;
+    unsigned Remaining = Rest.size();
+    size_t First = 0;
+    const int64_t MaxOffset = SIInstrInfo::getMaxMUBUFImmOffset(*STM);
+
+    // Each round takes the smallest access that's still in play as the
+    // anchor and retires its register, so the anchor can't come up again
+    // and the loop can't stall. Accesses the anchor can't reach stay for
+    // a later round, where one of them becomes the anchor itself. The
+    // target scan stops at the end of the anchor's offset window, since
+    // targets are sorted by total and nothing past it can move. A target
+    // gets one attempt, at the first anchor whose window reaches it:
+    // reconsidering the ones that failed from every later anchor is
+    // quadratic on a block of sequential addresses, and the first anchor
+    // in total order is the one a greedy window would pick anyway. A
+    // target that fails can still anchor others.
+    while (Remaining >= 2) {
+      while (Done[RegisterIndex[Rest[First].Addr]])
+        ++First;
+      BufferAccess Anchor = Rest[First];
+      unsigned AnchorReg = RegisterIndex[Anchor.Addr];
+      unsigned AnchorFirstAccess = Anchor.Pos;
+      for (unsigned J : ByRegister[AnchorReg])
+        AnchorFirstAccess = std::min(AnchorFirstAccess, Rest[J].Pos);
+      Done[AnchorReg] = true;
+      Remaining -= ByRegister[AnchorReg].size();
+
+      auto Placeable = [&](const BufferAccess &A) {
+        int64_t NewOffset = A.Total - Anchor.Expr->Const;
+        // The anchor has the smallest total and its own constant is no
+        // larger, so NewOffset shouldn't be negative. Check it anyway,
+        // because isLegalMUBUFImmOffset takes an unsigned.
+        return NewOffset >= 0 && NewOffset <= UINT32_MAX &&
+               TII->isLegalMUBUFImmOffset(NewOffset) &&
+               Analyzer.isAvailableAt(Anchor.Addr, A.Pos) &&
+               AnchorFirstAccess < A.Pos;
+      };
+
+      // Replacing only some uses of a register would keep it live anyway
+      // while lengthening the anchor's range, so a register moves only
+      // when the anchor can serve every one of its uses.
+      bool AnyMoved = false;
+      while (FirstTarget < Targets.size() && Done[Targets[FirstTarget]])
+        ++FirstTarget;
+      for (size_t T = FirstTarget; T < Targets.size(); ++T) {
+        unsigned Reg = Targets[T];
+        ArrayRef<unsigned> Idxs = ByRegister[Reg];
+        if (Rest[Idxs.front()].Total - Anchor.Expr->Const > MaxOffset)
+          break;
+        FirstTarget = T + 1;
+        if (Done[Reg] ||
+            !all_of(Idxs, [&](unsigned J) { return Placeable(Rest[J]); }))
+          continue;
+        unsigned I = Idxs.front();
+        // All uses moving isn't enough on its own. If the address was
+        // defined after the anchor's last existing use, the two live
+        // ranges don't even overlap, and anchoring would keep an early
+        // copy of a scalar live across the block just to save an address
+        // computed right before its use. An address defined in another
+        // block lives in from the start and always passes, which is the
+        // long-lived case worth fixing.
+        if (Rest[I].DefPos > int(Anchor.LastUse))
+          continue;
+        for (unsigned J : Idxs) {
+          updateBaseAndOffset(*Rest[J].MI, Anchor.Addr,
+                              Rest[J].Total - Anchor.Expr->Const);
+          ++NumBufferAddressesAnchored;
+          LLVM_DEBUG(dbgs() << "Anchored buffer address: " << *Rest[J].MI);
+        }
+        Done[Reg] = true;
+        Remaining -= Idxs.size();
+        AnyMoved = true;
+      }
+      Changed |= AnyMoved;
+    }
+  }
+  return Changed;
+}
+
+void SILoadStoreOptimizer::addInstToMergeableList(
+    const CombineInfo &CI,
+    std::list<std::list<CombineInfo>> &MergeableInsts) const {
   for (std::list<CombineInfo> &AddrList : MergeableInsts) {
     if (AddrList.front().InstClass == CI.InstClass &&
         AddrList.front().hasSameBaseAddress(CI)) {
@@ -2944,8 +3706,21 @@ bool SILoadStoreOptimizer::run(MachineFunction &MF) {
   // promoted to the IMM. This is tracked for an entire block at time.
   SmallPtrSet<MachineInstr *, 4> AnchorList;
   MemInfoMap Visited;
+  // Building the analyzer scans the function for EXEC definitions, so
+  // only do it when some block has enough buffer accesses to benefit.
+  std::optional<BufferAddressAnalyzer> BufferAnalyzer;
+  if (any_of(MF, [](MachineBasicBlock &Block) {
+        return count_if(Block, [](const MachineInstr &MI) {
+                 return SIInstrInfo::isBUF(MI);
+               }) >= 2;
+      }))
+    BufferAnalyzer.emplace(MF, *MRI, *TII, *TRI);
 
   for (MachineBasicBlock &MBB : MF) {
+    // Anchoring first lets the merging below see the shared base.
+    if (BufferAnalyzer)
+      Modified |= anchorBufferAddresses(MBB, *BufferAnalyzer);
+
     MachineBasicBlock::iterator SectionEnd;
     for (MachineBasicBlock::iterator I = MBB.begin(), E = MBB.end(); I != E;
          I = SectionEnd) {
