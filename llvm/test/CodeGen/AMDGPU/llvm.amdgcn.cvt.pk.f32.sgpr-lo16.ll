@@ -273,7 +273,8 @@ define <2 x float> @cvt_pk_f32_fp8_high_vgpr_word0(i32 %a) {
 ; GFX1250-NEXT:    v_mov_b32_e32 v200, v0
 ; GFX1250-NEXT:    ;;#ASMSTART
 ; GFX1250-NEXT:    ;;#ASMEND
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e64 v[0:1], v200.l
 ; GFX1250-NEXT:    scratch_load_b32 v200, off, s32 nv ; 4-byte Folded Reload
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
@@ -323,7 +324,8 @@ define <2 x float> @cvt_pk_f32_fp8_high_vgpr_word1(i32 %a) {
 ; GFX1250-NEXT:    v_mov_b32_e32 v200, v0
 ; GFX1250-NEXT:    ;;#ASMSTART
 ; GFX1250-NEXT:    ;;#ASMEND
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e64 v[0:1], v200.h
 ; GFX1250-NEXT:    scratch_load_b32 v200, off, s32 nv ; 4-byte Folded Reload
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
