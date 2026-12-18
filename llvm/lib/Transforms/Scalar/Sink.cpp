@@ -21,6 +21,7 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/Dominators.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
@@ -40,7 +41,8 @@ static cl::opt<unsigned> SinkMaxUsesToScan(
              "whether sinking into a postdominator extends its live range"));
 
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
-                         SmallPtrSetImpl<Instruction *> &Stores) {
+                         SmallPtrSetImpl<Instruction *> &Stores,
+                         bool ManipulatesStack) {
 
   if (Inst->mayWriteToMemory()) {
     Stores.insert(Inst);
@@ -48,10 +50,20 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   }
 
   // Don't sink static alloca instructions.  CodeGen assumes allocas outside the
-  // entry block are dynamically sized stack objects.
+  // entry block are dynamically sized stack objects. Don't sink dynamic allocas
+  // in a function that manipulates the stack otherwise either: moving one past
+  // a stacksave lets the matching stackrestore free it, an inalloca or
+  // preallocated argument must be the most recent stack allocation at its
+  // call, and a setjmp would allocate it again on its second return.
   if (AllocaInst *AI = dyn_cast<AllocaInst>(Inst))
-    if (AI->isStaticAlloca())
+    if (AI->isStaticAlloca() || ManipulatesStack)
       return false;
+
+  // Like a dynamic alloca, a freeze makes a new choice each time it runs, and a
+  // load may read memory that changed in between, so a setjmp would let its
+  // second return see a different value.
+  if ((isa<FreezeInst>(Inst) || Inst->mayReadFromMemory()) && ManipulatesStack)
+    return false;
 
   if (LoadInst *L = dyn_cast<LoadInst>(Inst)) {
     MemoryLocation Loc = MemoryLocation::get(L);
@@ -198,10 +210,10 @@ static bool SinkInstruction(Instruction *Inst,
                             SmallPtrSetImpl<Instruction *> &Stores,
                             DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
                             AAResults &AA, PostDominatorTree *PDT,
-                            const UniformityInfo *UI) {
+                            const UniformityInfo *UI, bool ManipulatesStack) {
 
   // Check if it's safe to move the instruction.
-  if (!isSafeToMove(Inst, AA, Stores))
+  if (!isSafeToMove(Inst, AA, Stores, ManipulatesStack))
     return false;
 
   // FIXME: This should include support for sinking instructions within the
@@ -278,7 +290,7 @@ static bool SinkInstruction(Instruction *Inst,
 
 static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
                          CycleInfo &CI, AAResults &AA, PostDominatorTree *PDT,
-                         const UniformityInfo *UI) {
+                         const UniformityInfo *UI, bool ManipulatesStack) {
   // Don't bother sinking code out of unreachable blocks. In addition to being
   // unprofitable, it can also lead to infinite looping, because in an
   // unreachable loop there may be nowhere to stop.
@@ -303,7 +315,8 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI,
+                        ManipulatesStack)) {
       ++NumSunk;
       MadeChange = true;
     }
@@ -319,13 +332,34 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
                                         AAResults &AA, PostDominatorTree *PDT,
                                         const UniformityInfo *UI) {
   bool MadeChange, EverMadeChange = false;
+  bool ManipulatesStack =
+      F.callsFunctionThatReturnsTwice() ||
+      any_of(instructions(F), [](Instruction &I) {
+        if (auto *AI = dyn_cast<AllocaInst>(&I))
+          return AI->isUsedWithInAlloca();
+        auto *CB = dyn_cast<CallBase>(&I);
+        if (!CB)
+          return false;
+        if (CB->hasInAllocaArgument() ||
+            CB->getOperandBundle(LLVMContext::OB_preallocated))
+          return true;
+        switch (CB->getIntrinsicID()) {
+        case Intrinsic::stackrestore:
+        case Intrinsic::call_preallocated_setup:
+        case Intrinsic::call_preallocated_teardown:
+        case Intrinsic::eh_sjlj_setjmp:
+          return true;
+        default:
+          return false;
+        }
+      });
 
   do {
     MadeChange = false;
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
     // Process all basic blocks.
     for (BasicBlock &I : F)
-      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI);
+      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI, ManipulatesStack);
     EverMadeChange |= MadeChange;
     NumSinkIter++;
   } while (MadeChange);
