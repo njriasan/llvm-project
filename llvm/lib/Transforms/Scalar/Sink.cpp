@@ -40,9 +40,32 @@ static cl::opt<unsigned> SinkMaxUsesToScan(
     cl::desc("Maximum number of uses of an operand to scan when checking "
              "whether sinking into a postdominator extends its live range"));
 
+/// Return true if \p I carries dereferenceability facts that only have to hold
+/// where it is: dereferenceable metadata, dereferenceable call results, or call
+/// arguments that must be dereferenceable at the call (dereferenceable, byval,
+/// byref).
+static bool hasDereferenceableFacts(const Instruction *I) {
+  if (I->hasMetadata(LLVMContext::MD_dereferenceable) ||
+      I->hasMetadata(LLVMContext::MD_dereferenceable_or_null))
+    return true;
+  auto *CB = dyn_cast<CallBase>(I);
+  if (!CB)
+    return false;
+  if (CB->getRetDereferenceableBytes() ||
+      CB->getRetDereferenceableOrNullBytes())
+    return true;
+  for (unsigned ArgNo = 0, E = CB->arg_size(); ArgNo != E; ++ArgNo)
+    if (CB->paramHasAttr(ArgNo, Attribute::Dereferenceable) ||
+        CB->paramHasAttr(ArgNo, Attribute::DereferenceableOrNull) ||
+        CB->paramHasAttr(ArgNo, Attribute::ByVal) ||
+        CB->paramHasAttr(ArgNo, Attribute::ByRef))
+      return true;
+  return false;
+}
+
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
                          SmallPtrSetImpl<Instruction *> &Stores,
-                         bool ManipulatesStack) {
+                         bool ManipulatesStack, bool MayFreeMemory) {
 
   if (Inst->mayWriteToMemory()) {
     Stores.insert(Inst);
@@ -70,6 +93,11 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   // llvm.threadlocal.address, may give a different result after one. LICM
   // makes the same exception.
   if (isa<CallBase>(Inst) && Inst->getFunction()->isPresplitCoroutine())
+    return false;
+
+  // Dereferenceability facts only have to hold where the instruction is, so
+  // moving it past a free could make them false.
+  if (MayFreeMemory && hasDereferenceableFacts(Inst))
     return false;
 
   if (LoadInst *L = dyn_cast<LoadInst>(Inst)) {
@@ -100,7 +128,8 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
 /// IsAcceptableTarget - Return true if it is possible to sink the instruction
 /// in the specified basic block.
 static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
-                               DominatorTree &DT, LoopInfo &LI, CycleInfo &CI) {
+                               DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
+                               bool MayFreeMemory) {
   assert(Inst && "Instruction to be sunk is null");
   assert(SuccToSinkTo && "Candidate sink target is null");
 
@@ -114,9 +143,11 @@ static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
   // FIXME: Split critical edges if not backedges.
   if (SuccToSinkTo->getUniquePredecessor() != Inst->getParent()) {
     // We cannot sink a load across a critical edge - there may be stores in
-    // other code paths.
+    // other code paths. An invariant load is only invariant while its memory
+    // is dereferenceable, so it cannot cross either if that memory may be
+    // freed on another path.
     if (Inst->mayReadFromMemory() &&
-        !Inst->hasMetadata(LLVMContext::MD_invariant_load))
+        (!Inst->hasMetadata(LLVMContext::MD_invariant_load) || MayFreeMemory))
       return false;
 
     // Don't sink instructions into a loop.
@@ -217,10 +248,11 @@ static bool SinkInstruction(Instruction *Inst,
                             SmallPtrSetImpl<Instruction *> &Stores,
                             DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
                             AAResults &AA, PostDominatorTree *PDT,
-                            const UniformityInfo *UI, bool ManipulatesStack) {
+                            const UniformityInfo *UI, bool ManipulatesStack,
+                            bool MayFreeMemory) {
 
   // Check if it's safe to move the instruction.
-  if (!isSafeToMove(Inst, AA, Stores, ManipulatesStack))
+  if (!isSafeToMove(Inst, AA, Stores, ManipulatesStack, MayFreeMemory))
     return false;
 
   // FIXME: This should include support for sinking instructions within the
@@ -260,7 +292,7 @@ static bool SinkInstruction(Instruction *Inst,
     // The nearest common dominator may be in a parent loop of BB, which may not
     // be beneficial. Find an ancestor.
     while (SuccToSinkTo != BB &&
-           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI, CI))
+           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI, CI, MayFreeMemory))
       SuccToSinkTo = DT.getNode(SuccToSinkTo)->getIDom()->getBlock();
     if (SuccToSinkTo == BB)
       SuccToSinkTo = nullptr;
@@ -297,7 +329,8 @@ static bool SinkInstruction(Instruction *Inst,
 
 static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
                          CycleInfo &CI, AAResults &AA, PostDominatorTree *PDT,
-                         const UniformityInfo *UI, bool ManipulatesStack) {
+                         const UniformityInfo *UI, bool ManipulatesStack,
+                         bool MayFreeMemory) {
   // Don't bother sinking code out of unreachable blocks. In addition to being
   // unprofitable, it can also lead to infinite looping, because in an
   // unreachable loop there may be nowhere to stop.
@@ -322,8 +355,8 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI,
-                        ManipulatesStack)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI, ManipulatesStack,
+                        MayFreeMemory)) {
       ++NumSunk;
       MadeChange = true;
     }
@@ -360,13 +393,27 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
           return false;
         }
       });
+  // An invariant load is only invariant while its memory is dereferenceable;
+  // see IsAcceptableTarget. Besides the stack manipulation above, a call
+  // without nofree may free memory, and lifetime.end ends the lifetime of a
+  // stack object.
+  bool MayFreeMemory =
+      ManipulatesStack || any_of(instructions(F), [](Instruction &I) {
+        auto *CB = dyn_cast<CallBase>(&I);
+        if (!CB)
+          return false;
+        if (CB->getIntrinsicID() == Intrinsic::lifetime_end)
+          return true;
+        return !CB->onlyReadsMemory() && !CB->hasFnAttr(Attribute::NoFree);
+      });
 
   do {
     MadeChange = false;
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
     // Process all basic blocks.
     for (BasicBlock &I : F)
-      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI, ManipulatesStack);
+      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI, ManipulatesStack,
+                                 MayFreeMemory);
     EverMadeChange |= MadeChange;
     NumSinkIter++;
   } while (MadeChange);
