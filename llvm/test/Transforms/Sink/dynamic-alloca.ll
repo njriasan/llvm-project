@@ -10,12 +10,12 @@ define i32 @no_sink_dynamic_alloca_past_stacksave(i64 %n, i1 %c) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, i64 [[N]], align 4
 ; CHECK-NEXT:    [[SP:%.*]] = call ptr @llvm.stacksave.p0()
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[A:%.*]] = alloca i32, i64 [[N]], align 4
 ; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SP]])
 ; CHECK-NEXT:    store i32 42, ptr [[A]], align 4
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
@@ -71,13 +71,13 @@ define void @no_sink_dynamic_alloca_past_inalloca(i64 %n, i1 %c) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
 ; CHECK-NEXT:    store i32 42, ptr [[ARGS]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    call void @callee(ptr inalloca(i32) [[ARGS]])
 ; CHECK-NEXT:    ret void
@@ -108,12 +108,12 @@ define void @no_sink_dynamic_alloca_past_setjmp(i64 %n, i1 %c, ptr %buf) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -141,13 +141,13 @@ define void @no_sink_dynamic_alloca_past_preallocated_setup(i64 %n, i1 %c) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[T:%.*]] = call token @llvm.call.preallocated.setup(i32 1)
-; CHECK-NEXT:    [[ARG:%.*]] = call ptr @llvm.call.preallocated.arg(token [[T]], i32 0) #[[ATTR4:[0-9]+]]
+; CHECK-NEXT:    [[ARG:%.*]] = call ptr @llvm.call.preallocated.arg(token [[T]], i32 0) #[[ATTR7:[0-9]+]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    call void @callee_preallocated(ptr preallocated(i32) [[ARG]]) [ "preallocated"(token [[T]]) ]
 ; CHECK-NEXT:    ret void
@@ -177,12 +177,12 @@ define void @no_sink_dynamic_alloca_past_sjlj_setjmp(i64 %n, i1 %c, ptr %buf) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.eh.sjlj.setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -210,12 +210,12 @@ define i32 @no_sink_freeze_past_setjmp(i1 %c, ptr %buf) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[FZ:%.*]] = freeze i32 poison
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[FZ:%.*]] = freeze i32 poison
 ; CHECK-NEXT:    ret i32 [[FZ]]
 ;
 entry:
@@ -243,10 +243,10 @@ define i32 @no_sink_load_past_setjmp(ptr %buf) {
 ; CHECK-NEXT:    store i32 1, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br label %[[NEXT:.*]]
 ; CHECK:       [[NEXT]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    store i32 2, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
@@ -275,10 +275,10 @@ define i32 @no_sink_inalloca_call_past_stackrestore(i1 %c) {
 ; CHECK-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
 ; CHECK-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
 ; CHECK-NEXT:    store i32 1, ptr [[ARGS]], align 4
+; CHECK-NEXT:    [[E:%.*]] = call i32 @check_inalloca(ptr inalloca(i32) [[ARGS]])
 ; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[E:%.*]] = call i32 @check_inalloca(ptr inalloca(i32) [[ARGS]])
 ; CHECK-NEXT:    ret i32 [[E]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i32 0
@@ -330,7 +330,244 @@ merge:
   ret i32 %f
 }
 
+
+; A byval copy belongs to the caller, so it doesn't show up in the callee's
+; memory effects. The call still reads %a.
+define i32 @no_sink_byval_call_past_stackrestore(i64 %n, i1 %c) {
+; CHECK-LABEL: define i32 @no_sink_byval_call_past_stackrestore(
+; CHECK-SAME: i64 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, i64 [[N]], align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[E:%.*]] = call i32 @take_byval(ptr byval(i32) [[A]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
+; CHECK-NEXT:    br label %[[USE:.*]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    ret i32 [[E]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %ss = call ptr @llvm.stacksave.p0()
+  %a = alloca i32, i64 %n
+  store i32 1, ptr %a
+  %e = call i32 @take_byval(ptr byval(i32) %a)
+  br i1 %c, label %then, label %else
+
+then:
+  call void @llvm.stackrestore.p0(ptr %ss)
+  br label %use
+
+use:
+  ret i32 %e
+
+else:
+  ret i32 0
+}
+
+; The returns-twice call itself doesn't move across the instructions held in
+; place around it, even when it accesses no memory.
+define i32 @no_sink_returns_twice_call(i1 %c) {
+; CHECK-LABEL: define i32 @no_sink_returns_twice_call(
+; CHECK-SAME: i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp_pure()
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[R]]
+;
+entry:
+  %r = call i32 @setjmp_pure()
+  br i1 %c, label %then, label %merge
+
+then:
+  br label %merge
+
+merge:
+  ret i32 %r
+}
+
+; A statepoint can hide an ordinary setjmp, since the rewrite leaves
+; returns_twice on the declaration.
+define void @no_sink_alloca_past_statepoint_setjmp(i64 %n, i1 %c, ptr %buf) gc "statepoint-example" {
+; CHECK-LABEL: define void @no_sink_alloca_past_statepoint_setjmp(
+; CHECK-SAME: i64 [[N:%.*]], i1 [[C:%.*]], ptr [[BUF:%.*]]) gc "statepoint-example" {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[BB:.*]]
+; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
+; CHECK-NEXT:    [[FZ:%.*]] = freeze i32 poison
+; CHECK-NEXT:    [[TOK:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 0, i32 0, ptr elementtype(i32 (ptr)) @setjmp, i32 1, i32 0, ptr [[BUF]], i64 0, i64 0)
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.experimental.gc.result.i32(token [[TOK]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
+; CHECK-NEXT:    store volatile i32 [[FZ]], ptr [[BUF]], align 4
+; CHECK-NEXT:    ret void
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %bb
+
+bb:
+  %x = alloca i8, i64 %n
+  %fz = freeze i32 poison
+  %tok = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 0, i32 0, ptr elementtype(i32 (ptr)) @setjmp, i32 1, i32 0, ptr %buf, i64 0, i64 0)
+  %r = call i32 @llvm.experimental.gc.result.i32(token %tok)
+  br i1 %c, label %then, label %else
+
+then:
+  store volatile i8 1, ptr %x
+  store volatile i32 %fz, ptr %buf
+  ret void
+
+else:
+  ret void
+}
+
 declare void @callee(ptr inalloca(i32))
 declare i32 @setjmp(ptr) returns_twice
 declare void @callee_preallocated(ptr preallocated(i32))
 declare i32 @check_inalloca(ptr inalloca(i32)) memory(none) nounwind willreturn
+declare i32 @take_byval(ptr byval(i32)) memory(none) nounwind willreturn
+declare i32 @setjmp_pure() returns_twice memory(none) nounwind willreturn
+declare token @llvm.experimental.gc.statepoint.p0(i64, i32, ptr, i32, i32, ...)
+declare i32 @llvm.experimental.gc.result.i32(token)
+
+; A tail call tears the frame down before the callee runs, stackaddress
+; observes the stack pointer, and dereferenceability facts don't cross a
+; stackrestore.
+define i64 @no_sink_load_past_tail_call(i1 %c) {
+; CHECK-LABEL: define i64 @no_sink_load_past_tail_call(
+; CHECK-SAME: i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[A:%.*]] = alloca i64, align 8
+; CHECK-NEXT:    store i64 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[A]], align 4, !invariant.load [[META0:![0-9]+]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    tail call void @noop()
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i64 [[V]]
+;
+entry:
+  %a = alloca i64
+  store i64 1, ptr %a
+  %v = load i64, ptr %a, !invariant.load !0
+  br i1 %c, label %then, label %merge
+then:
+  tail call void @noop()
+  br label %merge
+merge:
+  ret i64 %v
+}
+
+define i64 @no_sink_alloca_past_stackaddress(i64 %n, i1 %c) {
+; CHECK-LABEL: define i64 @no_sink_alloca_past_stackaddress(
+; CHECK-SAME: i64 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[BB:.*]]
+; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i8, i64 [[N]], align 16
+; CHECK-NEXT:    [[SP:%.*]] = call ptr @llvm.stackaddress.p0()
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    store volatile i8 1, ptr [[A]], align 1
+; CHECK-NEXT:    [[D:%.*]] = ptrtoint ptr [[A]] to i64
+; CHECK-NEXT:    [[S:%.*]] = ptrtoint ptr [[SP]] to i64
+; CHECK-NEXT:    [[R:%.*]] = sub i64 [[D]], [[S]]
+; CHECK-NEXT:    ret i64 [[R]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i64 0
+;
+entry:
+  br label %bb
+bb:
+  %a = alloca i8, i64 %n, align 16
+  %sp = call ptr @llvm.stackaddress.p0()
+  br i1 %c, label %then, label %else
+then:
+  store volatile i8 1, ptr %a
+  %d = ptrtoint ptr %a to i64
+  %s = ptrtoint ptr %sp to i64
+  %r = sub i64 %d, %s
+  ret i64 %r
+else:
+  ret i64 0
+}
+
+define i32 @no_sink_deref_past_stackrestore(i64 %n, i1 %c) {
+; CHECK-LABEL: define i32 @no_sink_deref_past_stackrestore(
+; CHECK-SAME: i64 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, i64 [[N]], align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[E:%.*]] = call i32 @take_deref(ptr dereferenceable(4) [[A]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
+; CHECK-NEXT:    br label %[[USE:.*]]
+; CHECK:       [[USE]]:
+; CHECK-NEXT:    ret i32 [[E]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %ss = call ptr @llvm.stacksave.p0()
+  %a = alloca i32, i64 %n
+  store i32 1, ptr %a
+  %e = call i32 @take_deref(ptr dereferenceable(4) %a)
+  br i1 %c, label %then, label %else
+then:
+  call void @llvm.stackrestore.p0(ptr %ss)
+  br label %use
+use:
+  ret i32 %e
+else:
+  ret i32 0
+}
+
+declare void @noop() memory(none) nounwind nofree willreturn
+declare ptr @llvm.stackaddress.p0()
+declare i32 @take_deref(ptr) memory(none) nounwind willreturn
+!0 = !{}
+
+; Inline asm clobbering a register may adjust the stack pointer itself.
+define void @no_sink_alloca_past_inline_asm(i64 %n, i1 %c) {
+; CHECK-LABEL: define void @no_sink_alloca_past_inline_asm(
+; CHECK-SAME: i64 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[BB:.*]]
+; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i8, i64 [[N]], align 16
+; CHECK-NEXT:    call void asm sideeffect "", "~{rsp},~{memory}"()
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    store volatile i8 1, ptr [[A]], align 1
+; CHECK-NEXT:    ret void
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %bb
+bb:
+  %a = alloca i8, i64 %n, align 16
+  call void asm sideeffect "", "~{rsp},~{memory}"()
+  br i1 %c, label %then, label %else
+then:
+  store volatile i8 1, ptr %a
+  ret void
+else:
+  ret void
+}
+;.
+; CHECK: [[META0]] = !{}
+;.

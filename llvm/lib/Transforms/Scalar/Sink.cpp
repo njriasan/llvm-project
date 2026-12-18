@@ -22,7 +22,10 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/Dominators.h"
+#include "llvm/IR/InlineAsm.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/Statepoint.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
@@ -35,8 +38,122 @@ using namespace llvm;
 STATISTIC(NumSunk, "Number of instructions sunk");
 STATISTIC(NumSinkIter, "Number of sinking iterations");
 
+/// Function-wide facts that restrict which instructions may move, collected
+/// in one scan before sinking starts. Asking where the manipulating
+/// instruction sits would be more precise, but the scan is linear and the
+/// functions that manipulate the stack are rare.
+struct SinkingFacts {
+  /// The function calls stackrestore or stackaddress, a tail call, a call
+  /// that can return twice, register-clobbering inline asm, or a
+  /// preallocated intrinsic, or it has an inalloca allocation or call.
+  bool ManipulatesStack = false;
+  /// The function calls a function that can return twice, such as setjmp or
+  /// llvm.eh.sjlj.setjmp.
+  bool ReturnsTwice = false;
+};
+
+/// Return the function \p CB actually calls, looking through a statepoint
+/// or patchpoint and stripping aliases, or null if it can't be resolved.
+/// Attribute lookup does none of that on its own.
+static const Function *getResolvedCallee(const CallBase *CB) {
+  const Value *Callee = CB->getCalledOperand();
+  if (auto *SP = dyn_cast<GCStatepointInst>(CB))
+    Callee = SP->getActualCalledOperand();
+  else if (CB->getIntrinsicID() == Intrinsic::experimental_patchpoint ||
+           CB->getIntrinsicID() == Intrinsic::experimental_patchpoint_void)
+    Callee = CB->getArgOperand(2);
+  return dyn_cast<Function>(Callee->stripPointerCastsAndAliases());
+}
+
+/// Return true if \p CB can return twice. A statepoint or patchpoint can
+/// hide an ordinary setjmp, since the rewrite leaves returns_twice on the
+/// declaration.
+static bool canReturnTwice(const CallBase *CB) {
+  if (CB->hasFnAttr(Attribute::ReturnsTwice) ||
+      CB->getIntrinsicID() == Intrinsic::eh_sjlj_setjmp)
+    return true;
+  const Function *F = getResolvedCallee(CB);
+  return F && F->hasFnAttribute(Attribute::ReturnsTwice);
+}
+
+/// Return true if \p CB is inline asm naming an explicit register, as an
+/// input, an output, or a clobber. A target-independent pass can't tell
+/// which register is the stack pointer, and asm that adjusts it is stack
+/// manipulation in the literal sense.
+static bool isInlineAsmNamingRegister(const CallBase *CB) {
+  auto *IA = dyn_cast<InlineAsm>(CB->getCalledOperand());
+  if (!IA)
+    return false;
+  for (const auto &C : IA->ParseConstraints())
+    for (const auto &Code : C.Codes)
+      if (StringRef(Code).starts_with("{") && Code != "{memory}" &&
+          Code != "{cc}" && Code != "{dirflag}" && Code != "{fpsr}")
+        return true;
+  return false;
+}
+
+/// Return true if \p I carries dereferenceability facts that only have to
+/// hold where it is.
+static bool hasDereferenceableFacts(const Instruction *I) {
+  if (I->hasMetadata(LLVMContext::MD_dereferenceable) ||
+      I->hasMetadata(LLVMContext::MD_dereferenceable_or_null))
+    return true;
+  auto *CB = dyn_cast<CallBase>(I);
+  if (!CB)
+    return false;
+  if (CB->getRetDereferenceableBytes() ||
+      CB->getRetDereferenceableOrNullBytes())
+    return true;
+  const Function *F = getResolvedCallee(CB);
+  if (F && (F->getAttributes().hasRetAttr(Attribute::Dereferenceable) ||
+            F->getAttributes().hasRetAttr(Attribute::DereferenceableOrNull)))
+    return true;
+  // An unresolved callee may require its pointer arguments to be
+  // dereferenceable on entry, whatever the call site says.
+  if (!F && !isa<InlineAsm>(CB->getCalledOperand()))
+    return true;
+  // sret is missing on purpose: such a call returns void, so nothing uses
+  // its result and sinking never finds a destination for it.
+  for (unsigned ArgNo = 0, E = CB->arg_size(); ArgNo != E; ++ArgNo) {
+    auto Has = [&](Attribute::AttrKind K) {
+      return CB->paramHasAttr(ArgNo, K) ||
+             (F && ArgNo < F->arg_size() &&
+              F->getAttributes().hasParamAttr(ArgNo, K));
+    };
+    if (Has(Attribute::Dereferenceable) ||
+        Has(Attribute::DereferenceableOrNull) || Has(Attribute::ByVal) ||
+        Has(Attribute::ByRef) || Has(Attribute::InAlloca) ||
+        Has(Attribute::Preallocated) || Has(Attribute::StructRet))
+      return true;
+  }
+  // A call through a mismatched type can hide a callee parameter from the
+  // loop above, so scan the callee's own parameters too.
+  if (F)
+    for (unsigned ArgNo = 0, E = F->arg_size(); ArgNo != E; ++ArgNo)
+      if (F->getAttributes().hasParamAttr(ArgNo, Attribute::Dereferenceable) ||
+          F->getAttributes().hasParamAttr(ArgNo,
+                                          Attribute::DereferenceableOrNull) ||
+          F->getAttributes().hasParamAttr(ArgNo, Attribute::ByVal) ||
+          F->getAttributes().hasParamAttr(ArgNo, Attribute::ByRef) ||
+          F->getAttributes().hasParamAttr(ArgNo, Attribute::InAlloca) ||
+          F->getAttributes().hasParamAttr(ArgNo, Attribute::Preallocated) ||
+          F->getAttributes().hasParamAttr(ArgNo, Attribute::StructRet))
+        return true;
+  return false;
+}
+
+/// Return true if some parameter of \p CB carries \p Kind.
+/// hasInAllocaArgument() only looks at the last argument.
+static bool hasParamAttr(const CallBase *CB, Attribute::AttrKind Kind) {
+  for (unsigned I = 0, E = CB->arg_size(); I != E; ++I)
+    if (CB->paramHasAttr(I, Kind))
+      return true;
+  return false;
+}
+
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
-                         SmallPtrSetImpl<Instruction *> &Stores) {
+                         SmallPtrSetImpl<Instruction *> &Stores,
+                         const SinkingFacts &Facts) {
 
   if (Inst->mayWriteToMemory()) {
     Stores.insert(Inst);
@@ -44,9 +161,61 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   }
 
   // Don't sink static alloca instructions.  CodeGen assumes allocas outside the
-  // entry block are dynamically sized stack objects.
+  // entry block are dynamically sized stack objects. A dynamic alloca also
+  // stays put if the function manipulates the stack: a stackrestore could free
+  // it, an inalloca or preallocated argument must be the most recent allocation
+  // at its call, and a setjmp would allocate it again on its second return.
   if (AllocaInst *AI = dyn_cast<AllocaInst>(Inst))
-    if (AI->isStaticAlloca())
+    if (AI->isStaticAlloca() || Facts.ManipulatesStack)
+      return false;
+
+  // A freeze makes a new choice each time it runs, so a setjmp's second
+  // return could see a different value. Stack manipulation on its own is no
+  // reason to hold one back.
+  if (isa<FreezeInst>(Inst) && Facts.ReturnsTwice)
+    return false;
+
+  // A memory read can see changed memory on a setjmp's second return, and
+  // an invariant load's memory may be freed by a stackrestore or by the call
+  // that takes an inalloca argument.
+  if (Inst->mayReadFromMemory() && Facts.ManipulatesStack)
+    return false;
+
+  // Dereferenceability facts only have to hold where they are, so they don't
+  // cross a stackrestore or a tail call's frame teardown either.
+  if (Facts.ManipulatesStack && hasDereferenceableFacts(Inst))
+    return false;
+
+  // The asm that set the fact doesn't move either.
+  if (auto *CB = dyn_cast<CallBase>(Inst); CB && isInlineAsmNamingRegister(CB))
+    return false;
+
+  // A byval copy reads memory, but it belongs to the caller and doesn't show
+  // up in the callee's memory effects, so alias analysis can't protect it
+  // from a store or a stackrestore on another path.
+  if (auto *CB = dyn_cast<CallBase>(Inst);
+      CB && hasParamAttr(CB, Attribute::ByVal))
+    return false;
+
+  // The returns-twice call itself doesn't move either, or it could cross the
+  // very instructions the scan just held in place.
+  if (auto *CB = dyn_cast<CallBase>(Inst); CB && canReturnTwice(CB))
+    return false;
+
+  // An ordinary callee may freeze a value or read the stack, so it doesn't
+  // cross a second return either.
+  if (Facts.ReturnsTwice)
+    if (auto *CB = dyn_cast<CallBase>(Inst);
+        CB && CB->getIntrinsicID() == Intrinsic::not_intrinsic &&
+        !isa<InlineAsm>(CB->getCalledOperand()))
+      return false;
+
+  // An inalloca or preallocated call must stay with its stack setup: the
+  // allocation has to be the most recent one still live when the call runs,
+  // and this pass gives no such promise about the blocks in between.
+  if (auto *CB = dyn_cast<CallBase>(Inst))
+    if (hasParamAttr(CB, Attribute::InAlloca) ||
+        CB->getOperandBundle(LLVMContext::OB_preallocated))
       return false;
 
   if (LoadInst *L = dyn_cast<LoadInst>(Inst)) {
@@ -195,10 +364,11 @@ static bool SinkInstruction(Instruction *Inst,
                             SmallPtrSetImpl<Instruction *> &Stores,
                             DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
                             AAResults &AA, PostDominatorTree *PDT,
-                            const UniformityInfo *UI) {
+                            const UniformityInfo *UI,
+                            const SinkingFacts &Facts) {
 
   // Check if it's safe to move the instruction.
-  if (!isSafeToMove(Inst, AA, Stores))
+  if (!isSafeToMove(Inst, AA, Stores, Facts))
     return false;
 
   // FIXME: This should include support for sinking instructions within the
@@ -275,7 +445,7 @@ static bool SinkInstruction(Instruction *Inst,
 
 static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
                          CycleInfo &CI, AAResults &AA, PostDominatorTree *PDT,
-                         const UniformityInfo *UI) {
+                         const UniformityInfo *UI, const SinkingFacts &Facts) {
   // Don't bother sinking code out of unreachable blocks. In addition to being
   // unprofitable, it can also lead to infinite looping, because in an
   // unreachable loop there may be nowhere to stop.
@@ -300,7 +470,7 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI, Facts)) {
       ++NumSunk;
       MadeChange = true;
     }
@@ -316,13 +486,51 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
                                         AAResults &AA, PostDominatorTree *PDT,
                                         const UniformityInfo *UI) {
   bool MadeChange, EverMadeChange = false;
-
+  SinkingFacts Facts;
+  for (Instruction &I : instructions(F)) {
+    if (auto *AI = dyn_cast<AllocaInst>(&I)) {
+      Facts.ManipulatesStack |= AI->isUsedWithInAlloca();
+      continue;
+    }
+    auto *CB = dyn_cast<CallBase>(&I);
+    if (!CB)
+      continue;
+    // callsFunctionThatReturnsTwice() would rescan the function for this.
+    if (canReturnTwice(CB))
+      Facts.ReturnsTwice = Facts.ManipulatesStack = true;
+    if (hasParamAttr(CB, Attribute::InAlloca) ||
+        CB->getOperandBundle(LLVMContext::OB_preallocated))
+      Facts.ManipulatesStack = true;
+    // A tail call tears the frame down before the callee runs, and inline
+    // asm clobbering a register may adjust the stack pointer itself.
+    if (auto *CI = dyn_cast<CallInst>(CB);
+        CI && CI->isTailCall() &&
+        CI->getIntrinsicID() == Intrinsic::not_intrinsic &&
+        !isa<InlineAsm>(CI->getCalledOperand()))
+      Facts.ManipulatesStack = true;
+    if (isInlineAsmNamingRegister(CB))
+      Facts.ManipulatesStack = true;
+    switch (CB->getIntrinsicID()) {
+    case Intrinsic::read_register:
+    case Intrinsic::read_volatile_register:
+    case Intrinsic::write_register:
+    case Intrinsic::stacksave:
+    case Intrinsic::stackaddress:
+    case Intrinsic::stackrestore:
+    case Intrinsic::call_preallocated_setup:
+    case Intrinsic::call_preallocated_teardown:
+      Facts.ManipulatesStack = true;
+      break;
+    default:
+      break;
+    }
+  }
   do {
     MadeChange = false;
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
     // Process all basic blocks.
     for (BasicBlock &I : F)
-      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI);
+      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI, Facts);
     EverMadeChange |= MadeChange;
     NumSinkIter++;
   } while (MadeChange);
