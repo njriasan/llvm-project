@@ -606,6 +606,7 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
     MadeChange = true;
   }
 
+  Register OldExecCopyReg = FuncInfo->getSGPRForEXECCopy();
   if (SpilledToVirtVGPRLanes) {
     const TargetRegisterClass *RC = TRI->getWaveMaskRegClass();
     // Shift back the reserved SGPR for EXEC copy into the lowest range.
@@ -625,6 +626,12 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
     // needs the reserved register for EXEC copy.
     FuncInfo->setSGPRForEXECCopy(AMDGPU::NoRegister);
   }
+
+  // The register units of the old EXEC copy register were computed while it
+  // was reserved, so they don't extend to uses of input registers that overlap
+  // it. Drop them so they are recomputed once it is no longer reserved.
+  if (LIS && OldExecCopyReg && OldExecCopyReg != FuncInfo->getSGPRForEXECCopy())
+    LIS->removeAllRegUnitsForPhysReg(OldExecCopyReg);
 
   SaveBlocks.clear();
   RestoreBlocks.clear();
