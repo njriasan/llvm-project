@@ -205,6 +205,30 @@ static bool isLiveInto(Value *Op, Instruction *Inst, BasicBlock *Dest,
                                             &DT, &LI);
 }
 
+/// If \p I reads a fixed element or member of a vector or aggregate, return
+/// that vector or aggregate.
+static Value *getExtractedAggregate(Instruction *I) {
+  if (auto *EE = dyn_cast<ExtractElementInst>(I))
+    return isa<ConstantInt>(EE->getIndexOperand()) ? EE->getVectorOperand()
+                                                   : nullptr;
+  if (auto *EV = dyn_cast<ExtractValueInst>(I))
+    return EV->getAggregateOperand();
+  return nullptr;
+}
+
+/// Return true if every reachable use of \p I is in a block dominated by
+/// \p Dest.
+static bool isOnlyUsedBelow(Instruction *I, BasicBlock *Dest,
+                            DominatorTree &DT) {
+  return all_of(I->uses(), [&](Use &U) {
+    auto *User = cast<Instruction>(U.getUser());
+    BasicBlock *UseBlock = User->getParent();
+    if (auto *PN = dyn_cast<PHINode>(User))
+      UseBlock = PN->getIncomingBlock(U);
+    return !DT.isReachableFromEntry(UseBlock) || DT.dominates(Dest, UseBlock);
+  });
+}
+
 /// Return true if sinking \p Inst into \p Dest would keep more bits live than
 /// it frees: the operands that are not otherwise live into \p Dest would have
 /// their live ranges extended, while only the result's live range shrinks.
@@ -226,6 +250,22 @@ static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
   };
   uint64_t FreedBits =
       any_of(Inst->uses(), IsDivergentUse) ? SizeInBits(Inst) : 0;
+  // An extract keeps the whole value it reads from live, so each extract on its
+  // own would be charged for all of it. If the other extracts of that value in
+  // this block are also only used below Dest, they can follow Inst once the
+  // value is live into Dest, so count their results as freed too.
+  Value *Agg = getExtractedAggregate(Inst);
+  if (Agg && isa<Instruction, Argument>(Agg) &&
+      !Agg->hasNUsesOrMore(SinkMaxUsesToScan + 1)) {
+    for (User *U : Agg->users()) {
+      auto *Sibling = cast<Instruction>(U);
+      if (Sibling != Inst && Sibling->getParent() == Inst->getParent() &&
+          getExtractedAggregate(Sibling) == Agg &&
+          any_of(Sibling->uses(), IsDivergentUse) &&
+          isOnlyUsedBelow(Sibling, Dest, DT))
+        FreedBits += SizeInBits(Sibling);
+    }
+  }
   uint64_t ExtendedBits = 0;
   SmallPtrSet<Value *, 4> Seen;
   for (Use &U : Inst->operands()) {
