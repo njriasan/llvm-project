@@ -133,33 +133,19 @@ merge:
 
 ; A stackrestore frees the dynamic allocas made after its stacksave.
 define void @no_sink_invariant_load_past_stackrestore(i32 %n, i1 %c, ptr %out) {
-; PLAIN-LABEL: define void @no_sink_invariant_load_past_stackrestore(
-; PLAIN-SAME: i32 [[N:%.*]], i1 [[C:%.*]], ptr [[OUT:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    store i32 [[V]], ptr [[OUT]], align 4
-; PLAIN-NEXT:    ret void
-;
-; AVOID-LABEL: define void @no_sink_invariant_load_past_stackrestore(
-; AVOID-SAME: i32 [[N:%.*]], i1 [[C:%.*]], ptr [[OUT:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
-; AVOID-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    store i32 [[V]], ptr [[OUT]], align 4
-; AVOID-NEXT:    ret void
+; CHECK-LABEL: define void @no_sink_invariant_load_past_stackrestore(
+; CHECK-SAME: i32 [[N:%.*]], i1 [[C:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0:![0-9]+]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    store i32 [[V]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
 ;
 entry:
   %ss = call ptr @llvm.stacksave.p0()
@@ -221,33 +207,19 @@ merge:
 
 ; A call may deallocate its inalloca argument.
 define void @no_sink_invariant_load_past_inalloca_call(i1 %c, ptr %out) {
-; PLAIN-LABEL: define void @no_sink_invariant_load_past_inalloca_call(
-; PLAIN-SAME: i1 [[C:%.*]], ptr [[OUT:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
-; PLAIN-NEXT:    store i32 1, ptr [[ARGS]], align 4
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR6:[0-9]+]]
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    store i32 [[V]], ptr [[OUT]], align 4
-; PLAIN-NEXT:    ret void
-;
-; AVOID-LABEL: define void @no_sink_invariant_load_past_inalloca_call(
-; AVOID-SAME: i1 [[C:%.*]], ptr [[OUT:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
-; AVOID-NEXT:    store i32 1, ptr [[ARGS]], align 4
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR6:[0-9]+]]
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    store i32 [[V]], ptr [[OUT]], align 4
-; AVOID-NEXT:    ret void
+; CHECK-LABEL: define void @no_sink_invariant_load_past_inalloca_call(
+; CHECK-SAME: i1 [[C:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[ARGS]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR6:[0-9]+]]
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    store i32 [[V]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
 ;
 entry:
   %args = alloca inalloca i32
@@ -535,5 +507,6 @@ declare void @free(ptr allocptr) allockind("free") "alloc-family"="malloc"
 !0 = !{}
 !1 = !{i64 8}
 ;.
+; CHECK: [[META0]] = !{}
 ; CHECK: [[META1]] = !{i64 8}
 ;.

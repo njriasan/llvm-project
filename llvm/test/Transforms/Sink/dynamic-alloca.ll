@@ -11,13 +11,13 @@ define i32 @no_sink_dynamic_alloca_past_stacksave(i64 %n, i1 %c, ptr %q) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, i64 [[N]], align 4
 ; CHECK-NEXT:    [[SP:%.*]] = call ptr @llvm.stacksave.p0()
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    store volatile i32 0, ptr [[Q]], align 4
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[A:%.*]] = alloca i32, i64 [[N]], align 4
 ; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SP]])
 ; CHECK-NEXT:    store i32 42, ptr [[A]], align 4
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
@@ -77,6 +77,7 @@ define void @no_sink_dynamic_alloca_past_inalloca(i64 %n, i1 %c, ptr %q) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
 ; CHECK-NEXT:    store i32 42, ptr [[ARGS]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
@@ -84,7 +85,6 @@ define void @no_sink_dynamic_alloca_past_inalloca(i64 %n, i1 %c, ptr %q) {
 ; CHECK-NEXT:    store volatile i32 0, ptr [[Q]], align 4
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    call void @callee(ptr inalloca(i32) [[ARGS]])
 ; CHECK-NEXT:    ret void
@@ -118,13 +118,13 @@ define void @no_sink_dynamic_alloca_past_setjmp(i64 %n, i1 %c, ptr %buf) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    store volatile i8 0, ptr [[BUF]], align 1
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -154,6 +154,7 @@ define void @no_sink_dynamic_alloca_past_preallocated_setup(i64 %n, i1 %c, ptr %
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[T:%.*]] = call token @llvm.call.preallocated.setup(i32 1)
 ; CHECK-NEXT:    [[ARG:%.*]] = call ptr @llvm.call.preallocated.arg(token [[T]], i32 0) #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    store i32 42, ptr [[ARG]], align 4
@@ -162,7 +163,6 @@ define void @no_sink_dynamic_alloca_past_preallocated_setup(i64 %n, i1 %c, ptr %
 ; CHECK-NEXT:    store volatile i32 0, ptr [[Q]], align 4
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    call void @callee_preallocated(ptr preallocated(i32) [[ARG]]) [ "preallocated"(token [[T]]) ]
 ; CHECK-NEXT:    ret void
@@ -194,13 +194,13 @@ define void @no_sink_dynamic_alloca_past_sjlj_setjmp(i64 %n, i1 %c, ptr %buf) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.eh.sjlj.setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    store volatile i8 0, ptr [[BUF]], align 1
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[X:%.*]] = alloca i8, i64 [[N]], align 1
 ; CHECK-NEXT:    store volatile i8 1, ptr [[X]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -229,13 +229,13 @@ define void @no_sink_freeze_past_setjmp(i1 %c, ptr %buf, ptr %out) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[FZ:%.*]] = freeze i32 poison
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    store volatile i32 0, ptr [[OUT]], align 4
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[FZ:%.*]] = freeze i32 poison
 ; CHECK-NEXT:    store volatile i32 [[FZ]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -266,10 +266,10 @@ define void @no_sink_load_past_setjmp(ptr %buf, ptr %out) {
 ; CHECK-NEXT:    store i32 1, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    [[R:%.*]] = call i32 @setjmp(ptr [[BUF]])
 ; CHECK-NEXT:    br label %[[NEXT:.*]]
 ; CHECK:       [[NEXT]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    store volatile i32 [[V]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    store i32 2, ptr [[SLOT]], align 4
 ; CHECK-NEXT:    ret void
