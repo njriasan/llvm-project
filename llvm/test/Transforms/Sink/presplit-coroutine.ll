@@ -10,12 +10,12 @@ define ptr @no_sink_threadlocal_address_past_suspend(i1 %c) presplitcoroutine {
 ; CHECK-LABEL: define ptr @no_sink_threadlocal_address_past_suspend(
 ; CHECK-SAME: i1 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @tls)
 ; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.coro.suspend(token none, i1 false)
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[P:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @tls)
 ; CHECK-NEXT:    ret ptr [[P]]
 ;
 entry:
