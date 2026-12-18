@@ -423,6 +423,42 @@ static bool isLiveInto(Value *Op, Instruction *Inst, BasicBlock *Dest,
                                             &DT, &LI);
 }
 
+/// If \p I reads a fixed element or member of a vector or aggregate, return
+/// that vector or aggregate. Scalable vectors don't count, since their size
+/// in bits is only a minimum, and neither does an index outside the vector,
+/// whose result is poison whatever the vector holds.
+static Value *getExtractedAggregate(Instruction *I) {
+  if (auto *EE = dyn_cast<ExtractElementInst>(I)) {
+    auto *VT = dyn_cast<FixedVectorType>(EE->getVectorOperandType());
+    auto *Idx = dyn_cast<ConstantInt>(EE->getIndexOperand());
+    if (!VT || !Idx || Idx->isNegative() || Idx->uge(VT->getNumElements()))
+      return nullptr;
+    return EE->getVectorOperand();
+  }
+  if (auto *EV = dyn_cast<ExtractValueInst>(I))
+    return EV->getAggregateOperand();
+  return nullptr;
+}
+
+/// Return the nearest common dominator of the reachable uses of \p Inst,
+/// which is where sinking would try to put it, or null if it has none.
+static BasicBlock *getNearestCommonDominatorOfUses(Instruction *Inst,
+                                                   DominatorTree &DT) {
+  BasicBlock *Dest = nullptr;
+  for (Use &U : Inst->uses()) {
+    auto *User = cast<Instruction>(U.getUser());
+    BasicBlock *UseBlock = User->getParent();
+    // PHI nodes use the operand in the predecessor block, not the block with
+    // the PHI.
+    if (auto *PN = dyn_cast<PHINode>(User))
+      UseBlock = PN->getIncomingBlock(U);
+    if (!DT.isReachableFromEntry(UseBlock))
+      continue;
+    Dest = Dest ? DT.findNearestCommonDominator(Dest, UseBlock) : UseBlock;
+  }
+  return Dest;
+}
+
 /// Return true if sinking \p Inst into \p Dest would keep more bits live than
 /// it frees: the operands that are not otherwise live into \p Dest would have
 /// their live ranges extended, while only the result's live range shrinks.
@@ -444,6 +480,31 @@ static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
   };
   uint64_t FreedBits =
       any_of(Inst->uses(), IsDivergentUse) ? SizeInBits(Inst) : 0;
+  // On its own an extract is charged for the whole value it reads. A sibling
+  // extract in this block whose own destination is Dest can follow once the
+  // value is live there, so count its result as freed too. A sibling used
+  // farther down doesn't count: sinking sends it to its own postdominator,
+  // where this check rejects it, and the value would stay live alongside it.
+  // The instruction itself gets the same limits as a sibling, since a clamped
+  // destination or an unscanned use list would let it credit a sibling that
+  // couldn't credit it back, and visit order would decide the outcome.
+  Value *Agg = getExtractedAggregate(Inst);
+  const ScalarOptions &CLOpts = getScalarOptions(Inst->getContext());
+  if (Agg && isa<Instruction, Argument>(Agg) &&
+      !Agg->getType()->isScalableTy() &&
+      !Agg->hasNUsesOrMore(CLOpts.sink_max_uses_to_scan + 1) &&
+      !Inst->hasNUsesOrMore(CLOpts.sink_max_uses_to_scan + 1) &&
+      getNearestCommonDominatorOfUses(Inst, DT) == Dest) {
+    for (User *U : Agg->users()) {
+      auto *Sibling = cast<Instruction>(U);
+      if (Sibling != Inst && Sibling->getParent() == Inst->getParent() &&
+          getExtractedAggregate(Sibling) == Agg &&
+          !Sibling->hasNUsesOrMore(CLOpts.sink_max_uses_to_scan + 1) &&
+          any_of(Sibling->uses(), IsDivergentUse) &&
+          getNearestCommonDominatorOfUses(Sibling, DT) == Dest)
+        FreedBits += SizeInBits(Sibling);
+    }
+  }
   uint64_t ExtendedBits = 0;
   SmallPtrSet<Value *, 4> Seen;
   for (Use &U : Inst->operands()) {
@@ -481,31 +542,8 @@ static bool SinkInstruction(Instruction *Inst,
   // "x = y + z" down if it kills y and z would increase the live ranges of y
   // and z and only shrink the live range of x.
 
-  // SuccToSinkTo - This is the successor to sink this instruction to, once we
-  // decide.
-  BasicBlock *SuccToSinkTo = nullptr;
-
-  // Find the nearest common dominator of all users as the candidate.
   BasicBlock *BB = Inst->getParent();
-  for (Use &U : Inst->uses()) {
-    Instruction *UseInst = cast<Instruction>(U.getUser());
-    BasicBlock *UseBlock = UseInst->getParent();
-    if (PHINode *PN = dyn_cast<PHINode>(UseInst)) {
-      // PHI nodes use the operand in the predecessor block, not the block with
-      // the PHI.
-      unsigned Num = PHINode::getIncomingValueNumForOperand(U.getOperandNo());
-      UseBlock = PN->getIncomingBlock(Num);
-    }
-    // Don't worry about dead users.
-    if (!DT.isReachableFromEntry(UseBlock))
-      continue;
-
-    if (SuccToSinkTo)
-      SuccToSinkTo = DT.findNearestCommonDominator(SuccToSinkTo, UseBlock);
-    else
-      SuccToSinkTo = UseBlock;
-  }
-
+  BasicBlock *SuccToSinkTo = getNearestCommonDominatorOfUses(Inst, DT);
   if (SuccToSinkTo) {
     // The nearest common dominator may be in a parent loop of BB, which may not
     // be beneficial. Find an ancestor.
