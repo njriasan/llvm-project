@@ -126,29 +126,17 @@ merge:
 ; A release store followed by an acquire fence can hand %p to another thread
 ; that frees it, without a call in the function.
 define i32 @no_sink_invariant_load_past_release_acquire(ptr %p, i1 %c, ptr %flag) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_release_acquire(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    store atomic ptr [[P]], ptr [[FLAG]] release, align 8
-; PLAIN-NEXT:    fence acquire
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_release_acquire(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    store atomic ptr [[P]], ptr [[FLAG]] release, align 8
-; AVOID-NEXT:    fence acquire
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_release_acquire(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    store atomic ptr [[P]], ptr [[FLAG]] release, align 8
+; CHECK-NEXT:    fence acquire
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %v = load i32, ptr %p, !invariant.load !0
@@ -173,7 +161,7 @@ define i32 @no_sink_invariant_load_past_inalloca_call(i1 %c) {
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR2:[0-9]+]]
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -195,27 +183,16 @@ merge:
 ; A nofree call only promises not to free memory before it returns. Without
 ; nosync it can still hand %p to another thread that frees it afterwards.
 define i32 @no_sink_invariant_load_past_nofree_publish(ptr %p, i1 %c) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_nofree_publish(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @publish(ptr [[P]])
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_nofree_publish(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @publish(ptr [[P]])
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_nofree_publish(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @publish(ptr [[P]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %v = load i32, ptr %p, !invariant.load !0
@@ -231,29 +208,17 @@ merge:
 
 ; A singlethread fence synchronizes with a signal handler, which can free %p.
 define i32 @no_sink_invariant_load_past_signal_fence(ptr %p, i1 %c, ptr %flag) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_signal_fence(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    fence syncscope("singlethread") release
-; PLAIN-NEXT:    store atomic i32 1, ptr [[FLAG]] monotonic, align 4
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_signal_fence(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    fence syncscope("singlethread") release
-; AVOID-NEXT:    store atomic i32 1, ptr [[FLAG]] monotonic, align 4
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_signal_fence(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    fence syncscope("singlethread") release
+; CHECK-NEXT:    store atomic i32 1, ptr [[FLAG]] monotonic, align 4
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %v = load i32, ptr %p, !invariant.load !0
@@ -270,45 +235,25 @@ merge:
 
 ; catchret runs the personality routine, which may destroy the exception object.
 define i32 @no_sink_invariant_load_past_catchret(ptr %p, i1 %c) personality ptr @__CxxFrameHandler3 {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_catchret(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) personality ptr @__CxxFrameHandler3 {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    invoke void @thrower()
-; PLAIN-NEXT:            to label %[[CONT:.*]] unwind label %[[DISPATCH:.*]]
-; PLAIN:       [[DISPATCH]]:
-; PLAIN-NEXT:    [[CS:%.*]] = catchswitch within none [label %[[HANDLER:.*]]] unwind to caller
-; PLAIN:       [[HANDLER]]:
-; PLAIN-NEXT:    [[CP:%.*]] = catchpad within [[CS]] [ptr null, i32 64, ptr null]
-; PLAIN-NEXT:    br i1 [[C]], label %[[RET1:.*]], label %[[RET2:.*]]
-; PLAIN:       [[RET1]]:
-; PLAIN-NEXT:    catchret from [[CP]] to label %[[MERGE:.*]]
-; PLAIN:       [[RET2]]:
-; PLAIN-NEXT:    catchret from [[CP]] to label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-; PLAIN:       [[CONT]]:
-; PLAIN-NEXT:    ret i32 0
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_catchret(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) personality ptr @__CxxFrameHandler3 {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    invoke void @thrower()
-; AVOID-NEXT:            to label %[[CONT:.*]] unwind label %[[DISPATCH:.*]]
-; AVOID:       [[DISPATCH]]:
-; AVOID-NEXT:    [[CS:%.*]] = catchswitch within none [label %[[HANDLER:.*]]] unwind to caller
-; AVOID:       [[HANDLER]]:
-; AVOID-NEXT:    [[CP:%.*]] = catchpad within [[CS]] [ptr null, i32 64, ptr null]
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[RET1:.*]], label %[[RET2:.*]]
-; AVOID:       [[RET1]]:
-; AVOID-NEXT:    catchret from [[CP]] to label %[[MERGE:.*]]
-; AVOID:       [[RET2]]:
-; AVOID-NEXT:    catchret from [[CP]] to label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
-; AVOID:       [[CONT]]:
-; AVOID-NEXT:    ret i32 0
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_catchret(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) personality ptr @__CxxFrameHandler3 {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    invoke void @thrower()
+; CHECK-NEXT:            to label %[[CONT:.*]] unwind label %[[DISPATCH:.*]]
+; CHECK:       [[DISPATCH]]:
+; CHECK-NEXT:    [[CS:%.*]] = catchswitch within none [label %[[HANDLER:.*]]] unwind to caller
+; CHECK:       [[HANDLER]]:
+; CHECK-NEXT:    [[CP:%.*]] = catchpad within [[CS]] [ptr null, i32 64, ptr null]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[RET1:.*]], label %[[RET2:.*]]
+; CHECK:       [[RET1]]:
+; CHECK-NEXT:    catchret from [[CP]] to label %[[MERGE:.*]]
+; CHECK:       [[RET2]]:
+; CHECK-NEXT:    catchret from [[CP]] to label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
+; CHECK:       [[CONT]]:
+; CHECK-NEXT:    ret i32 0
 ;
 entry:
   invoke void @thrower()
@@ -483,10 +428,10 @@ define i32 @no_sink_invariant_load_past_release_store(ptr noalias %p, ptr noalia
 ; PLAIN-NEXT:  [[ENTRY:.*:]]
 ; PLAIN-NEXT:    br label %[[MID:.*]]
 ; PLAIN:       [[MID]]:
+; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
 ; PLAIN-NEXT:    store atomic i32 1, ptr [[FLAG]] release, align 4
 ; PLAIN-NEXT:    br label %[[MERGE:.*]]
 ; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
 ; PLAIN-NEXT:    ret i32 [[V]]
 ;
 ; AVOID-LABEL: define i32 @no_sink_invariant_load_past_release_store(
@@ -522,6 +467,7 @@ define i32 @no_sink_invariant_load_past_catchpad(ptr %p, i1 %c, i1 %d) personali
 ; CHECK-NEXT:    [[E:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[CONT:.*]]
 ; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    invoke void @thrower()
 ; CHECK-NEXT:            to label %[[CONT]] unwind label %[[DISPATCH:.*]]
 ; CHECK:       [[DISPATCH]]:
@@ -532,7 +478,6 @@ define i32 @no_sink_invariant_load_past_catchpad(ptr %p, i1 %c, i1 %d) personali
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    call void @consume(i32 [[V]]) [ "funclet"(token [[CP]]) ]
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[CONT]]:
@@ -617,6 +562,115 @@ merge:
 }
 
 
+; A landingpad runs the personality too, and it isn't the nofree thrower.
+define i32 @no_sink_invariant_load_past_landingpad(ptr %p, i1 %c, i1 %d) personality ptr @__CxxFrameHandler3 {
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_landingpad(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]], i1 [[D:%.*]]) personality ptr @__CxxFrameHandler3 {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[CONT:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    invoke void @thrower()
+; CHECK-NEXT:            to label %[[CONT]] unwind label %[[HANDLER:.*]]
+; CHECK:       [[HANDLER]]:
+; CHECK-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            catch ptr null
+; CHECK-NEXT:    br i1 [[D]], label %[[A:.*]], label %[[MERGE:.*]]
+; CHECK:       [[A]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    call void @consume(i32 [[V]])
+; CHECK-NEXT:    unreachable
+; CHECK:       [[CONT]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %v = load i32, ptr %p, !invariant.load !0
+  br i1 %c, label %then, label %cont
+
+then:
+  invoke void @thrower()
+  to label %cont unwind label %handler
+
+handler:
+  %lp = landingpad { ptr, i32 } catch ptr null
+  br i1 %d, label %a, label %merge
+
+a:
+  br label %merge
+
+merge:
+  call void @consume(i32 %v)
+  unreachable
+
+cont:
+  ret i32 0
+}
+
+; Convergent synchronization happens outside the memory model, so a barrier
+; can honestly touch no memory while a peer frees %p after it.
+define i32 @no_sink_invariant_load_past_convergent_barrier(ptr %p, i1 %c) convergent {
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_convergent_barrier(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @exec_barrier()
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  %v = load i32, ptr %p, !invariant.load !0
+  br i1 %c, label %then, label %merge
+
+then:
+  call void @exec_barrier()
+  br label %merge
+
+merge:
+  ret i32 %v
+}
+
+; The barrier doesn't write, so a record of writing instructions alone
+; wouldn't stop the load in a unique-predecessor chain either.
+define i32 @no_sink_invariant_load_past_convergent_barrier_chain(ptr %p) convergent {
+; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_convergent_barrier_chain(
+; PLAIN-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; PLAIN-NEXT:  [[ENTRY:.*:]]
+; PLAIN-NEXT:    br label %[[MID:.*]]
+; PLAIN:       [[MID]]:
+; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; PLAIN-NEXT:    call void @exec_barrier()
+; PLAIN-NEXT:    br label %[[MERGE:.*]]
+; PLAIN:       [[MERGE]]:
+; PLAIN-NEXT:    ret i32 [[V]]
+;
+; AVOID-LABEL: define i32 @no_sink_invariant_load_past_convergent_barrier_chain(
+; AVOID-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; AVOID-NEXT:  [[ENTRY:.*:]]
+; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; AVOID-NEXT:    br label %[[MID:.*]]
+; AVOID:       [[MID]]:
+; AVOID-NEXT:    call void @exec_barrier()
+; AVOID-NEXT:    br label %[[MERGE:.*]]
+; AVOID:       [[MERGE]]:
+; AVOID-NEXT:    ret i32 [[V]]
+;
+entry:
+  %v = load i32, ptr %p, !invariant.load !0
+  br label %mid
+
+mid:
+  call void @exec_barrier()
+  br label %merge
+
+merge:
+  ret i32 %v
+}
+
+
 ; A nonzero integer constant can name memory allocated outside LLVM, so it
 ; doesn't get the exemption globals and nofreeobj objects get.
 define i32 @no_sink_invariant_load_from_constant_address(ptr %q, i1 %c) {
@@ -654,6 +708,7 @@ declare i1 @check(ptr) memory(none) nounwind willreturn
 declare void @free(ptr allocptr) allockind("free") "alloc-family"="malloc"
 declare void @bundled() nofree nosync memory(none) nounwind
 declare void @consume(i32) noreturn nofree nosync memory(none)
+declare void @exec_barrier() convergent memory(none) nofree nounwind willreturn
 declare i1 @check_byref(ptr byref(i64)) memory(none) nounwind willreturn
 declare dereferenceable(8) ptr @get_dereferenceable() memory(none) nounwind willreturn
 
@@ -665,7 +720,7 @@ define i64 @no_sink_deref_through_alias(ptr %p, i1 %c) {
 ; CHECK-LABEL: define i64 @no_sink_deref_through_alias(
 ; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[E:%.*]] = call i64 @check_alias(ptr [[P]]) #[[ATTR2:[0-9]+]]
+; CHECK-NEXT:    [[E:%.*]] = call i64 @check_alias(ptr [[P]]) #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    call void @free(ptr [[P]])
@@ -684,12 +739,86 @@ merge:
 }
 define i64 @check_deref(ptr dereferenceable(8) %p) memory(none) nounwind willreturn {
 ; CHECK-LABEL: define i64 @check_deref(
-; CHECK-SAME: ptr dereferenceable(8) [[P:%.*]]) #[[ATTR2]] {
+; CHECK-SAME: ptr dereferenceable(8) [[P:%.*]]) #[[ATTR3]] {
 ; CHECK-NEXT:    ret i64 0
 ;
   ret i64 0
 }
 @check_alias = alias i64 (ptr), ptr @check_deref
+
+; A pure call before a cleanupret must not crash: alias analysis can't be
+; asked about the cleanupret, so it never goes in the writer set.
+define i32 @cleanupret_pure_call() personality ptr @__CxxFrameHandler3 {
+; CHECK-LABEL: define i32 @cleanupret_pure_call() personality ptr @__CxxFrameHandler3 {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    invoke void @thrower()
+; CHECK-NEXT:            to label %[[CONT:.*]] unwind label %[[CLEANUP:.*]]
+; CHECK:       [[CLEANUP]]:
+; CHECK-NEXT:    [[CP:%.*]] = cleanuppad within none []
+; CHECK-NEXT:    [[X:%.*]] = call i32 @pure_i32() [ "funclet"(token [[CP]]) ]
+; CHECK-NEXT:    cleanupret from [[CP]] unwind to caller
+; CHECK:       [[CONT]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  invoke void @thrower()
+  to label %cont unwind label %cleanup
+cleanup:
+  %cp = cleanuppad within none []
+  %x = call i32 @pure_i32() [ "funclet"(token %cp) ]
+  cleanupret from %cp unwind to caller
+cont:
+  ret i32 0
+}
+
+; A clobbering bundle doesn't borrow the callee's nosync.
+define i32 @no_sink_invariant_load_past_bundle_nofree_callsite(ptr %p, i1 %c) {
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_bundle_nofree_callsite(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @bundled_nosync() #[[ATTR1:[0-9]+]] [ "unknown"(ptr [[P]]) ]
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  %v = load i32, ptr %p, !invariant.load !0
+  br i1 %c, label %then, label %merge
+then:
+  call void @bundled_nosync() nofree [ "unknown"(ptr %p) ]
+  br label %merge
+merge:
+  ret i32 %v
+}
+
+; A peer can free an argument of a nofree function after it hands it over.
+define i32 @no_sink_invariant_load_nofree_fn(ptr %p, i1 %c, ptr %flag) nofree {
+; CHECK-LABEL: define i32 @no_sink_invariant_load_nofree_fn(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]], ptr [[FLAG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    store atomic ptr [[P]], ptr [[FLAG]] release, align 8
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  %v = load i32, ptr %p, !invariant.load !0
+  br i1 %c, label %then, label %merge
+then:
+  store atomic ptr %p, ptr %flag release, align 8
+  br label %merge
+merge:
+  ret i32 %v
+}
+
+declare i32 @pure_i32() memory(none) nounwind willreturn
+declare void @bundled_nosync() nofree nosync memory(none) nounwind
 ;.
 ; CHECK: [[META0]] = !{}
 ; CHECK: [[META1]] = !{i64 8}
