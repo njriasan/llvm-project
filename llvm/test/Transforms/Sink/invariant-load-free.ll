@@ -5,27 +5,16 @@
 ; An invariant load may cross a critical edge, since no store can change what
 ; it reads, but another path may free its memory.
 define i32 @no_sink_invariant_load_past_free(ptr %p, i1 %c) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_free(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @free(ptr [[P]])
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0:![0-9]+]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_free(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0:![0-9]+]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @free(ptr [[P]])
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_free(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0:![0-9]+]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @free(ptr [[P]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %v = load i32, ptr %p, !invariant.load !0
@@ -41,33 +30,19 @@ merge:
 
 ; Same with the end of the lifetime of a stack object.
 define i32 @no_sink_invariant_load_past_lifetime_end(i1 %c) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_lifetime_end(
-; PLAIN-SAME: i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    [[OBJ:%.*]] = alloca i32, align 4
-; PLAIN-NEXT:    call void @llvm.lifetime.start.p0(ptr [[OBJ]])
-; PLAIN-NEXT:    store i32 1, ptr [[OBJ]], align 4
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @llvm.lifetime.end.p0(ptr [[OBJ]])
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[OBJ]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_lifetime_end(
-; AVOID-SAME: i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[OBJ:%.*]] = alloca i32, align 4
-; AVOID-NEXT:    call void @llvm.lifetime.start.p0(ptr [[OBJ]])
-; AVOID-NEXT:    store i32 1, ptr [[OBJ]], align 4
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[OBJ]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @llvm.lifetime.end.p0(ptr [[OBJ]])
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_lifetime_end(
+; CHECK-SAME: i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[OBJ:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[OBJ]])
+; CHECK-NEXT:    store i32 1, ptr [[OBJ]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[OBJ]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[OBJ]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %obj = alloca i32
@@ -125,7 +100,7 @@ define i32 @no_sink_invariant_load_past_stackrestore(i32 %n, i1 %c) {
 ; CHECK-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
 ; CHECK-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0:![0-9]+]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
@@ -363,27 +338,16 @@ cont:
 ; A dereferenceable argument only has to be dereferenceable at the call, so
 ; the call must not move past a free of it.
 define i1 @no_sink_dereferenceable_call_past_free(ptr %p, i1 %c) {
-; PLAIN-LABEL: define i1 @no_sink_dereferenceable_call_past_free(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    call void @free(ptr [[P]])
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[E:%.*]] = call i1 @check(ptr dereferenceable(8) [[P]])
-; PLAIN-NEXT:    ret i1 [[E]]
-;
-; AVOID-LABEL: define i1 @no_sink_dereferenceable_call_past_free(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[E:%.*]] = call i1 @check(ptr dereferenceable(8) [[P]])
-; AVOID-NEXT:    call void @free(ptr [[P]])
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i1 [[E]]
+; CHECK-LABEL: define i1 @no_sink_dereferenceable_call_past_free(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[E:%.*]] = call i1 @check(ptr dereferenceable(8) [[P]])
+; CHECK-NEXT:    call void @free(ptr [[P]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i1 [[E]]
 ;
 entry:
   %e = call i1 @check(ptr dereferenceable(8) %p)
@@ -402,12 +366,12 @@ define ptr @no_sink_dereferenceable_inttoptr_past_free(i64 %a, ptr %q, i1 %c) {
 ; CHECK-LABEL: define ptr @no_sink_dereferenceable_inttoptr_past_free(
 ; CHECK-SAME: i64 [[A:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P:%.*]] = inttoptr i64 [[A]] to ptr, !dereferenceable [[META1:![0-9]+]]
 ; CHECK-NEXT:    call void @free(ptr [[Q]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[P:%.*]] = inttoptr i64 [[A]] to ptr, !dereferenceable [[META1:![0-9]+]]
 ; CHECK-NEXT:    ret ptr [[P]]
 ;
 entry:
@@ -487,27 +451,16 @@ merge:
 ; A clobbering operand bundle is part of the call, not the callee, so the
 ; callee's nofree does not promise that the bundle won't free %p.
 define i32 @no_sink_invariant_load_past_unknown_bundle(ptr %p, i1 %c) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_unknown_bundle(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @bundled() [ "unknown"(ptr [[P]]) ]
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_unknown_bundle(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @bundled() [ "unknown"(ptr [[P]]) ]
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_unknown_bundle(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @bundled() [ "unknown"(ptr [[P]]) ]
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %v = load i32, ptr %p, !invariant.load !0
@@ -615,27 +568,16 @@ cont:
 ; A byref argument, like a byval one, only has to be dereferenceable at the
 ; call.
 define i1 @no_sink_byref_call_past_free(ptr %p, i1 %c) {
-; PLAIN-LABEL: define i1 @no_sink_byref_call_past_free(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    call void @free(ptr [[P]])
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[E:%.*]] = call i1 @check_byref(ptr byref(i64) [[P]])
-; PLAIN-NEXT:    ret i1 [[E]]
-;
-; AVOID-LABEL: define i1 @no_sink_byref_call_past_free(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[E:%.*]] = call i1 @check_byref(ptr byref(i64) [[P]])
-; AVOID-NEXT:    call void @free(ptr [[P]])
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i1 [[E]]
+; CHECK-LABEL: define i1 @no_sink_byref_call_past_free(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[E:%.*]] = call i1 @check_byref(ptr byref(i64) [[P]])
+; CHECK-NEXT:    call void @free(ptr [[P]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i1 [[E]]
 ;
 entry:
   %e = call i1 @check_byref(ptr byref(i64) %p)
@@ -654,12 +596,12 @@ define ptr @no_sink_dereferenceable_return_past_free(ptr %q, i1 %c) {
 ; CHECK-LABEL: define ptr @no_sink_dereferenceable_return_past_free(
 ; CHECK-SAME: ptr [[Q:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P:%.*]] = call ptr @get_dereferenceable()
 ; CHECK-NEXT:    call void @free(ptr [[Q]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[P:%.*]] = call ptr @get_dereferenceable()
 ; CHECK-NEXT:    ret ptr [[P]]
 ;
 entry:
@@ -672,6 +614,33 @@ then:
 
 merge:
   ret ptr %p
+}
+
+
+; A nonzero integer constant can name memory allocated outside LLVM, so it
+; doesn't get the exemption globals and nofreeobj objects get.
+define i32 @no_sink_invariant_load_from_constant_address(ptr %q, i1 %c) {
+; CHECK-LABEL: define i32 @no_sink_invariant_load_from_constant_address(
+; CHECK-SAME: ptr [[Q:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr inttoptr (i64 4096 to ptr), align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @free(ptr [[Q]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  %v = load i32, ptr inttoptr (i64 4096 to ptr), !invariant.load !0
+  br i1 %c, label %then, label %merge
+
+then:
+  call void @free(ptr %q)
+  br label %merge
+
+merge:
+  ret i32 %v
 }
 
 @catch_type = external global i8
@@ -690,6 +659,37 @@ declare dereferenceable(8) ptr @get_dereferenceable() memory(none) nounwind will
 
 !0 = !{}
 !1 = !{i64 8}
+
+; Attribute lookup doesn't strip aliases, so the check resolves the callee.
+define i64 @no_sink_deref_through_alias(ptr %p, i1 %c) {
+; CHECK-LABEL: define i64 @no_sink_deref_through_alias(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[E:%.*]] = call i64 @check_alias(ptr [[P]]) #[[ATTR2:[0-9]+]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @free(ptr [[P]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i64 [[E]]
+;
+entry:
+  %e = call i64 @check_alias(ptr %p) memory(none) nounwind willreturn
+  br i1 %c, label %then, label %merge
+then:
+  call void @free(ptr %p)
+  br label %merge
+merge:
+  ret i64 %e
+}
+define i64 @check_deref(ptr dereferenceable(8) %p) memory(none) nounwind willreturn {
+; CHECK-LABEL: define i64 @check_deref(
+; CHECK-SAME: ptr dereferenceable(8) [[P:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    ret i64 0
+;
+  ret i64 0
+}
+@check_alias = alias i64 (ptr), ptr @check_deref
 ;.
 ; CHECK: [[META0]] = !{}
 ; CHECK: [[META1]] = !{i64 8}
