@@ -218,6 +218,13 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
         CB->getOperandBundle(LLVMContext::OB_preallocated))
       return false;
 
+  // A presplit coroutine can resume on another thread after a suspend point,
+  // so even a call that does not access memory, such as
+  // llvm.threadlocal.address, may give a different result after one. LICM
+  // makes the same exception.
+  if (isa<CallBase>(Inst) && Inst->getFunction()->isPresplitCoroutine())
+    return false;
+
   if (LoadInst *L = dyn_cast<LoadInst>(Inst)) {
     MemoryLocation Loc = MemoryLocation::get(L);
     for (Instruction *S : Stores)
