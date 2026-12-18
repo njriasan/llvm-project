@@ -50,6 +50,10 @@ struct SinkingFacts {
   /// The function calls a function that can return twice, such as setjmp or
   /// llvm.eh.sjlj.setjmp.
   bool ReturnsTwice = false;
+  /// Something in the function may free memory or end a lifetime, whether
+  /// through the stack manipulation above, lifetime.end, a call that writes
+  /// memory without nofree, or a clobbering operand bundle.
+  bool MayFreeMemory = false;
 };
 
 /// Return the function \p CB actually calls, looking through a statepoint
@@ -151,6 +155,41 @@ static bool hasParamAttr(const CallBase *CB, Attribute::AttrKind Kind) {
   return false;
 }
 
+/// Return true if the memory an invariant load reads may stop being
+/// dereferenceable. Kernel arguments are the common case the other way: they
+/// come from a nofreeobj segment pointer through an inbounds GEP.
+static bool invariantLoadMayBeFreed(const Instruction *I) {
+  auto *LI = dyn_cast<LoadInst>(I);
+  if (!LI)
+    return true;
+  const Value *Ptr = LI->getPointerOperand()->stripInBoundsOffsets();
+  // canBeFreed() answers false for an alloca, since loading one outside its
+  // lifetime isn't undefined, but lifetime.end still ends the invariance.
+  if (isa<AllocaInst>(Ptr))
+    return true;
+  // canBeFreed() also trusts every constant, but a nonzero integer constant
+  // can name memory allocated outside LLVM. Only globals get the exemption.
+  if (isa<GlobalVariable, Function>(Ptr))
+    return false;
+  if (isa<Constant>(Ptr))
+    return true;
+  // canBeFreed() also trusts arguments of a nofree or readonly function,
+  // readonly arguments, and anything in a GC address space. None of those
+  // stops a peer from freeing the object or a lifetime from ending, so only
+  // the object's own promises count here.
+  if (auto *A = dyn_cast<Argument>(Ptr))
+    return !(A->hasPointeeInMemoryValueAttr() ||
+             A->hasAttribute(Attribute::NoFreeObj) ||
+             (A->hasNoFreeAttr() && A->hasNoAliasAttr()));
+  if (auto *ITP = dyn_cast<IntToPtrInst>(Ptr);
+      ITP && ITP->hasMetadata(LLVMContext::MD_nofreeobj))
+    return false;
+  if (auto *CB = dyn_cast<CallBase>(Ptr);
+      CB && CB->hasRetAttr(Attribute::NoFreeObj))
+    return false;
+  return true;
+}
+
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
                          SmallPtrSetImpl<Instruction *> &Stores,
                          const SinkingFacts &Facts) {
@@ -225,6 +264,11 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   if (isa<CallBase>(Inst) && Inst->getFunction()->isPresplitCoroutine())
     return false;
 
+  // Moving an instruction with dereferenceability facts past a free could
+  // make those facts false.
+  if (Facts.MayFreeMemory && hasDereferenceableFacts(Inst))
+    return false;
+
   if (LoadInst *L = dyn_cast<LoadInst>(Inst)) {
     MemoryLocation Loc = MemoryLocation::get(L);
     for (Instruction *S : Stores)
@@ -253,7 +297,8 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
 /// IsAcceptableTarget - Return true if it is possible to sink the instruction
 /// in the specified basic block.
 static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
-                               DominatorTree &DT, LoopInfo &LI, CycleInfo &CI) {
+                               DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
+                               const SinkingFacts &Facts) {
   assert(Inst && "Instruction to be sunk is null");
   assert(SuccToSinkTo && "Candidate sink target is null");
 
@@ -267,9 +312,11 @@ static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
   // FIXME: Split critical edges if not backedges.
   if (SuccToSinkTo->getUniquePredecessor() != Inst->getParent()) {
     // We cannot sink a load across a critical edge - there may be stores in
-    // other code paths.
+    // other code paths. An invariant load is only invariant while its memory
+    // is dereferenceable, so it cannot cross if that memory may be freed.
     if (Inst->mayReadFromMemory() &&
-        !Inst->hasMetadata(LLVMContext::MD_invariant_load))
+        (!Inst->hasMetadata(LLVMContext::MD_invariant_load) ||
+         (Facts.MayFreeMemory && invariantLoadMayBeFreed(Inst))))
       return false;
 
     // Don't sink instructions into a loop.
@@ -415,7 +462,7 @@ static bool SinkInstruction(Instruction *Inst,
     // The nearest common dominator may be in a parent loop of BB, which may not
     // be beneficial. Find an ancestor.
     while (SuccToSinkTo != BB &&
-           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI, CI))
+           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI, CI, Facts))
       SuccToSinkTo = DT.getNode(SuccToSinkTo)->getIDom()->getBlock();
     if (SuccToSinkTo == BB)
       SuccToSinkTo = nullptr;
@@ -517,6 +564,16 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
       Facts.ManipulatesStack = true;
     if (isInlineAsmNamingRegister(CB))
       Facts.ManipulatesStack = true;
+    if (CB->getIntrinsicID() == Intrinsic::lifetime_end ||
+        CB->getIntrinsicID() == Intrinsic::lifetime_start)
+      Facts.MayFreeMemory = true;
+    // A clobbering bundle is part of the call, not the callee, so only a
+    // call-site nofree can promise that it won't free anything.
+    if (CB->hasClobberingOperandBundles() &&
+        !CB->getAttributes().hasFnAttr(Attribute::NoFree))
+      Facts.MayFreeMemory = true;
+    if (!CB->onlyReadsMemory() && !CB->hasFnAttr(Attribute::NoFree))
+      Facts.MayFreeMemory = true;
     switch (CB->getIntrinsicID()) {
     case Intrinsic::read_register:
     case Intrinsic::read_volatile_register:
@@ -532,6 +589,8 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
       break;
     }
   }
+  Facts.MayFreeMemory |= Facts.ManipulatesStack;
+
   do {
     MadeChange = false;
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
