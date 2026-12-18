@@ -132,16 +132,16 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %arg1.global, i1 %tmp3.i.i, i
 ; GLOBALNESS1-NEXT:    s_cbranch_scc1 .LBB1_27
 ; GLOBALNESS1-NEXT:  .LBB1_7: ; %baz.exit.i
 ; GLOBALNESS1-NEXT:    ; in Loop: Header=BB1_3 Depth=1
-; GLOBALNESS1-NEXT:    flat_load_dword v0, v[44:45]
-; GLOBALNESS1-NEXT:    v_mov_b32_e32 v1, 0x3ff00000
+; GLOBALNESS1-NEXT:    flat_load_dword v2, v[44:45]
+; GLOBALNESS1-NEXT:    global_load_dwordx2 v[0:1], v[44:45], off
+; GLOBALNESS1-NEXT:    v_mov_b32_e32 v3, 0x3ff00000
 ; GLOBALNESS1-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GLOBALNESS1-NEXT:    v_cmp_gt_i32_e64 s[54:55], 0, v0
-; GLOBALNESS1-NEXT:    v_mov_b32_e32 v0, 0
+; GLOBALNESS1-NEXT:    v_cmp_gt_i32_e64 s[54:55], 0, v2
+; GLOBALNESS1-NEXT:    v_mov_b32_e32 v2, 0
 ; GLOBALNESS1-NEXT:    s_and_saveexec_b64 s[82:83], s[54:55]
 ; GLOBALNESS1-NEXT:    s_cbranch_execz .LBB1_22
 ; GLOBALNESS1-NEXT:  ; %bb.8: ; %bb33.i
 ; GLOBALNESS1-NEXT:    ; in Loop: Header=BB1_3 Depth=1
-; GLOBALNESS1-NEXT:    global_load_dwordx2 v[0:1], v[44:45], off
 ; GLOBALNESS1-NEXT:    v_readlane_b32 s4, v57, 0
 ; GLOBALNESS1-NEXT:    v_readlane_b32 s5, v57, 1
 ; GLOBALNESS1-NEXT:    s_and_b64 s[4:5], s[4:5], exec
@@ -153,7 +153,6 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %arg1.global, i1 %tmp3.i.i, i
 ; GLOBALNESS1-NEXT:    ; in Loop: Header=BB1_3 Depth=1
 ; GLOBALNESS1-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v56
 ; GLOBALNESS1-NEXT:    v_cndmask_b32_e32 v2, 0, v41, vcc
-; GLOBALNESS1-NEXT:    s_waitcnt vmcnt(0)
 ; GLOBALNESS1-NEXT:    v_cmp_lt_f64_e64 s[64:65], 0, v[0:1]
 ; GLOBALNESS1-NEXT:    v_cmp_eq_u32_e64 s[66:67], 0, v2
 ; GLOBALNESS1-NEXT:    s_branch .LBB1_13
@@ -224,11 +223,11 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %arg1.global, i1 %tmp3.i.i, i
 ; GLOBALNESS1-NEXT:    s_branch .LBB1_11
 ; GLOBALNESS1-NEXT:  .LBB1_21: ; in Loop: Header=BB1_3 Depth=1
 ; GLOBALNESS1-NEXT:    s_load_dwordx4 s[64:67], s[48:49], 0x0
-; GLOBALNESS1-NEXT:    v_pk_mov_b32 v[0:1], 0, 0
+; GLOBALNESS1-NEXT:    v_pk_mov_b32 v[2:3], 0, 0
 ; GLOBALNESS1-NEXT:  .LBB1_22: ; %Flow15
 ; GLOBALNESS1-NEXT:    ; in Loop: Header=BB1_3 Depth=1
 ; GLOBALNESS1-NEXT:    s_or_b64 exec, exec, s[82:83]
-; GLOBALNESS1-NEXT:    v_pk_mov_b32 v[58:59], v[0:1], v[0:1] op_sel:[0,1]
+; GLOBALNESS1-NEXT:    v_pk_mov_b32 v[58:59], v[2:3], v[2:3] op_sel:[0,1]
 ; GLOBALNESS1-NEXT:    s_and_saveexec_b64 s[4:5], s[54:55]
 ; GLOBALNESS1-NEXT:    s_cbranch_execz .LBB1_2
 ; GLOBALNESS1-NEXT:  ; %bb.23: ; %bb67.i
@@ -369,16 +368,16 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %arg1.global, i1 %tmp3.i.i, i
 ; GLOBALNESS0-NEXT:    s_cbranch_scc1 .LBB1_27
 ; GLOBALNESS0-NEXT:  .LBB1_7: ; %baz.exit.i
 ; GLOBALNESS0-NEXT:    ; in Loop: Header=BB1_3 Depth=1
-; GLOBALNESS0-NEXT:    flat_load_dword v0, v[44:45]
-; GLOBALNESS0-NEXT:    v_mov_b32_e32 v1, 0x3ff00000
+; GLOBALNESS0-NEXT:    flat_load_dword v2, v[44:45]
+; GLOBALNESS0-NEXT:    global_load_dwordx2 v[0:1], v[44:45], off
+; GLOBALNESS0-NEXT:    v_mov_b32_e32 v3, 0x3ff00000
 ; GLOBALNESS0-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GLOBALNESS0-NEXT:    v_cmp_gt_i32_e64 s[54:55], 0, v0
-; GLOBALNESS0-NEXT:    v_mov_b32_e32 v0, 0
+; GLOBALNESS0-NEXT:    v_cmp_gt_i32_e64 s[54:55], 0, v2
+; GLOBALNESS0-NEXT:    v_mov_b32_e32 v2, 0
 ; GLOBALNESS0-NEXT:    s_and_saveexec_b64 s[82:83], s[54:55]
 ; GLOBALNESS0-NEXT:    s_cbranch_execz .LBB1_22
 ; GLOBALNESS0-NEXT:  ; %bb.8: ; %bb33.i
 ; GLOBALNESS0-NEXT:    ; in Loop: Header=BB1_3 Depth=1
-; GLOBALNESS0-NEXT:    global_load_dwordx2 v[0:1], v[44:45], off
 ; GLOBALNESS0-NEXT:    v_readlane_b32 s4, v57, 0
 ; GLOBALNESS0-NEXT:    v_readlane_b32 s5, v57, 1
 ; GLOBALNESS0-NEXT:    s_and_b64 s[4:5], s[4:5], exec
@@ -390,7 +389,6 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %arg1.global, i1 %tmp3.i.i, i
 ; GLOBALNESS0-NEXT:    ; in Loop: Header=BB1_3 Depth=1
 ; GLOBALNESS0-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v56
 ; GLOBALNESS0-NEXT:    v_cndmask_b32_e32 v2, 0, v41, vcc
-; GLOBALNESS0-NEXT:    s_waitcnt vmcnt(0)
 ; GLOBALNESS0-NEXT:    v_cmp_lt_f64_e64 s[64:65], 0, v[0:1]
 ; GLOBALNESS0-NEXT:    v_cmp_eq_u32_e64 s[66:67], 0, v2
 ; GLOBALNESS0-NEXT:    s_branch .LBB1_13
@@ -461,11 +459,11 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %arg1.global, i1 %tmp3.i.i, i
 ; GLOBALNESS0-NEXT:    s_branch .LBB1_11
 ; GLOBALNESS0-NEXT:  .LBB1_21: ; in Loop: Header=BB1_3 Depth=1
 ; GLOBALNESS0-NEXT:    s_load_dwordx4 s[64:67], s[48:49], 0x0
-; GLOBALNESS0-NEXT:    v_pk_mov_b32 v[0:1], 0, 0
+; GLOBALNESS0-NEXT:    v_pk_mov_b32 v[2:3], 0, 0
 ; GLOBALNESS0-NEXT:  .LBB1_22: ; %Flow15
 ; GLOBALNESS0-NEXT:    ; in Loop: Header=BB1_3 Depth=1
 ; GLOBALNESS0-NEXT:    s_or_b64 exec, exec, s[82:83]
-; GLOBALNESS0-NEXT:    v_pk_mov_b32 v[58:59], v[0:1], v[0:1] op_sel:[0,1]
+; GLOBALNESS0-NEXT:    v_pk_mov_b32 v[58:59], v[2:3], v[2:3] op_sel:[0,1]
 ; GLOBALNESS0-NEXT:    s_and_saveexec_b64 s[4:5], s[54:55]
 ; GLOBALNESS0-NEXT:    s_cbranch_execz .LBB1_2
 ; GLOBALNESS0-NEXT:  ; %bb.23: ; %bb67.i

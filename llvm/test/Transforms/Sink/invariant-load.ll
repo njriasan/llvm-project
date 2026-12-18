@@ -111,11 +111,11 @@ end:
 define i32 @sink_read_register_with_metadata(i1 %cond) {
 ; CHECK-LABEL: @sink_read_register_with_metadata(
 ; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[VAL:%.*]] = call i32 @llvm.read_register.i32(metadata [[META1:![0-9]+]]), !invariant.load [[META0]]
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[BLOCK:%.*]], label [[END:%.*]]
 ; CHECK:       block:
 ; CHECK-NEXT:    br label [[END]]
 ; CHECK:       end:
-; CHECK-NEXT:    [[VAL:%.*]] = call i32 @llvm.read_register.i32(metadata [[META1:![0-9]+]]), !invariant.load [[META0]]
 ; CHECK-NEXT:    ret i32 [[VAL]]
 ;
 entry:

@@ -119,33 +119,19 @@ merge:
 
 ; A stackrestore frees the dynamic allocas made after its stacksave.
 define i32 @no_sink_invariant_load_past_stackrestore(i32 %n, i1 %c) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_stackrestore(
-; PLAIN-SAME: i32 [[N:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
-; PLAIN-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
-; PLAIN-NEXT:    store i32 1, ptr [[A]], align 4
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_stackrestore(
-; AVOID-SAME: i32 [[N:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
-; AVOID-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
-; AVOID-NEXT:    store i32 1, ptr [[A]], align 4
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_stackrestore(
+; CHECK-SAME: i32 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SS:%.*]] = call ptr @llvm.stacksave.p0()
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, i32 [[N]], align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !invariant.load [[META0:![0-9]+]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @llvm.stackrestore.p0(ptr [[SS]])
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %ss = call ptr @llvm.stacksave.p0()
@@ -204,31 +190,18 @@ merge:
 
 ; A call may deallocate its inalloca argument.
 define i32 @no_sink_invariant_load_past_inalloca_call(i1 %c) {
-; PLAIN-LABEL: define i32 @no_sink_invariant_load_past_inalloca_call(
-; PLAIN-SAME: i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
-; PLAIN-NEXT:    store i32 1, ptr [[ARGS]], align 4
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR1:[0-9]+]]
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
-; PLAIN-NEXT:    ret i32 [[V]]
-;
-; AVOID-LABEL: define i32 @no_sink_invariant_load_past_inalloca_call(
-; AVOID-SAME: i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
-; AVOID-NEXT:    store i32 1, ptr [[ARGS]], align 4
-; AVOID-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR1:[0-9]+]]
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i32 [[V]]
+; CHECK-LABEL: define i32 @no_sink_invariant_load_past_inalloca_call(
+; CHECK-SAME: i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[ARGS:%.*]] = alloca inalloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[ARGS]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[ARGS]], align 4, !invariant.load [[META0]]
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    call void @takes_inalloca(ptr inalloca(i32) [[ARGS]]) #[[ATTR1:[0-9]+]]
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
   %args = alloca inalloca i32
@@ -451,27 +424,16 @@ merge:
 
 ; A byval argument is copied at the call, so it must not move past a free either.
 define i1 @no_sink_byval_call_past_free(ptr %p, i1 %c) {
-; PLAIN-LABEL: define i1 @no_sink_byval_call_past_free(
-; PLAIN-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; PLAIN-NEXT:  [[ENTRY:.*:]]
-; PLAIN-NEXT:    call void @free(ptr [[P]])
-; PLAIN-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; PLAIN:       [[THEN]]:
-; PLAIN-NEXT:    br label %[[MERGE]]
-; PLAIN:       [[MERGE]]:
-; PLAIN-NEXT:    [[E:%.*]] = call i1 @check_byval(ptr byval(i64) [[P]])
-; PLAIN-NEXT:    ret i1 [[E]]
-;
-; AVOID-LABEL: define i1 @no_sink_byval_call_past_free(
-; AVOID-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
-; AVOID-NEXT:  [[ENTRY:.*:]]
-; AVOID-NEXT:    [[E:%.*]] = call i1 @check_byval(ptr byval(i64) [[P]])
-; AVOID-NEXT:    call void @free(ptr [[P]])
-; AVOID-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; AVOID:       [[THEN]]:
-; AVOID-NEXT:    br label %[[MERGE]]
-; AVOID:       [[MERGE]]:
-; AVOID-NEXT:    ret i1 [[E]]
+; CHECK-LABEL: define i1 @no_sink_byval_call_past_free(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[E:%.*]] = call i1 @check_byval(ptr byval(i64) [[P]])
+; CHECK-NEXT:    call void @free(ptr [[P]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    ret i1 [[E]]
 ;
 entry:
   %e = call i1 @check_byval(ptr byval(i64) %p)
@@ -617,7 +579,7 @@ define i32 @no_sink_invariant_load_past_catchpad(ptr %p, i1 %c, i1 %d) personali
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0:![0-9]+]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    call void @consume(i32 [[V]]) [ "funclet"(token [[CP]]) ]
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[CONT]]:
