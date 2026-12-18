@@ -6,20 +6,35 @@
 ; other value.
 
 define amdgpu_kernel void @sink_lane_mask(ptr addrspace(1) %p, float %x, i32 %n, i1 %c) {
-; CHECK-LABEL: define amdgpu_kernel void @sink_lane_mask(
-; CHECK-SAME: ptr addrspace(1) [[P:%.*]], float [[X:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
-; CHECK-NEXT:    [[LO:%.*]] = icmp sgt i32 [[TID]], -1
-; CHECK-NEXT:    [[HI:%.*]] = icmp slt i32 [[TID]], [[N]]
-; CHECK-NEXT:    [[M:%.*]] = and i1 [[LO]], [[HI]]
-; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; CHECK:       [[THEN]]:
-; CHECK-NEXT:    br label %[[MERGE]]
-; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[S:%.*]] = select i1 [[M]], float [[X]], float 0.000000e+00
-; CHECK-NEXT:    store float [[S]], ptr addrspace(1) [[P]], align 4
-; CHECK-NEXT:    ret void
+; DIV-LABEL: define amdgpu_kernel void @sink_lane_mask(
+; DIV-SAME: ptr addrspace(1) [[P:%.*]], float [[X:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
+; DIV-NEXT:  [[ENTRY:.*:]]
+; DIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; DIV:       [[THEN]]:
+; DIV-NEXT:    br label %[[MERGE]]
+; DIV:       [[MERGE]]:
+; DIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; DIV-NEXT:    [[LO:%.*]] = icmp sgt i32 [[TID]], -1
+; DIV-NEXT:    [[HI:%.*]] = icmp slt i32 [[TID]], [[N]]
+; DIV-NEXT:    [[M:%.*]] = and i1 [[LO]], [[HI]]
+; DIV-NEXT:    [[S:%.*]] = select i1 [[M]], float [[X]], float 0.000000e+00
+; DIV-NEXT:    store float [[S]], ptr addrspace(1) [[P]], align 4
+; DIV-NEXT:    ret void
+;
+; NODIV-LABEL: define amdgpu_kernel void @sink_lane_mask(
+; NODIV-SAME: ptr addrspace(1) [[P:%.*]], float [[X:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
+; NODIV-NEXT:  [[ENTRY:.*:]]
+; NODIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; NODIV-NEXT:    [[LO:%.*]] = icmp sgt i32 [[TID]], -1
+; NODIV-NEXT:    [[HI:%.*]] = icmp slt i32 [[TID]], [[N]]
+; NODIV-NEXT:    [[M:%.*]] = and i1 [[LO]], [[HI]]
+; NODIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; NODIV:       [[THEN]]:
+; NODIV-NEXT:    br label %[[MERGE]]
+; NODIV:       [[MERGE]]:
+; NODIV-NEXT:    [[S:%.*]] = select i1 [[M]], float [[X]], float 0.000000e+00
+; NODIV-NEXT:    store float [[S]], ptr addrspace(1) [[P]], align 4
+; NODIV-NEXT:    ret void
 ;
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
@@ -38,22 +53,39 @@ merge:
 }
 
 define amdgpu_kernel void @sink_vector_lane_mask(ptr addrspace(1) %p, <2 x i32> %n, i1 %c) {
-; CHECK-LABEL: define amdgpu_kernel void @sink_vector_lane_mask(
-; CHECK-SAME: ptr addrspace(1) [[P:%.*]], <2 x i32> [[N:%.*]], i1 [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr <2 x i32>, ptr addrspace(1) [[P]], i32 [[TID]]
-; CHECK-NEXT:    [[V:%.*]] = load <2 x i32>, ptr addrspace(1) [[GEP]], align 8
-; CHECK-NEXT:    [[LO:%.*]] = icmp sgt <2 x i32> [[V]], splat (i32 -1)
-; CHECK-NEXT:    [[HI:%.*]] = icmp slt <2 x i32> [[V]], [[N]]
-; CHECK-NEXT:    [[M:%.*]] = and <2 x i1> [[LO]], [[HI]]
-; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; CHECK:       [[THEN]]:
-; CHECK-NEXT:    br label %[[MERGE]]
-; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[S:%.*]] = select <2 x i1> [[M]], <2 x i32> [[V]], <2 x i32> zeroinitializer
-; CHECK-NEXT:    store <2 x i32> [[S]], ptr addrspace(1) [[GEP]], align 8
-; CHECK-NEXT:    ret void
+; DIV-LABEL: define amdgpu_kernel void @sink_vector_lane_mask(
+; DIV-SAME: ptr addrspace(1) [[P:%.*]], <2 x i32> [[N:%.*]], i1 [[C:%.*]]) {
+; DIV-NEXT:  [[ENTRY:.*:]]
+; DIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; DIV-NEXT:    [[GEP:%.*]] = getelementptr <2 x i32>, ptr addrspace(1) [[P]], i32 [[TID]]
+; DIV-NEXT:    [[V:%.*]] = load <2 x i32>, ptr addrspace(1) [[GEP]], align 8
+; DIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; DIV:       [[THEN]]:
+; DIV-NEXT:    br label %[[MERGE]]
+; DIV:       [[MERGE]]:
+; DIV-NEXT:    [[LO:%.*]] = icmp sgt <2 x i32> [[V]], splat (i32 -1)
+; DIV-NEXT:    [[HI:%.*]] = icmp slt <2 x i32> [[V]], [[N]]
+; DIV-NEXT:    [[M:%.*]] = and <2 x i1> [[LO]], [[HI]]
+; DIV-NEXT:    [[S:%.*]] = select <2 x i1> [[M]], <2 x i32> [[V]], <2 x i32> zeroinitializer
+; DIV-NEXT:    store <2 x i32> [[S]], ptr addrspace(1) [[GEP]], align 8
+; DIV-NEXT:    ret void
+;
+; NODIV-LABEL: define amdgpu_kernel void @sink_vector_lane_mask(
+; NODIV-SAME: ptr addrspace(1) [[P:%.*]], <2 x i32> [[N:%.*]], i1 [[C:%.*]]) {
+; NODIV-NEXT:  [[ENTRY:.*:]]
+; NODIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; NODIV-NEXT:    [[GEP:%.*]] = getelementptr <2 x i32>, ptr addrspace(1) [[P]], i32 [[TID]]
+; NODIV-NEXT:    [[V:%.*]] = load <2 x i32>, ptr addrspace(1) [[GEP]], align 8
+; NODIV-NEXT:    [[LO:%.*]] = icmp sgt <2 x i32> [[V]], splat (i32 -1)
+; NODIV-NEXT:    [[HI:%.*]] = icmp slt <2 x i32> [[V]], [[N]]
+; NODIV-NEXT:    [[M:%.*]] = and <2 x i1> [[LO]], [[HI]]
+; NODIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; NODIV:       [[THEN]]:
+; NODIV-NEXT:    br label %[[MERGE]]
+; NODIV:       [[MERGE]]:
+; NODIV-NEXT:    [[S:%.*]] = select <2 x i1> [[M]], <2 x i32> [[V]], <2 x i32> zeroinitializer
+; NODIV-NEXT:    store <2 x i32> [[S]], ptr addrspace(1) [[GEP]], align 8
+; NODIV-NEXT:    ret void
 ;
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
@@ -109,6 +141,66 @@ merge:
   store float %s, ptr addrspace(1) %gep
   ret void
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; DIV: {{.*}}
-; NODIV: {{.*}}
+
+; An i1 load isn't a lane mask computation, so the veto still applies. The
+; unique-predecessor chain is what lets it reach the veto at all, since a
+; load can't cross a critical edge.
+define amdgpu_kernel void @no_sink_i1_load(ptr addrspace(1) %p, ptr addrspace(1) %out) {
+; CHECK-LABEL: define amdgpu_kernel void @no_sink_i1_load(
+; CHECK-SAME: ptr addrspace(1) [[P:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr addrspace(1) [[P]], i32 [[TID]]
+; CHECK-NEXT:    [[M:%.*]] = load i1, ptr addrspace(1) [[Q]], align 1
+; CHECK-NEXT:    br label %[[MERGE:.*]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[E:%.*]] = zext i1 [[M]] to i32
+; CHECK-NEXT:    store i32 [[E]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  %q = getelementptr i8, ptr addrspace(1) %p, i32 %tid
+  %m = load i1, ptr addrspace(1) %q
+  br label %merge
+
+merge:
+  %e = zext i1 %m to i32
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+; Neither is an i1 call, however wide the values behind it are.
+define amdgpu_kernel void @no_sink_i1_call(ptr addrspace(1) %p, i1 %c) {
+; CHECK-LABEL: define amdgpu_kernel void @no_sink_i1_call(
+; CHECK-SAME: ptr addrspace(1) [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr <16 x i64>, ptr addrspace(1) [[P]], i32 [[TID]]
+; CHECK-NEXT:    [[A:%.*]] = load <16 x i64>, ptr addrspace(1) [[GEP]], align 128
+; CHECK-NEXT:    [[M:%.*]] = call i1 @mask_from_wide(<16 x i64> [[A]])
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[E:%.*]] = zext i1 [[M]] to i32
+; CHECK-NEXT:    store i32 [[E]], ptr addrspace(1) [[P]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  %gep = getelementptr <16 x i64>, ptr addrspace(1) %p, i32 %tid
+  %a = load <16 x i64>, ptr addrspace(1) %gep
+  %m = call i1 @mask_from_wide(<16 x i64> %a)
+  br i1 %c, label %then, label %merge
+
+then:
+  br label %merge
+
+merge:
+  %e = zext i1 %m to i32
+  store i32 %e, ptr addrspace(1) %p
+  ret void
+}
+
+declare i1 @mask_from_wide(<16 x i64>) memory(none) nounwind willreturn
