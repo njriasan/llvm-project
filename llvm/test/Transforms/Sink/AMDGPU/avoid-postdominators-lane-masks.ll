@@ -7,23 +7,41 @@
 
 ; %m is a divergent i1, i.e. a lane mask.
 define amdgpu_kernel void @sink_lane_mask(ptr addrspace(1) %p, i32 %n, i1 %c) {
-; CHECK-LABEL: define amdgpu_kernel void @sink_lane_mask(
-; CHECK-SAME: ptr addrspace(1) [[P:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr addrspace(1) [[P]], i32 [[TID]]
-; CHECK-NEXT:    [[X:%.*]] = load float, ptr addrspace(1) [[GEP]], align 4
-; CHECK-NEXT:    [[LO:%.*]] = icmp sgt i32 [[TID]], -1
-; CHECK-NEXT:    [[HI:%.*]] = icmp slt i32 [[TID]], [[N]]
-; CHECK-NEXT:    [[M:%.*]] = and i1 [[LO]], [[HI]]
-; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; CHECK:       [[THEN]]:
-; CHECK-NEXT:    store float 0.000000e+00, ptr addrspace(1) [[P]], align 4
-; CHECK-NEXT:    br label %[[MERGE]]
-; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[S:%.*]] = select i1 [[M]], float [[X]], float 0.000000e+00
-; CHECK-NEXT:    store float [[S]], ptr addrspace(1) [[GEP]], align 4
-; CHECK-NEXT:    ret void
+; DIV-LABEL: define amdgpu_kernel void @sink_lane_mask(
+; DIV-SAME: ptr addrspace(1) [[P:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
+; DIV-NEXT:  [[ENTRY:.*:]]
+; DIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; DIV-NEXT:    [[GEP:%.*]] = getelementptr float, ptr addrspace(1) [[P]], i32 [[TID]]
+; DIV-NEXT:    [[X:%.*]] = load float, ptr addrspace(1) [[GEP]], align 4
+; DIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; DIV:       [[THEN]]:
+; DIV-NEXT:    store float 0.000000e+00, ptr addrspace(1) [[P]], align 4
+; DIV-NEXT:    br label %[[MERGE]]
+; DIV:       [[MERGE]]:
+; DIV-NEXT:    [[LO:%.*]] = icmp sgt i32 [[TID]], -1
+; DIV-NEXT:    [[HI:%.*]] = icmp slt i32 [[TID]], [[N]]
+; DIV-NEXT:    [[M:%.*]] = and i1 [[LO]], [[HI]]
+; DIV-NEXT:    [[S:%.*]] = select i1 [[M]], float [[X]], float 0.000000e+00
+; DIV-NEXT:    store float [[S]], ptr addrspace(1) [[GEP]], align 4
+; DIV-NEXT:    ret void
+;
+; NODIV-LABEL: define amdgpu_kernel void @sink_lane_mask(
+; NODIV-SAME: ptr addrspace(1) [[P:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
+; NODIV-NEXT:  [[ENTRY:.*:]]
+; NODIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; NODIV-NEXT:    [[GEP:%.*]] = getelementptr float, ptr addrspace(1) [[P]], i32 [[TID]]
+; NODIV-NEXT:    [[X:%.*]] = load float, ptr addrspace(1) [[GEP]], align 4
+; NODIV-NEXT:    [[LO:%.*]] = icmp sgt i32 [[TID]], -1
+; NODIV-NEXT:    [[HI:%.*]] = icmp slt i32 [[TID]], [[N]]
+; NODIV-NEXT:    [[M:%.*]] = and i1 [[LO]], [[HI]]
+; NODIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; NODIV:       [[THEN]]:
+; NODIV-NEXT:    store float 0.000000e+00, ptr addrspace(1) [[P]], align 4
+; NODIV-NEXT:    br label %[[MERGE]]
+; NODIV:       [[MERGE]]:
+; NODIV-NEXT:    [[S:%.*]] = select i1 [[M]], float [[X]], float 0.000000e+00
+; NODIV-NEXT:    store float [[S]], ptr addrspace(1) [[GEP]], align 4
+; NODIV-NEXT:    ret void
 ;
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
@@ -45,23 +63,41 @@ merge:
 }
 
 define amdgpu_kernel void @sink_vector_lane_mask(ptr addrspace(1) %p, <2 x i32> %n, i1 %c) {
-; CHECK-LABEL: define amdgpu_kernel void @sink_vector_lane_mask(
-; CHECK-SAME: ptr addrspace(1) [[P:%.*]], <2 x i32> [[N:%.*]], i1 [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr <2 x i32>, ptr addrspace(1) [[P]], i32 [[TID]]
-; CHECK-NEXT:    [[V:%.*]] = load <2 x i32>, ptr addrspace(1) [[GEP]], align 8
-; CHECK-NEXT:    [[LO:%.*]] = icmp sgt <2 x i32> [[V]], splat (i32 -1)
-; CHECK-NEXT:    [[HI:%.*]] = icmp slt <2 x i32> [[V]], [[N]]
-; CHECK-NEXT:    [[M:%.*]] = and <2 x i1> [[LO]], [[HI]]
-; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
-; CHECK:       [[THEN]]:
-; CHECK-NEXT:    store i32 0, ptr addrspace(1) [[P]], align 4
-; CHECK-NEXT:    br label %[[MERGE]]
-; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[S:%.*]] = select <2 x i1> [[M]], <2 x i32> [[V]], <2 x i32> zeroinitializer
-; CHECK-NEXT:    store <2 x i32> [[S]], ptr addrspace(1) [[GEP]], align 8
-; CHECK-NEXT:    ret void
+; DIV-LABEL: define amdgpu_kernel void @sink_vector_lane_mask(
+; DIV-SAME: ptr addrspace(1) [[P:%.*]], <2 x i32> [[N:%.*]], i1 [[C:%.*]]) {
+; DIV-NEXT:  [[ENTRY:.*:]]
+; DIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; DIV-NEXT:    [[GEP:%.*]] = getelementptr <2 x i32>, ptr addrspace(1) [[P]], i32 [[TID]]
+; DIV-NEXT:    [[V:%.*]] = load <2 x i32>, ptr addrspace(1) [[GEP]], align 8
+; DIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; DIV:       [[THEN]]:
+; DIV-NEXT:    store i32 0, ptr addrspace(1) [[P]], align 4
+; DIV-NEXT:    br label %[[MERGE]]
+; DIV:       [[MERGE]]:
+; DIV-NEXT:    [[LO:%.*]] = icmp sgt <2 x i32> [[V]], splat (i32 -1)
+; DIV-NEXT:    [[HI:%.*]] = icmp slt <2 x i32> [[V]], [[N]]
+; DIV-NEXT:    [[M:%.*]] = and <2 x i1> [[LO]], [[HI]]
+; DIV-NEXT:    [[S:%.*]] = select <2 x i1> [[M]], <2 x i32> [[V]], <2 x i32> zeroinitializer
+; DIV-NEXT:    store <2 x i32> [[S]], ptr addrspace(1) [[GEP]], align 8
+; DIV-NEXT:    ret void
+;
+; NODIV-LABEL: define amdgpu_kernel void @sink_vector_lane_mask(
+; NODIV-SAME: ptr addrspace(1) [[P:%.*]], <2 x i32> [[N:%.*]], i1 [[C:%.*]]) {
+; NODIV-NEXT:  [[ENTRY:.*:]]
+; NODIV-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; NODIV-NEXT:    [[GEP:%.*]] = getelementptr <2 x i32>, ptr addrspace(1) [[P]], i32 [[TID]]
+; NODIV-NEXT:    [[V:%.*]] = load <2 x i32>, ptr addrspace(1) [[GEP]], align 8
+; NODIV-NEXT:    [[LO:%.*]] = icmp sgt <2 x i32> [[V]], splat (i32 -1)
+; NODIV-NEXT:    [[HI:%.*]] = icmp slt <2 x i32> [[V]], [[N]]
+; NODIV-NEXT:    [[M:%.*]] = and <2 x i1> [[LO]], [[HI]]
+; NODIV-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[MERGE:.*]]
+; NODIV:       [[THEN]]:
+; NODIV-NEXT:    store i32 0, ptr addrspace(1) [[P]], align 4
+; NODIV-NEXT:    br label %[[MERGE]]
+; NODIV:       [[MERGE]]:
+; NODIV-NEXT:    [[S:%.*]] = select <2 x i1> [[M]], <2 x i32> [[V]], <2 x i32> zeroinitializer
+; NODIV-NEXT:    store <2 x i32> [[S]], ptr addrspace(1) [[GEP]], align 8
+; NODIV-NEXT:    ret void
 ;
 entry:
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
@@ -121,6 +157,3 @@ merge:
   store float %s, ptr addrspace(1) %gep
   ret void
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; DIV: {{.*}}
-; NODIV: {{.*}}
