@@ -237,6 +237,14 @@ static bool isOnlyUsedBelow(Instruction *I, BasicBlock *Dest,
 static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
                               DominatorTree &DT, LoopInfo &LI,
                               const UniformityInfo *UI) {
+  // On targets with divergent branches, an i1 is a lane mask or predicate, not
+  // a per-thread register, so the bit counts below do not measure what keeping
+  // it live costs. Holding it out of Dest keeps the mask live across the
+  // region, and keeps the instructions computing it from following it into
+  // Dest in later iterations.
+  if (UI && Inst->getType()->isIntOrIntVectorTy(1))
+    return false;
+
   const DataLayout &DL = Inst->getDataLayout();
   auto SizeInBits = [&](const Value *V) -> uint64_t {
     if (!V->getType()->isSized())
