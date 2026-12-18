@@ -170,35 +170,38 @@ define amdgpu_kernel void @add_i32_high_active_lanes(ptr addrspace(1) %out) {
 ; GFX1032:       ; %bb.0: ; %entry
 ; GFX1032-NEXT:    s_or_saveexec_b32 s0, -1
 ; GFX1032-NEXT:    v_cndmask_b32_e64 v1, 0, v0, s0
-; GFX1032-NEXT:    v_mov_b32_e32 v3, 0
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_permlanex16_b32 v2, v1, -1, -1
-; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
-; GFX1032-NEXT:    v_readlane_b32 s1, v1, 15
-; GFX1032-NEXT:    v_readlane_b32 s2, v1, 31
-; GFX1032-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
 ; GFX1032-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1032-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1032-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
+; GFX1032-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1032-NEXT:    v_readlane_b32 s3, v1, 15
+; GFX1032-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1032-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
+; GFX1032-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v4, exec_lo, 0
 ; GFX1032-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1032-NEXT:    s_or_saveexec_b32 s0, -1
-; GFX1032-NEXT:    v_writelane_b32 v3, s1, 16
-; GFX1032-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1032-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1032-NEXT:    v_writelane_b32 v3, s3, 16
+; GFX1032-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
 ; GFX1032-NEXT:    ; implicit-def: $vgpr4
-; GFX1032-NEXT:    s_and_saveexec_b32 s1, vcc_lo
+; GFX1032-NEXT:    s_and_saveexec_b32 s3, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1032-NEXT:  ; %bb.1:
-; GFX1032-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1032-NEXT:    v_mov_b32_e32 v4, s4
+; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    buffer_gl0_inv
 ; GFX1032-NEXT:  .LBB2_2:
 ; GFX1032-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
-; GFX1032-NEXT:    s_or_b32 exec_lo, exec_lo, s1
-; GFX1032-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1032-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; GFX1032-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1032-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1032-NEXT:    v_add_nc_u32_e32 v4, s2, v4
@@ -220,35 +223,38 @@ define amdgpu_kernel void @add_i32_high_active_lanes(ptr addrspace(1) %out) {
 ; GFX1064-NEXT:    v_readlane_b32 s2, v1, 31
 ; GFX1064-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX1064-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xc bank_mask:0xf
+; GFX1064-NEXT:    v_readlane_b32 s6, v1, 15
 ; GFX1064-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
-; GFX1064-NEXT:    v_readlane_b32 s2, v1, 15
-; GFX1064-NEXT:    v_readlane_b32 s3, v1, 31
-; GFX1064-NEXT:    v_writelane_b32 v3, s2, 16
 ; GFX1064-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1064-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1064-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1064-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1064-NEXT:    v_writelane_b32 v3, s6, 16
+; GFX1064-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1064-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1064-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1064-NEXT:    v_readlane_b32 s2, v1, 63
-; GFX1064-NEXT:    v_readlane_b32 s6, v1, 47
-; GFX1064-NEXT:    v_writelane_b32 v3, s3, 32
-; GFX1064-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1064-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1064-NEXT:    v_readlane_b32 s6, v1, 63
+; GFX1064-NEXT:    v_readlane_b32 s5, v1, 47
+; GFX1064-NEXT:    v_writelane_b32 v3, s4, 32
+; GFX1064-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1064-NEXT:    v_mbcnt_hi_u32_b32 v4, exec_hi, v0
 ; GFX1064-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1064-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1064-NEXT:    v_writelane_b32 v3, s6, 48
-; GFX1064-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1064-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1064-NEXT:    v_writelane_b32 v3, s5, 48
+; GFX1064-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1064-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v4
 ; GFX1064-NEXT:    ; implicit-def: $vgpr4
-; GFX1064-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX1064-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX1064-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1064-NEXT:  ; %bb.1:
-; GFX1064-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1064-NEXT:    v_mov_b32_e32 v4, s6
+; GFX1064-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1064-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1064-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1064-NEXT:    buffer_gl0_inv
 ; GFX1064-NEXT:  .LBB2_2:
 ; GFX1064-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
-; GFX1064-NEXT:    s_or_b64 exec, exec, s[0:1]
-; GFX1064-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1064-NEXT:    s_or_b64 exec, exec, s[2:3]
 ; GFX1064-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1064-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1064-NEXT:    v_add_nc_u32_e32 v4, s2, v4
@@ -262,38 +268,42 @@ define amdgpu_kernel void @add_i32_high_active_lanes(ptr addrspace(1) %out) {
 ; GFX1132-NEXT:    s_or_saveexec_b32 s0, -1
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
 ; GFX1132-NEXT:    v_cndmask_b32_e64 v1, 0, v0, s0
-; GFX1132-NEXT:    v_mov_b32_e32 v3, 0
-; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1
-; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    v_permlanex16_b32 v2, v1, -1, -1
-; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
-; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
-; GFX1132-NEXT:    v_readlane_b32 s1, v1, 15
-; GFX1132-NEXT:    v_readlane_b32 s2, v1, 31
-; GFX1132-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
 ; GFX1132-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1132-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1132-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
+; GFX1132-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
+; GFX1132-NEXT:    v_readlane_b32 s3, v1, 15
+; GFX1132-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1132-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
+; GFX1132-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1132-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v4, exec_lo, 0
 ; GFX1132-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1132-NEXT:    s_or_saveexec_b32 s0, -1
-; GFX1132-NEXT:    v_writelane_b32 v3, s1, 16
-; GFX1132-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1132-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1132-NEXT:    v_writelane_b32 v3, s3, 16
+; GFX1132-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1132-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
 ; GFX1132-NEXT:    ; implicit-def: $vgpr4
-; GFX1132-NEXT:    s_and_saveexec_b32 s1, vcc_lo
+; GFX1132-NEXT:    s_and_saveexec_b32 s3, vcc_lo
 ; GFX1132-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1132-NEXT:  ; %bb.1:
-; GFX1132-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1132-NEXT:    v_mov_b32_e32 v4, s4
+; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    buffer_gl0_inv
 ; GFX1132-NEXT:  .LBB2_2:
-; GFX1132-NEXT:    s_or_b32 exec_lo, exec_lo, s1
-; GFX1132-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1132-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; GFX1132-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1132-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -323,37 +333,39 @@ define amdgpu_kernel void @add_i32_high_active_lanes(ptr addrspace(1) %out) {
 ; GFX1164-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX1164-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1164-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xc bank_mask:0xf
+; GFX1164-NEXT:    v_readlane_b32 s6, v1, 15
 ; GFX1164-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
-; GFX1164-NEXT:    v_readlane_b32 s2, v1, 15
-; GFX1164-NEXT:    v_readlane_b32 s3, v1, 31
-; GFX1164-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX1164-NEXT:    v_writelane_b32 v3, s2, 16
 ; GFX1164-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1164-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1164-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1164-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1164-NEXT:    v_writelane_b32 v3, s6, 16
+; GFX1164-NEXT:    s_mov_b64 exec, s[2:3]
+; GFX1164-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1164-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1164-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1164-NEXT:    v_readlane_b32 s2, v1, 63
-; GFX1164-NEXT:    v_readlane_b32 s6, v1, 47
-; GFX1164-NEXT:    v_writelane_b32 v3, s3, 32
-; GFX1164-NEXT:    s_waitcnt_depctr depctr_sa_sdst(0)
-; GFX1164-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1164-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1164-NEXT:    v_readlane_b32 s6, v1, 63
+; GFX1164-NEXT:    v_readlane_b32 s5, v1, 47
+; GFX1164-NEXT:    v_writelane_b32 v3, s4, 32
+; GFX1164-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1164-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1164-NEXT:    v_mbcnt_hi_u32_b32 v4, exec_hi, v0
 ; GFX1164-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1164-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1164-NEXT:    v_writelane_b32 v3, s6, 48
-; GFX1164-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1164-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1164-NEXT:    v_writelane_b32 v3, s5, 48
+; GFX1164-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1164-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v4
 ; GFX1164-NEXT:    ; implicit-def: $vgpr4
-; GFX1164-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX1164-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX1164-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1164-NEXT:  ; %bb.1:
-; GFX1164-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1164-NEXT:    v_mov_b32_e32 v4, s6
+; GFX1164-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1164-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1164-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1164-NEXT:    buffer_gl0_inv
 ; GFX1164-NEXT:  .LBB2_2:
-; GFX1164-NEXT:    s_or_b64 exec, exec, s[0:1]
-; GFX1164-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1164-NEXT:    s_or_b64 exec, exec, s[2:3]
 ; GFX1164-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1164-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1164-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -368,40 +380,42 @@ define amdgpu_kernel void @add_i32_high_active_lanes(ptr addrspace(1) %out) {
 ; GFX1232-NEXT:    s_or_saveexec_b32 s0, -1
 ; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
 ; GFX1232-NEXT:    v_cndmask_b32_e64 v1, 0, v0, s0
-; GFX1232-NEXT:    v_mov_b32_e32 v3, 0
-; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1
-; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
 ; GFX1232-NEXT:    v_permlanex16_b32 v2, v1, -1, -1
-; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
-; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
-; GFX1232-NEXT:    v_readlane_b32 s1, v1, 15
-; GFX1232-NEXT:    v_readlane_b32 s2, v1, 31
-; GFX1232-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
 ; GFX1232-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1232-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1232-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
+; GFX1232-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
+; GFX1232-NEXT:    v_readlane_b32 s3, v1, 15
+; GFX1232-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1232-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
+; GFX1232-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1232-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1232-NEXT:    v_mbcnt_lo_u32_b32 v4, exec_lo, 0
 ; GFX1232-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1232-NEXT:    s_or_saveexec_b32 s0, -1
-; GFX1232-NEXT:    v_writelane_b32 v3, s1, 16
-; GFX1232-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1232-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1232-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1232-NEXT:    v_writelane_b32 v3, s3, 16
+; GFX1232-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1232-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
 ; GFX1232-NEXT:    ; implicit-def: $vgpr4
-; GFX1232-NEXT:    s_and_saveexec_b32 s1, vcc_lo
+; GFX1232-NEXT:    s_and_saveexec_b32 s3, vcc_lo
 ; GFX1232-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1232-NEXT:  ; %bb.1:
-; GFX1232-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1232-NEXT:    v_mov_b32_e32 v4, s4
 ; GFX1232-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1232-NEXT:    s_wait_dscnt 0x0
 ; GFX1232-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1232-NEXT:  .LBB2_2:
 ; GFX1232-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1232-NEXT:    s_or_b32 exec_lo, exec_lo, s1
-; GFX1232-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1232-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; GFX1232-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1232-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1232-NEXT:    s_wait_alu depctr_va_sdst(0)
@@ -432,40 +446,42 @@ define amdgpu_kernel void @add_i32_high_active_lanes(ptr addrspace(1) %out) {
 ; GFX1264-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX1264-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1264-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xc bank_mask:0xf
+; GFX1264-NEXT:    v_readlane_b32 s6, v1, 15
 ; GFX1264-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
-; GFX1264-NEXT:    v_readlane_b32 s2, v1, 15
-; GFX1264-NEXT:    v_readlane_b32 s3, v1, 31
-; GFX1264-NEXT:    s_wait_alu depctr_va_sdst(0)
-; GFX1264-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX1264-NEXT:    v_writelane_b32 v3, s2, 16
 ; GFX1264-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1264-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1264-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1264-NEXT:    v_readlane_b32 s2, v1, 63
-; GFX1264-NEXT:    v_readlane_b32 s6, v1, 47
-; GFX1264-NEXT:    v_writelane_b32 v3, s3, 32
+; GFX1264-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1264-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1264-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1264-NEXT:    v_writelane_b32 v3, s6, 16
 ; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1264-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1264-NEXT:    s_mov_b64 exec, s[2:3]
+; GFX1264-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1264-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1264-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1264-NEXT:    v_readlane_b32 s6, v1, 63
+; GFX1264-NEXT:    v_readlane_b32 s5, v1, 47
+; GFX1264-NEXT:    v_writelane_b32 v3, s4, 32
+; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1264-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1264-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1264-NEXT:    v_mbcnt_hi_u32_b32 v4, exec_hi, v0
 ; GFX1264-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1264-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1264-NEXT:    v_writelane_b32 v3, s6, 48
+; GFX1264-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1264-NEXT:    v_writelane_b32 v3, s5, 48
 ; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1264-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1264-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1264-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v4
 ; GFX1264-NEXT:    ; implicit-def: $vgpr4
-; GFX1264-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX1264-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX1264-NEXT:    s_cbranch_execz .LBB2_2
 ; GFX1264-NEXT:  ; %bb.1:
-; GFX1264-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1264-NEXT:    v_mov_b32_e32 v4, s6
 ; GFX1264-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1264-NEXT:    s_wait_dscnt 0x0
 ; GFX1264-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1264-NEXT:  .LBB2_2:
 ; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1264-NEXT:    s_or_b64 exec, exec, s[0:1]
-; GFX1264-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1264-NEXT:    s_or_b64 exec, exec, s[2:3]
 ; GFX1264-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1264-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1264-NEXT:    s_wait_alu depctr_va_sdst(0)
@@ -487,35 +503,38 @@ define amdgpu_kernel void @add_i32_no_metadata(ptr addrspace(1) %out) {
 ; GFX1032:       ; %bb.0: ; %entry
 ; GFX1032-NEXT:    s_or_saveexec_b32 s0, -1
 ; GFX1032-NEXT:    v_cndmask_b32_e64 v1, 0, v0, s0
-; GFX1032-NEXT:    v_mov_b32_e32 v3, 0
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1032-NEXT:    v_permlanex16_b32 v2, v1, -1, -1
-; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
-; GFX1032-NEXT:    v_readlane_b32 s1, v1, 15
-; GFX1032-NEXT:    v_readlane_b32 s2, v1, 31
-; GFX1032-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
 ; GFX1032-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1032-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1032-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1032-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
+; GFX1032-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1032-NEXT:    v_readlane_b32 s3, v1, 15
+; GFX1032-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1032-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
+; GFX1032-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v4, exec_lo, 0
 ; GFX1032-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1032-NEXT:    s_or_saveexec_b32 s0, -1
-; GFX1032-NEXT:    v_writelane_b32 v3, s1, 16
-; GFX1032-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1032-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1032-NEXT:    v_writelane_b32 v3, s3, 16
+; GFX1032-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
 ; GFX1032-NEXT:    ; implicit-def: $vgpr4
-; GFX1032-NEXT:    s_and_saveexec_b32 s1, vcc_lo
+; GFX1032-NEXT:    s_and_saveexec_b32 s3, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1032-NEXT:  ; %bb.1:
-; GFX1032-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1032-NEXT:    v_mov_b32_e32 v4, s4
+; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    buffer_gl0_inv
 ; GFX1032-NEXT:  .LBB3_2:
 ; GFX1032-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
-; GFX1032-NEXT:    s_or_b32 exec_lo, exec_lo, s1
-; GFX1032-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1032-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; GFX1032-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1032-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1032-NEXT:    v_add_nc_u32_e32 v4, s2, v4
@@ -537,35 +556,38 @@ define amdgpu_kernel void @add_i32_no_metadata(ptr addrspace(1) %out) {
 ; GFX1064-NEXT:    v_readlane_b32 s2, v1, 31
 ; GFX1064-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX1064-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xc bank_mask:0xf
+; GFX1064-NEXT:    v_readlane_b32 s6, v1, 15
 ; GFX1064-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
-; GFX1064-NEXT:    v_readlane_b32 s2, v1, 15
-; GFX1064-NEXT:    v_readlane_b32 s3, v1, 31
-; GFX1064-NEXT:    v_writelane_b32 v3, s2, 16
 ; GFX1064-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1064-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1064-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1064-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1064-NEXT:    v_writelane_b32 v3, s6, 16
+; GFX1064-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1064-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1064-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1064-NEXT:    v_readlane_b32 s2, v1, 63
-; GFX1064-NEXT:    v_readlane_b32 s6, v1, 47
-; GFX1064-NEXT:    v_writelane_b32 v3, s3, 32
-; GFX1064-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1064-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1064-NEXT:    v_readlane_b32 s6, v1, 63
+; GFX1064-NEXT:    v_readlane_b32 s5, v1, 47
+; GFX1064-NEXT:    v_writelane_b32 v3, s4, 32
+; GFX1064-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1064-NEXT:    v_mbcnt_hi_u32_b32 v4, exec_hi, v0
 ; GFX1064-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1064-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1064-NEXT:    v_writelane_b32 v3, s6, 48
-; GFX1064-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1064-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1064-NEXT:    v_writelane_b32 v3, s5, 48
+; GFX1064-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1064-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v4
 ; GFX1064-NEXT:    ; implicit-def: $vgpr4
-; GFX1064-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX1064-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX1064-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1064-NEXT:  ; %bb.1:
-; GFX1064-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1064-NEXT:    v_mov_b32_e32 v4, s6
+; GFX1064-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1064-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1064-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1064-NEXT:    buffer_gl0_inv
 ; GFX1064-NEXT:  .LBB3_2:
 ; GFX1064-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
-; GFX1064-NEXT:    s_or_b64 exec, exec, s[0:1]
-; GFX1064-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
+; GFX1064-NEXT:    s_or_b64 exec, exec, s[2:3]
 ; GFX1064-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1064-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1064-NEXT:    v_add_nc_u32_e32 v4, s2, v4
@@ -579,38 +601,42 @@ define amdgpu_kernel void @add_i32_no_metadata(ptr addrspace(1) %out) {
 ; GFX1132-NEXT:    s_or_saveexec_b32 s0, -1
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
 ; GFX1132-NEXT:    v_cndmask_b32_e64 v1, 0, v0, s0
-; GFX1132-NEXT:    v_mov_b32_e32 v3, 0
-; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1
-; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    v_permlanex16_b32 v2, v1, -1, -1
-; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
-; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
-; GFX1132-NEXT:    v_readlane_b32 s1, v1, 15
-; GFX1132-NEXT:    v_readlane_b32 s2, v1, 31
-; GFX1132-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
 ; GFX1132-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1132-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1132-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1132-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
+; GFX1132-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
+; GFX1132-NEXT:    v_readlane_b32 s3, v1, 15
+; GFX1132-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1132-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
+; GFX1132-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1132-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v4, exec_lo, 0
 ; GFX1132-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1132-NEXT:    s_or_saveexec_b32 s0, -1
-; GFX1132-NEXT:    v_writelane_b32 v3, s1, 16
-; GFX1132-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1132-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1132-NEXT:    v_writelane_b32 v3, s3, 16
+; GFX1132-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1132-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
 ; GFX1132-NEXT:    ; implicit-def: $vgpr4
-; GFX1132-NEXT:    s_and_saveexec_b32 s1, vcc_lo
+; GFX1132-NEXT:    s_and_saveexec_b32 s3, vcc_lo
 ; GFX1132-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1132-NEXT:  ; %bb.1:
-; GFX1132-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1132-NEXT:    v_mov_b32_e32 v4, s4
+; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    buffer_gl0_inv
 ; GFX1132-NEXT:  .LBB3_2:
-; GFX1132-NEXT:    s_or_b32 exec_lo, exec_lo, s1
-; GFX1132-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1132-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; GFX1132-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1132-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -640,37 +666,39 @@ define amdgpu_kernel void @add_i32_no_metadata(ptr addrspace(1) %out) {
 ; GFX1164-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX1164-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1164-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xc bank_mask:0xf
+; GFX1164-NEXT:    v_readlane_b32 s6, v1, 15
 ; GFX1164-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
-; GFX1164-NEXT:    v_readlane_b32 s2, v1, 15
-; GFX1164-NEXT:    v_readlane_b32 s3, v1, 31
-; GFX1164-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX1164-NEXT:    v_writelane_b32 v3, s2, 16
 ; GFX1164-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1164-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1164-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1164-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1164-NEXT:    v_writelane_b32 v3, s6, 16
+; GFX1164-NEXT:    s_mov_b64 exec, s[2:3]
+; GFX1164-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1164-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1164-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1164-NEXT:    v_readlane_b32 s2, v1, 63
-; GFX1164-NEXT:    v_readlane_b32 s6, v1, 47
-; GFX1164-NEXT:    v_writelane_b32 v3, s3, 32
-; GFX1164-NEXT:    s_waitcnt_depctr depctr_sa_sdst(0)
-; GFX1164-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1164-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1164-NEXT:    v_readlane_b32 s6, v1, 63
+; GFX1164-NEXT:    v_readlane_b32 s5, v1, 47
+; GFX1164-NEXT:    v_writelane_b32 v3, s4, 32
+; GFX1164-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1164-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1164-NEXT:    v_mbcnt_hi_u32_b32 v4, exec_hi, v0
 ; GFX1164-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1164-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1164-NEXT:    v_writelane_b32 v3, s6, 48
-; GFX1164-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1164-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1164-NEXT:    v_writelane_b32 v3, s5, 48
+; GFX1164-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1164-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v4
 ; GFX1164-NEXT:    ; implicit-def: $vgpr4
-; GFX1164-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX1164-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX1164-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1164-NEXT:  ; %bb.1:
-; GFX1164-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1164-NEXT:    v_mov_b32_e32 v4, s6
+; GFX1164-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1164-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1164-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1164-NEXT:    buffer_gl0_inv
 ; GFX1164-NEXT:  .LBB3_2:
-; GFX1164-NEXT:    s_or_b64 exec, exec, s[0:1]
-; GFX1164-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1164-NEXT:    s_or_b64 exec, exec, s[2:3]
 ; GFX1164-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1164-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1164-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -685,40 +713,42 @@ define amdgpu_kernel void @add_i32_no_metadata(ptr addrspace(1) %out) {
 ; GFX1232-NEXT:    s_or_saveexec_b32 s0, -1
 ; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
 ; GFX1232-NEXT:    v_cndmask_b32_e64 v1, 0, v0, s0
-; GFX1232-NEXT:    v_mov_b32_e32 v3, 0
-; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1
 ; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v1, v1 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1
-; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
 ; GFX1232-NEXT:    v_permlanex16_b32 v2, v1, -1, -1
-; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
-; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
-; GFX1232-NEXT:    v_readlane_b32 s1, v1, 15
-; GFX1232-NEXT:    v_readlane_b32 s2, v1, 31
-; GFX1232-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
 ; GFX1232-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1232-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1232-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1232-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xa bank_mask:0xf
+; GFX1232-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1232-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
+; GFX1232-NEXT:    v_readlane_b32 s3, v1, 15
+; GFX1232-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1232-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
+; GFX1232-NEXT:    s_mov_b32 exec_lo, s2
+; GFX1232-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1232-NEXT:    v_mbcnt_lo_u32_b32 v4, exec_lo, 0
 ; GFX1232-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1232-NEXT:    s_or_saveexec_b32 s0, -1
-; GFX1232-NEXT:    v_writelane_b32 v3, s1, 16
-; GFX1232-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1232-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1232-NEXT:    s_or_saveexec_b32 s2, -1
+; GFX1232-NEXT:    v_writelane_b32 v3, s3, 16
+; GFX1232-NEXT:    s_mov_b32 exec_lo, s2
 ; GFX1232-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
 ; GFX1232-NEXT:    ; implicit-def: $vgpr4
-; GFX1232-NEXT:    s_and_saveexec_b32 s1, vcc_lo
+; GFX1232-NEXT:    s_and_saveexec_b32 s3, vcc_lo
 ; GFX1232-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1232-NEXT:  ; %bb.1:
-; GFX1232-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1232-NEXT:    v_mov_b32_e32 v4, s4
 ; GFX1232-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1232-NEXT:    s_wait_dscnt 0x0
 ; GFX1232-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1232-NEXT:  .LBB3_2:
 ; GFX1232-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1232-NEXT:    s_or_b32 exec_lo, exec_lo, s1
-; GFX1232-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1232-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; GFX1232-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1232-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1232-NEXT:    s_wait_alu depctr_va_sdst(0)
@@ -749,40 +779,42 @@ define amdgpu_kernel void @add_i32_no_metadata(ptr addrspace(1) %out) {
 ; GFX1264-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX1264-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1264-NEXT:    v_add_nc_u32_dpp v1, v2, v1 quad_perm:[0,1,2,3] row_mask:0xc bank_mask:0xf
+; GFX1264-NEXT:    v_readlane_b32 s6, v1, 15
 ; GFX1264-NEXT:    v_mov_b32_dpp v3, v1 row_shr:1 row_mask:0xf bank_mask:0xf
-; GFX1264-NEXT:    v_readlane_b32 s2, v1, 15
-; GFX1264-NEXT:    v_readlane_b32 s3, v1, 31
-; GFX1264-NEXT:    s_wait_alu depctr_va_sdst(0)
-; GFX1264-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX1264-NEXT:    v_writelane_b32 v3, s2, 16
 ; GFX1264-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1264-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1264-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1264-NEXT:    v_readlane_b32 s2, v1, 63
-; GFX1264-NEXT:    v_readlane_b32 s6, v1, 47
-; GFX1264-NEXT:    v_writelane_b32 v3, s3, 32
+; GFX1264-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1264-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1264-NEXT:    v_readlane_b32 s4, v1, 31
+; GFX1264-NEXT:    v_writelane_b32 v3, s6, 16
 ; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1264-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1264-NEXT:    s_mov_b64 exec, s[2:3]
+; GFX1264-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1264-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1264-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1264-NEXT:    v_readlane_b32 s6, v1, 63
+; GFX1264-NEXT:    v_readlane_b32 s5, v1, 47
+; GFX1264-NEXT:    v_writelane_b32 v3, s4, 32
+; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX1264-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1264-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1264-NEXT:    v_mbcnt_hi_u32_b32 v4, exec_hi, v0
 ; GFX1264-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1264-NEXT:    s_or_saveexec_b64 s[0:1], -1
-; GFX1264-NEXT:    v_writelane_b32 v3, s6, 48
+; GFX1264-NEXT:    s_or_saveexec_b64 s[2:3], -1
+; GFX1264-NEXT:    v_writelane_b32 v3, s5, 48
 ; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1264-NEXT:    s_mov_b64 exec, s[0:1]
+; GFX1264-NEXT:    s_mov_b64 exec, s[2:3]
 ; GFX1264-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v4
 ; GFX1264-NEXT:    ; implicit-def: $vgpr4
-; GFX1264-NEXT:    s_and_saveexec_b64 s[0:1], vcc
+; GFX1264-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX1264-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1264-NEXT:  ; %bb.1:
-; GFX1264-NEXT:    v_mov_b32_e32 v4, s2
+; GFX1264-NEXT:    v_mov_b32_e32 v4, s6
 ; GFX1264-NEXT:    ds_add_rtn_u32 v4, v0, v4
 ; GFX1264-NEXT:    s_wait_dscnt 0x0
 ; GFX1264-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1264-NEXT:  .LBB3_2:
 ; GFX1264-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX1264-NEXT:    s_or_b64 exec, exec, s[0:1]
-; GFX1264-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
+; GFX1264-NEXT:    s_or_b64 exec, exec, s[2:3]
 ; GFX1264-NEXT:    v_readfirstlane_b32 s2, v4
 ; GFX1264-NEXT:    v_mov_b32_e32 v4, v3
 ; GFX1264-NEXT:    s_wait_alu depctr_va_sdst(0)

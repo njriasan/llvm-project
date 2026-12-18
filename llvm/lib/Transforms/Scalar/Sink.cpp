@@ -395,16 +395,21 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
       });
   // An invariant load is only invariant while its memory is dereferenceable;
   // see IsAcceptableTarget. Besides the stack manipulation above, a call
-  // without nofree may free memory, and lifetime.end ends the lifetime of a
-  // stack object.
+  // without nofree may free memory, lifetime.end ends the lifetime of a stack
+  // object, and a call, atomic or fence that synchronizes with another thread
+  // or a signal handler can let it free the memory (nofree only covers frees
+  // before the call returns). A catchret or cleanupret runs the personality
+  // routine, which may destroy the exception object.
   bool MayFreeMemory =
       ManipulatesStack || any_of(instructions(F), [](Instruction &I) {
         auto *CB = dyn_cast<CallBase>(&I);
         if (!CB)
-          return false;
+          return isa<FenceInst, CatchReturnInst, CleanupReturnInst>(I) ||
+                 I.maySynchronize();
         if (CB->getIntrinsicID() == Intrinsic::lifetime_end)
           return true;
-        return !CB->onlyReadsMemory() && !CB->hasFnAttr(Attribute::NoFree);
+        return !CB->onlyReadsMemory() && (!CB->hasFnAttr(Attribute::NoFree) ||
+                                          !CB->hasFnAttr(Attribute::NoSync));
       });
 
   do {

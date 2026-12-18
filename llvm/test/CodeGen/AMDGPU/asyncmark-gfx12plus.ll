@@ -187,40 +187,41 @@ define amdgpu_kernel void @test_pipelined_loop(ptr addrspace(1) %foo, ptr addrsp
 ; SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; SDAG-NEXT:    s_clause 0x1
+; SDAG-NEXT:    s_clause 0x2
 ; SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
+; SDAG-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; SDAG-NEXT:    s_load_b32 s3, s[4:5], 0x44 nv
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v5, s2
-; SDAG-NEXT:    s_add_co_i32 s6, s2, 4
+; SDAG-NEXT:    s_add_co_i32 s4, s2, 4
 ; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; SDAG-NEXT:    v_dual_mov_b32 v3, 4 :: v_dual_mov_b32 v4, s6
-; SDAG-NEXT:    s_mov_b32 s6, exec_lo
+; SDAG-NEXT:    v_dual_mov_b32 v3, 4 :: v_dual_mov_b32 v4, s4
+; SDAG-NEXT:    s_mov_b32 s4, exec_lo
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
 ; SDAG-NEXT:    v_mov_b32_e32 v0, 0
 ; SDAG-NEXT:    ds_or_b32 v0, v0
-; SDAG-NEXT:    s_mov_b32 exec_lo, s6
+; SDAG-NEXT:    s_mov_b32 exec_lo, s4
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v5, v1, s[0:1] offset:4 nv
-; SDAG-NEXT:    s_mov_b32 s6, exec_lo
+; SDAG-NEXT:    s_mov_b32 s4, exec_lo
 ; SDAG-NEXT:    ; asyncmark(stages=all)
 ; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
 ; SDAG-NEXT:    v_mov_b32_e32 v0, 0
 ; SDAG-NEXT:    ds_or_b32 v0, v0
-; SDAG-NEXT:    s_mov_b32 exec_lo, s6
+; SDAG-NEXT:    s_mov_b32 exec_lo, s4
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v4, v3, s[0:1] offset:4 nv
 ; SDAG-NEXT:    v_mov_b32_e32 v2, 0
 ; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 8
-; SDAG-NEXT:    s_mov_b32 s6, 2
-; SDAG-NEXT:    s_mov_b32 s7, s2
+; SDAG-NEXT:    s_mov_b32 s4, 2
+; SDAG-NEXT:    s_mov_b32 s5, s2
 ; SDAG-NEXT:    ; asyncmark(stages=all)
 ; SDAG-NEXT:  .LBB1_1: ; %loop_body
 ; SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; SDAG-NEXT:    s_add_co_i32 s8, s7, 8
+; SDAG-NEXT:    s_add_co_i32 s8, s5, 8
 ; SDAG-NEXT:    v_mov_b32_e32 v3, s8
 ; SDAG-NEXT:    s_mov_b32 s8, exec_lo
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
@@ -229,14 +230,14 @@ define amdgpu_kernel void @test_pipelined_loop(ptr addrspace(1) %foo, ptr addrsp
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s8
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v3, v1, s[0:1] offset:4 nv
-; SDAG-NEXT:    v_mov_b32_e32 v4, s7
+; SDAG-NEXT:    v_mov_b32_e32 v4, s5
 ; SDAG-NEXT:    ; asyncmark(stages=all)
 ; SDAG-NEXT:    ; wait_asyncmark(2, stages=all)
 ; SDAG-NEXT:    s_wait_asynccnt 0x2
-; SDAG-NEXT:    s_add_co_i32 s6, s6, 1
-; SDAG-NEXT:    s_add_co_i32 s7, s7, 4
+; SDAG-NEXT:    s_add_co_i32 s4, s4, 1
+; SDAG-NEXT:    s_add_co_i32 s5, s5, 4
 ; SDAG-NEXT:    ds_load_b32 v4, v4
-; SDAG-NEXT:    s_cmp_lt_i32 s6, s3
+; SDAG-NEXT:    s_cmp_lt_i32 s4, s3
 ; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    s_add_nc_u64 s[0:1], s[0:1], 4
 ; SDAG-NEXT:    s_wait_dscnt 0x0
@@ -248,15 +249,13 @@ define amdgpu_kernel void @test_pipelined_loop(ptr addrspace(1) %foo, ptr addrsp
 ; SDAG-NEXT:    s_wait_asynccnt 0x1
 ; SDAG-NEXT:    s_add_co_i32 s0, s0, -8
 ; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; SDAG-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_mov_b32 v1, s0
-; SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x34 nv
+; SDAG-NEXT:    v_mov_b32_e32 v1, s0
 ; SDAG-NEXT:    ds_load_b32 v1, v1
 ; SDAG-NEXT:    ; wait_asyncmark(0, stages=all)
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    s_wait_asynccnt 0x0
-; SDAG-NEXT:    v_add_nc_u32_e32 v1, v2, v1
-; SDAG-NEXT:    s_wait_kmcnt 0x0
-; SDAG-NEXT:    global_store_b32 v3, v1, s[0:1]
+; SDAG-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_add_nc_u32 v1, v2, v1
+; SDAG-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: test_pipelined_loop:
@@ -265,35 +264,36 @@ define amdgpu_kernel void @test_pipelined_loop(ptr addrspace(1) %foo, ptr addrsp
 ; GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GISEL-NEXT:    v_nop
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GISEL-NEXT:    s_clause 0x1
+; GISEL-NEXT:    s_clause 0x2
 ; GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
+; GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x34 nv
 ; GISEL-NEXT:    s_load_b32 s3, s[4:5], 0x44 nv
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v4, s2
-; GISEL-NEXT:    s_add_co_u32 s6, s2, 4
+; GISEL-NEXT:    s_add_co_u32 s4, s2, 4
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    v_dual_mov_b32 v2, 4 :: v_dual_mov_b32 v3, s6
-; GISEL-NEXT:    s_mov_b32 s6, exec_lo
+; GISEL-NEXT:    v_dual_mov_b32 v2, 4 :: v_dual_mov_b32 v3, s4
+; GISEL-NEXT:    s_mov_b32 s4, exec_lo
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
 ; GISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GISEL-NEXT:    ds_or_b32 v0, v0
-; GISEL-NEXT:    s_mov_b32 exec_lo, s6
+; GISEL-NEXT:    s_mov_b32 exec_lo, s4
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v4, v1, s[0:1] offset:4 nv
-; GISEL-NEXT:    s_mov_b32 s6, exec_lo
+; GISEL-NEXT:    s_mov_b32 s4, exec_lo
 ; GISEL-NEXT:    ; asyncmark(stages=all)
 ; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
 ; GISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GISEL-NEXT:    ds_or_b32 v0, v0
-; GISEL-NEXT:    s_mov_b32 exec_lo, s6
+; GISEL-NEXT:    s_mov_b32 exec_lo, s4
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v3, v2, s[0:1] offset:4 nv
 ; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    s_add_co_u32 s0, s0, 8
 ; GISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
-; GISEL-NEXT:    s_mov_b32 s6, 0
-; GISEL-NEXT:    s_mov_b32 s7, 2
+; GISEL-NEXT:    s_mov_b32 s4, 0
+; GISEL-NEXT:    s_mov_b32 s5, 2
 ; GISEL-NEXT:    s_mov_b32 s8, s2
 ; GISEL-NEXT:    ; asyncmark(stages=all)
 ; GISEL-NEXT:  .LBB1_1: ; %loop_body
@@ -312,16 +312,16 @@ define amdgpu_kernel void @test_pipelined_loop(ptr addrspace(1) %foo, ptr addrsp
 ; GISEL-NEXT:    ; asyncmark(stages=all)
 ; GISEL-NEXT:    ; wait_asyncmark(2, stages=all)
 ; GISEL-NEXT:    s_wait_asynccnt 0x2
-; GISEL-NEXT:    s_add_co_i32 s7, s7, 1
+; GISEL-NEXT:    s_add_co_i32 s5, s5, 1
 ; GISEL-NEXT:    ds_load_b32 v3, v3
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    v_readfirstlane_b32 s9, v3
-; GISEL-NEXT:    s_add_co_i32 s6, s6, s9
+; GISEL-NEXT:    s_add_co_i32 s4, s4, s9
 ; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    s_add_co_u32 s0, s0, 4
 ; GISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GISEL-NEXT:    s_add_co_u32 s8, s8, 4
-; GISEL-NEXT:    s_cmp_lt_i32 s7, s3
+; GISEL-NEXT:    s_cmp_lt_i32 s5, s3
 ; GISEL-NEXT:    s_cbranch_scc1 .LBB1_1
 ; GISEL-NEXT:  ; %bb.2: ; %epilog
 ; GISEL-NEXT:    s_lshl_b32 s0, s3, 2
@@ -332,17 +332,15 @@ define amdgpu_kernel void @test_pipelined_loop(ptr addrspace(1) %foo, ptr addrsp
 ; GISEL-NEXT:    s_add_co_u32 s0, s0, -8
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    v_mov_b32_e32 v1, s0
-; GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x34 nv
 ; GISEL-NEXT:    ds_load_b32 v1, v1
 ; GISEL-NEXT:    ; wait_asyncmark(0, stages=all)
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    s_wait_asynccnt 0x0
-; GISEL-NEXT:    v_readfirstlane_b32 s2, v1
-; GISEL-NEXT:    s_add_co_i32 s2, s6, s2
+; GISEL-NEXT:    v_readfirstlane_b32 s0, v1
+; GISEL-NEXT:    s_add_co_i32 s0, s4, s0
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    v_mov_b32_e32 v1, s2
-; GISEL-NEXT:    s_wait_kmcnt 0x0
-; GISEL-NEXT:    global_store_b32 v2, v1, s[0:1]
+; GISEL-NEXT:    v_mov_b32_e32 v1, s0
+; GISEL-NEXT:    global_store_b32 v2, v1, s[6:7]
 ; GISEL-NEXT:    s_endpgm
 prolog:
   ; Load first iteration
