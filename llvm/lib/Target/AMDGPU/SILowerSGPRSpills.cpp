@@ -627,11 +627,18 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
     FuncInfo->setSGPRForEXECCopy(AMDGPU::NoRegister);
   }
 
-  // The register units of the old EXEC copy register were computed while it
-  // was reserved, so they don't extend to uses of input registers that overlap
-  // it. Drop them so they are recomputed once it is no longer reserved.
-  if (LIS && OldExecCopyReg && OldExecCopyReg != FuncInfo->getSGPRForEXECCopy())
-    LIS->removeAllRegUnitsForPhysReg(OldExecCopyReg);
+  // The old EXEC-copy register may overlap an input SGPR. If the register
+  // still has uses, rebuild its liveness under the new reservation.
+  if (LIS && OldExecCopyReg && OldExecCopyReg != FuncInfo->getSGPRForEXECCopy()) {
+    for (MCRegAliasIterator Alias(OldExecCopyReg, TRI, /*IncludeSelf=*/true);
+         Alias.isValid(); ++Alias) {
+      if (MRI.use_nodbg_empty(*Alias))
+        continue;
+      MRI.freezeReservedRegs();
+      LIS->recomputeUnreservedRegUnitRanges(OldExecCopyReg);
+      break;
+    }
+  }
 
   SaveBlocks.clear();
   RestoreBlocks.clear();
