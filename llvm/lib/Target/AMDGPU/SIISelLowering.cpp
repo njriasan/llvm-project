@@ -1645,6 +1645,23 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         return;
       }
 
+      if (BufInfo && BufInfo->Kind == AMDGPU::BufferKindAtomicStore) {
+        Info.memVT =
+            getValueType(MF.getDataLayout(), CI.getArgOperand(0)->getType());
+        Info.flags = Flags | MachineMemOperand::MOStore;
+        // As with the atomic load, the cache policy is already in the
+        // auxiliary argument. The weakest ordered atomic keeps machine
+        // passes from merging or moving the store without asking the
+        // memory legalizer to derive a policy, and a volatile store stays
+        // on the path that applies its volatile policy and waits.
+        if (!(Flags & MachineMemOperand::MOVolatile)) {
+          Info.order = AtomicOrdering::Monotonic;
+          Info.ssid = SyncScope::SingleThread;
+        }
+        Infos.push_back(Info);
+        return;
+      }
+
       Info.flags = Flags | MachineMemOperand::MOLoad;
       if (!IsSPrefetch)
         Info.flags |= MachineMemOperand::MOStore;
@@ -12746,7 +12763,8 @@ SDValue SITargetLowering::lowerBufferIntrinsicVoid(
   };
 
   switch (Info.Kind) {
-  case AMDGPU::BufferKindStore: {
+  case AMDGPU::BufferKindStore:
+  case AMDGPU::BufferKindAtomicStore: {
     SDValue VData = GetArg(*Info.getVDataArg());
     EVT VDataVT = VData.getValueType();
     EVT EltType = VDataVT.getScalarType();
