@@ -218,6 +218,7 @@ define void @store_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_mov_b32_e32 v1, s16
+; GFX1200-NEXT:    s_wait_storecnt 0x0
 ; GFX1200-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_SYS
 ; GFX1200-NEXT:    s_setpc_b64 s[30:31]
 ;
