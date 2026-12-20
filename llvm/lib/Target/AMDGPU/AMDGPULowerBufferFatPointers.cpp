@@ -1542,7 +1542,7 @@ class SplitPtrStructs : public InstVisitor<SplitPtrStructs, PtrParts> {
   unsigned getAtomicCachePolicy(Instruction *I, AMDGPU::SIAtomicMemOp Op,
                                 AtomicOrdering Order, SyncScope::ID SSID);
   void insertMemOpFence(Instruction *I, AtomicOrdering Order,
-                        SyncScope::ID SSID);
+                        SyncScope::ID SSID, bool IsAVNone = false);
   void insertPreMemOpFence(Instruction *I, AtomicOrdering Order,
                            SyncScope::ID SSID);
   void insertPostMemOpFence(Instruction *I, AtomicOrdering Order,
@@ -1897,7 +1897,7 @@ unsigned SplitPtrStructs::getAtomicCachePolicy(Instruction *I,
 }
 
 void SplitPtrStructs::insertMemOpFence(Instruction *I, AtomicOrdering Order,
-                                       SyncScope::ID SSID) {
+                                       SyncScope::ID SSID, bool IsAVNone) {
   FenceInst *Fence = IRB.CreateFence(Order, SSID);
 
   // The fence stands in for the ordering of the access, so it needs the
@@ -1906,7 +1906,7 @@ void SplitPtrStructs::insertMemOpFence(Instruction *I, AtomicOrdering Order,
   // amdgpu-synchronize-as on a direct access, and copying it here would
   // narrow the fence beyond what the source asked for.
   SmallVector<MMRAMetadata::TagT, 2> Tags;
-  if (MMRAMetadata(*I).hasTag("amdgcn-av", "none"))
+  if (IsAVNone || MMRAMetadata(*I).hasTag("amdgcn-av", "none"))
     Tags.push_back({"amdgcn-av", "none"});
 
   // A one-as access only synchronizes the address space it accesses. The
@@ -1925,8 +1925,15 @@ void SplitPtrStructs::insertPreMemOpFence(Instruction *I,
   switch (Order) {
   case AtomicOrdering::Release:
   case AtomicOrdering::AcquireRelease:
-  case AtomicOrdering::SequentiallyConsistent:
     insertMemOpFence(I, AtomicOrdering::Release, SSID);
+    break;
+  case AtomicOrdering::SequentiallyConsistent:
+    // A seq_cst load only needs earlier accesses to complete before it
+    // reads. It doesn't make anything available, so its release fence
+    // carries the AV-none relaxation even when the load doesn't. That
+    // matches the wait SIMemoryLegalizer inserts before a direct load.
+    insertMemOpFence(I, AtomicOrdering::Release, SSID,
+                     /*IsAVNone=*/isa<LoadInst>(I));
     break;
   default:
     break;
@@ -1939,8 +1946,13 @@ void SplitPtrStructs::insertPostMemOpFence(Instruction *I,
   switch (Order) {
   case AtomicOrdering::Acquire:
   case AtomicOrdering::AcquireRelease:
-  case AtomicOrdering::SequentiallyConsistent:
     insertMemOpFence(I, AtomicOrdering::Acquire, SSID);
+    break;
+  case AtomicOrdering::SequentiallyConsistent:
+    // A seq_cst store releases and then stops. The legalizer inserts no
+    // acquire after a direct one, so don't invent one here.
+    if (!isa<StoreInst>(I))
+      insertMemOpFence(I, AtomicOrdering::Acquire, SSID);
     break;
   default:
     break;
