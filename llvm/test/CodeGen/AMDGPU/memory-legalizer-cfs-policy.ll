@@ -588,7 +588,7 @@ define amdgpu_kernel void @buffer_atomic_load_store_cfs_128B(ptr addrspace(7) %i
 ; GFX13-NEXT:    s_mov_b32 s5, s2
 ; GFX13-NEXT:    s_mov_b32 s6, s3
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    buffer_store_b32 v0, v1, s[4:7], null offen cfs:CFS_128B
+; GFX13-NEXT:    buffer_store_b32 v0, v1, s[4:7], null offen scope:SCOPE_SYS cfs:CFS_128B
 ; GFX13-NEXT:    s_endpgm
 entry:
   %val = load atomic i32, ptr addrspace(7) %in monotonic, align 4, !amdgpu.cfs !{i32 1}
@@ -617,7 +617,7 @@ define amdgpu_kernel void @buffer_atomic_load_store_cfs_64B(ptr addrspace(7) %in
 ; GFX13-NEXT:    s_mov_b32 s5, s2
 ; GFX13-NEXT:    s_mov_b32 s6, s3
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    buffer_store_b32 v0, v1, s[4:7], null offen cfs:CFS_64B
+; GFX13-NEXT:    buffer_store_b32 v0, v1, s[4:7], null offen scope:SCOPE_SYS cfs:CFS_64B
 ; GFX13-NEXT:    s_endpgm
 entry:
   %val = load atomic i32, ptr addrspace(7) %in monotonic, align 4, !amdgpu.cfs !{i32 2}
@@ -646,7 +646,7 @@ define amdgpu_kernel void @buffer_atomic_load_store_cfs_32B(ptr addrspace(7) %in
 ; GFX13-NEXT:    s_mov_b32 s5, s2
 ; GFX13-NEXT:    s_mov_b32 s6, s3
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    buffer_store_b32 v0, v1, s[4:7], null offen cfs:CFS_32B
+; GFX13-NEXT:    buffer_store_b32 v0, v1, s[4:7], null offen scope:SCOPE_SYS cfs:CFS_32B
 ; GFX13-NEXT:    s_endpgm
   %val = load atomic i32, ptr addrspace(7) %in monotonic, align 4, !amdgpu.cfs !{i32 3}
   store atomic i32 %val, ptr addrspace(7) %out monotonic, align 4, !amdgpu.cfs !{i32 3}

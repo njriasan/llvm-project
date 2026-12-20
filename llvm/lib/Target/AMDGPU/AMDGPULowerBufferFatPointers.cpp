@@ -1538,8 +1538,8 @@ class SplitPtrStructs : public InstVisitor<SplitPtrStructs, PtrParts> {
   void killAndReplaceSplitInstructions(SmallVectorImpl<Instruction *> &Origs);
 
   void setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx);
-  unsigned getAtomicLoadCachePolicy(Instruction *I, AtomicOrdering Order,
-                                    SyncScope::ID SSID);
+  unsigned getAtomicCachePolicy(Instruction *I, AMDGPU::SIAtomicMemOp Op,
+                                AtomicOrdering Order, SyncScope::ID SSID);
   void insertPreMemOpFence(AtomicOrdering Order, SyncScope::ID SSID);
   void insertPostMemOpFence(AtomicOrdering Order, SyncScope::ID SSID);
   Value *handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr, Type *Ty,
@@ -1847,9 +1847,10 @@ void SplitPtrStructs::setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx) {
   Intr->addParamAttr(RsrcArgIdx, Attribute::getWithAlignment(Ctx, A));
 }
 
-unsigned SplitPtrStructs::getAtomicLoadCachePolicy(Instruction *I,
-                                                   AtomicOrdering Order,
-                                                   SyncScope::ID SSID) {
+unsigned SplitPtrStructs::getAtomicCachePolicy(Instruction *I,
+                                               AMDGPU::SIAtomicMemOp Op,
+                                               AtomicOrdering Order,
+                                               SyncScope::ID SSID) {
   if (!isStrongerThanUnordered(Order))
     return 0;
 
@@ -1865,8 +1866,7 @@ unsigned SplitPtrStructs::getAtomicLoadCachePolicy(Instruction *I,
   AMDGPU::SIAtomicScope Normalized = AMDGPU::normalizeAtomicScope(
       *ST, std::get<0>(*Scope), AMDGPU::SIAtomicAddrSpace::GLOBAL, CanDemote);
   bool TgSplit = ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(*F);
-  return AMDGPU::applyAtomicCachePolicy(0, *ST, TgSplit,
-                                        AMDGPU::SIAtomicMemOp::LOAD, Normalized,
+  return AMDGPU::applyAtomicCachePolicy(0, *ST, TgSplit, Op, Normalized,
                                         AMDGPU::SIAtomicAddrSpace::GLOBAL);
 }
 
@@ -1916,7 +1916,9 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
 
   uint32_t Aux = 0;
   if (isa<LoadInst>(I))
-    Aux |= getAtomicLoadCachePolicy(I, Order, SSID);
+    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::LOAD, Order, SSID);
+  else if (isa<StoreInst>(I))
+    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::STORE, Order, SSID);
   if (IsVolatile)
     Aux |= AMDGPU::CPol::VOLATILE;
   Args.push_back(IRB.getInt32(Aux));
@@ -1927,7 +1929,9 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
               ? Intrinsic::amdgcn_raw_ptr_buffer_load
               : Intrinsic::amdgcn_raw_ptr_atomic_buffer_load;
   else if (isa<StoreInst>(I))
-    IID = Intrinsic::amdgcn_raw_ptr_buffer_store;
+    IID = Order == AtomicOrdering::NotAtomic
+              ? Intrinsic::amdgcn_raw_ptr_buffer_store
+              : Intrinsic::amdgcn_raw_ptr_atomic_buffer_store;
   else if (auto *RMW = dyn_cast<AtomicRMWInst>(I)) {
     switch (RMW->getOperation()) {
     case AtomicRMWInst::Xchg:
