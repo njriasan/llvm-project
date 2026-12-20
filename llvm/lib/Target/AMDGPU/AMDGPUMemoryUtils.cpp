@@ -632,8 +632,11 @@ SIAtomicScope normalizeAtomicScope(const GCNSubtarget &ST, SIAtomicScope Scope,
   }
 
   // On targets that have no concept of a workgroup cluster, use
-  // AGENT scope as a conservatively correct alternative.
-  if (Scope == SIAtomicScope::CLUSTER && !ST.hasClusters())
+  // AGENT scope as a conservatively correct alternative. The generation
+  // check covers a forced cluster feature below GFX12, where the cache
+  // policy has no cluster encoding either.
+  if (Scope == SIAtomicScope::CLUSTER &&
+      (!ST.hasClusters() || ST.getGeneration() < GCNSubtarget::GFX12))
     Scope = SIAtomicScope::AGENT;
 
   if (CanDemoteWorkgroupToWavefront && Scope == SIAtomicScope::WORKGROUP)
