@@ -78,56 +78,56 @@ define void @store_wavefront(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_wavefront(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_wavefront(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_wavefront(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_wavefront(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_wavefront(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_wavefront(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_wavefront(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("wavefront") monotonic, align 4
@@ -346,56 +346,56 @@ define void @store_workgroup(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_workgroup(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_workgroup(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 1)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_workgroup(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_workgroup(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_workgroup(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 8)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_workgroup(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_workgroup(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("workgroup") monotonic, align 4
@@ -614,56 +614,56 @@ define void @store_cluster(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_cluster(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_cluster(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_cluster(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_cluster(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_cluster(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_cluster(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_cluster(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 8)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("cluster") monotonic, align 4
@@ -882,56 +882,56 @@ define void @store_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_agent(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_agent(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_agent(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_agent(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_agent(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_agent(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_agent(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("agent") monotonic, align 4
@@ -1150,56 +1150,56 @@ define void @store_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_system(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_system(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 17)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_system(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_system(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_system(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 24)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_system(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 24)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_system(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 24)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p monotonic, align 4
@@ -1427,7 +1427,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX900-NEXT:    fence syncscope("agent") release
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_agent_release(
@@ -1435,7 +1435,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX90A-NEXT:    fence syncscope("agent") release
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_agent_release(
@@ -1443,7 +1443,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX942-NEXT:    fence syncscope("agent") release
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_agent_release(
@@ -1451,7 +1451,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1030-NEXT:    fence syncscope("agent") release
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_agent_release(
@@ -1459,7 +1459,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1100-NEXT:    fence syncscope("agent") release
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_agent_release(
@@ -1467,7 +1467,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1200-NEXT:    fence syncscope("agent") release
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_agent_release(
@@ -1475,7 +1475,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1200-CU-NEXT:    fence syncscope("agent") release
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_agent_release(
@@ -1483,7 +1483,7 @@ define void @store_agent_release(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1250-NEXT:    fence syncscope("agent") release
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("agent") release, align 4
@@ -1634,56 +1634,56 @@ define void @store_agent_unordered(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_agent_unordered(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_agent_unordered(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_agent_unordered(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_agent_unordered(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_agent_unordered(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_agent_unordered(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_agent_unordered(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("agent") unordered, align 4
@@ -1819,56 +1819,56 @@ define void @store_agent_volatile(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX900-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX900-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
 ; GFX900-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define void @store_agent_volatile(
 ; GFX90A-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX90A-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX90A-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
 ; GFX90A-NEXT:    ret void
 ;
 ; GFX942-LABEL: define void @store_agent_volatile(
 ; GFX942-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX942-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX942-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483632)
 ; GFX942-NEXT:    ret void
 ;
 ; GFX1030-LABEL: define void @store_agent_volatile(
 ; GFX1030-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1030-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX1030-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
 ; GFX1030-NEXT:    ret void
 ;
 ; GFX1100-LABEL: define void @store_agent_volatile(
 ; GFX1100-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1100-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX1100-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
 ; GFX1100-NEXT:    ret void
 ;
 ; GFX1200-LABEL: define void @store_agent_volatile(
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483632)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_agent_volatile(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483632)
 ; GFX1200-CU-NEXT:    ret void
 ;
 ; GFX1250-LABEL: define void @store_agent_volatile(
 ; GFX1250-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1250-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; GFX1250-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483632)
 ; GFX1250-NEXT:    ret void
 ;
   store atomic volatile i32 %v, ptr addrspace(7) %p syncscope("agent") monotonic, align 4

@@ -1938,6 +1938,8 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
   uint32_t Aux = 0;
   if (isa<LoadInst>(I))
     Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::LOAD, Order, SSID);
+  else if (isa<StoreInst>(I))
+    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::STORE, Order, SSID);
   if (IsVolatile)
     Aux |= AMDGPU::CPol::VOLATILE;
   Args.push_back(IRB.getInt32(Aux));
@@ -1948,7 +1950,9 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
               ? Intrinsic::amdgcn_raw_ptr_buffer_load
               : Intrinsic::amdgcn_raw_ptr_atomic_buffer_load;
   else if (isa<StoreInst>(I))
-    IID = Intrinsic::amdgcn_raw_ptr_buffer_store;
+    IID = Order == AtomicOrdering::NotAtomic
+              ? Intrinsic::amdgcn_raw_ptr_buffer_store
+              : Intrinsic::amdgcn_raw_ptr_atomic_buffer_store;
   else if (auto *RMW = dyn_cast<AtomicRMWInst>(I)) {
     switch (RMW->getOperation()) {
     case AtomicRMWInst::Xchg:

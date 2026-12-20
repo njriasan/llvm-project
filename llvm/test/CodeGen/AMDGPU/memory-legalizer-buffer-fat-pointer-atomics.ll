@@ -54,7 +54,7 @@ define void @store_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-NEXT:    v_mov_b32_e32 v1, s16
-; GFX942-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen
+; GFX942-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -66,7 +66,7 @@ define void @store_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1200-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen
+; GFX1200-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1200-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: store_agent:
@@ -74,7 +74,7 @@ define void @store_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1250-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen
+; GFX1250-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-LABEL: store_agent:
@@ -82,7 +82,7 @@ define void @store_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1250-GISEL-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen
+; GFX1250-GISEL-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   store atomic i32 %v, ptr addrspace(7) %p syncscope("agent") monotonic, align 4
   ret void
@@ -241,7 +241,7 @@ define void @store_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-NEXT:    v_mov_b32_e32 v1, s16
-; GFX942-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen
+; GFX942-NEXT:    buffer_store_dword v0, v1, s[0:3], 0 offen sc0 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -253,7 +253,7 @@ define void @store_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1200-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen
+; GFX1200-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_SYS
 ; GFX1200-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: store_system:
@@ -261,7 +261,7 @@ define void @store_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1250-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen
+; GFX1250-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-LABEL: store_system:
@@ -269,7 +269,7 @@ define void @store_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1250-GISEL-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen
+; GFX1250-GISEL-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen scope:SCOPE_SYS
 ; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   store atomic i32 %v, ptr addrspace(7) %p monotonic, align 4
   ret void
@@ -387,7 +387,8 @@ define void @adjacent_atomic_stores(ptr addrspace(7) inreg %p, i32 %a, i32 %b) {
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-NEXT:    v_mov_b32_e32 v2, s16
-; GFX942-NEXT:    buffer_store_dwordx2 v[0:1], v2, s[0:3], 0 offen
+; GFX942-NEXT:    buffer_store_dword v0, v2, s[0:3], 0 offen sc1
+; GFX942-NEXT:    buffer_store_dword v1, v2, s[0:3], 0 offen offset:4 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -399,7 +400,9 @@ define void @adjacent_atomic_stores(ptr addrspace(7) inreg %p, i32 %a, i32 %b) {
 ; GFX1200-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_mov_b32_e32 v2, s16
-; GFX1200-NEXT:    buffer_store_b64 v[0:1], v2, s[0:3], null offen
+; GFX1200-NEXT:    s_clause 0x1
+; GFX1200-NEXT:    buffer_store_b32 v0, v2, s[0:3], null offen scope:SCOPE_DEV
+; GFX1200-NEXT:    buffer_store_b32 v1, v2, s[0:3], null offen offset:4 scope:SCOPE_DEV
 ; GFX1200-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-LABEL: adjacent_atomic_stores:
@@ -409,9 +412,9 @@ define void @adjacent_atomic_stores(ptr addrspace(7) inreg %p, i32 %a, i32 %b) {
 ; GFX1250-NEXT:    s_add_co_i32 s4, s16, 4
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-NEXT:    v_dual_mov_b32 v2, s16 :: v_dual_mov_b32 v3, s4
-; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    buffer_store_b32 v0, v2, s[0:3], null offen
-; GFX1250-NEXT:    buffer_store_b32 v1, v3, s[0:3], null offen
+; GFX1250-NEXT:    buffer_store_b32 v0, v2, s[0:3], null offen scope:SCOPE_DEV
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    buffer_store_b32 v1, v3, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-LABEL: adjacent_atomic_stores:
@@ -421,9 +424,9 @@ define void @adjacent_atomic_stores(ptr addrspace(7) inreg %p, i32 %a, i32 %b) {
 ; GFX1250-GISEL-NEXT:    s_add_co_i32 s4, s16, 4
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-GISEL-NEXT:    v_dual_mov_b32 v2, s16 :: v_dual_mov_b32 v3, s4
-; GFX1250-GISEL-NEXT:    s_clause 0x1
-; GFX1250-GISEL-NEXT:    buffer_store_b32 v0, v2, s[0:3], null offen
-; GFX1250-GISEL-NEXT:    buffer_store_b32 v1, v3, s[0:3], null offen
+; GFX1250-GISEL-NEXT:    buffer_store_b32 v0, v2, s[0:3], null offen scope:SCOPE_DEV
+; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
+; GFX1250-GISEL-NEXT:    buffer_store_b32 v1, v3, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   %q = getelementptr i32, ptr addrspace(7) %p, i64 1
   store atomic i32 %a, ptr addrspace(7) %p syncscope("agent") monotonic, align 4
