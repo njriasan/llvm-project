@@ -174,7 +174,7 @@ define i32 @load_atomic_volatile(ptr addrspace(7) inreg %p) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483632)
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = load atomic volatile i32, ptr addrspace(7) %p syncscope("agent") monotonic, align 4
@@ -186,7 +186,7 @@ define void @store_atomic_volatile(ptr addrspace(7) inreg %p, i32 %v) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483632)
+; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; CHECK-NEXT:    ret void
 ;
   store atomic volatile i32 %v, ptr addrspace(7) %p syncscope("agent") monotonic, align 4
@@ -198,7 +198,7 @@ define i32 @rmw_volatile(ptr addrspace(7) inreg %p) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 1, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 1, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = atomicrmw volatile add ptr addrspace(7) %p, i32 1 syncscope("agent") monotonic, align 4
@@ -210,7 +210,7 @@ define { i32, i1 } @cmpxchg_volatile(ptr addrspace(7) inreg %p) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 1, i32 0, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 -2147483648)
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 1, i32 0, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue { i32, i1 } poison, i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertvalue { i32, i1 } [[TMP1]], i1 [[TMP2]], 1
