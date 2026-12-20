@@ -2717,6 +2717,15 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     The implicit assumptions encoded by the fact that this intrinsic was
     tagged as not reading memory are replaced by needing to tag
     `llvm.amdgcn.ptr.s.buffer.load` with `!invariant.load` metadata.
+* - llvm.amdgcn.{raw|struct}.ptr.atomic.buffer.store
+  - An atomic store through a buffer resource, with the same arguments
+    as the corresponding plain buffer store. Like the atomic buffer
+    load, it has no ordering or synchronization scope operand: the
+    auxiliary immediate carries the cache policy, including the scope
+    bits and the volatile bit, and the frontend supplies whatever
+    fences the ordering of the original access needs. The backend
+    keeps the store ordered so that machine passes don't merge it with
+    a neighbouring store or move it across one.
 * - llvm.amdgcn.{raw|struct}.\*buffer.\*
   - Deprecated. The `buffer`, `tbuffer` and `atomic.buffer.load`
     intrinsics that take their buffer resource as a `<4 x i32>` are
