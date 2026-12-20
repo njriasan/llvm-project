@@ -1511,6 +1511,7 @@ def AMDGPUBufferKindAtomicCmpSwap : AMDGPUBufferIntrinsicKind<"BufferKindAtomicC
 def AMDGPUBufferKindLoadToLDS : AMDGPUBufferIntrinsicKind<"BufferKindLoadToLDS", 5>;
 def AMDGPUBufferKindSLoad : AMDGPUBufferIntrinsicKind<"BufferKindSLoad", 6>;
 def AMDGPUBufferKindPrefetch : AMDGPUBufferIntrinsicKind<"BufferKindPrefetch", 7>;
+def AMDGPUBufferKindAtomicStore : AMDGPUBufferIntrinsicKind<"BufferKindAtomicStore", 8>;
 
 // Base class for the buffer intrinsics, which computes their arguments, their
 // properties, and the positions of their arguments (used to build the
@@ -1640,6 +1641,15 @@ class AMDGPUBufferAtomicLoad<bit isDeprecatedIntIntrinsic = false>
   let RetTypes = [llvm_any_ty];
 }
 
+// Like the atomic load, this doesn't use the default attributes: an atomic
+// store may synchronize with other threads, so it can't be nosync, and
+// write-only memory effects would let stores merge or move in ways an
+// atomic may not.
+class AMDGPUBufferAtomicStore
+    : AMDGPUBufferIntrinsic<AMDGPUBufferKindAtomicStore, false, /*numVData=*/1> {
+  let VDataTys = [llvm_any_ty];
+}
+
 class AMDGPUBufferAtomicRMW<LLVMType data_ty = llvm_any_ty, bit isDeprecatedIntIntrinsic = false>
     : AMDGPUBufferIntrinsic<AMDGPUBufferKindAtomicRMW, isDeprecatedIntIntrinsic, /*numVData=*/1> {
   let RetTypes = [data_ty];
@@ -1736,6 +1746,7 @@ def int_amdgcn_raw_ptr_atomic_buffer_load : AMDGPUBufferAtomicLoad;
 
 def int_amdgcn_raw_buffer_store : AMDGPUBufferStore</*isDeprecatedIntIntrinsic=*/true>;
 def int_amdgcn_raw_ptr_buffer_store : AMDGPUBufferStore;
+def int_amdgcn_raw_ptr_atomic_buffer_store : AMDGPUBufferAtomicStore;
 
 let IsFormatFromRsrc = true in {
   def int_amdgcn_raw_buffer_load_format : AMDGPUBufferLoad</*isDeprecatedIntIntrinsic=*/true>;
@@ -1812,6 +1823,7 @@ def int_amdgcn_struct_ptr_atomic_buffer_load : AMDGPUBufferAtomicLoad;
 
 def int_amdgcn_struct_buffer_store : AMDGPUBufferStore</*isDeprecatedIntIntrinsic=*/true>;
 def int_amdgcn_struct_ptr_buffer_store : AMDGPUBufferStore;
+def int_amdgcn_struct_ptr_atomic_buffer_store : AMDGPUBufferAtomicStore;
 
 let IsFormatFromRsrc = true in {
   def int_amdgcn_struct_buffer_load_format : AMDGPUBufferLoad</*isDeprecatedIntIntrinsic=*/true>;
