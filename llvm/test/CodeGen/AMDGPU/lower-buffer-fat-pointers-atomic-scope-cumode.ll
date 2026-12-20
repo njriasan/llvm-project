@@ -30,14 +30,14 @@ define void @store_workgroup(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 8)
 ; GFX1200-NEXT:    ret void
 ;
 ; GFX1200-CU-LABEL: define void @store_workgroup(
 ; GFX1200-CU-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) #[[ATTR0]] {
 ; GFX1200-CU-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-CU-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
 ; GFX1200-CU-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("workgroup") monotonic, align 4
