@@ -243,6 +243,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/PatternMatch.h"
@@ -1540,8 +1541,12 @@ class SplitPtrStructs : public InstVisitor<SplitPtrStructs, PtrParts> {
   void setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx);
   unsigned getAtomicCachePolicy(Instruction *I, AMDGPU::SIAtomicMemOp Op,
                                 AtomicOrdering Order, SyncScope::ID SSID);
-  void insertPreMemOpFence(AtomicOrdering Order, SyncScope::ID SSID);
-  void insertPostMemOpFence(AtomicOrdering Order, SyncScope::ID SSID);
+  void insertMemOpFence(Instruction *I, AtomicOrdering Order,
+                        SyncScope::ID SSID);
+  void insertPreMemOpFence(Instruction *I, AtomicOrdering Order,
+                           SyncScope::ID SSID);
+  void insertPostMemOpFence(Instruction *I, AtomicOrdering Order,
+                            SyncScope::ID SSID);
   Value *handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr, Type *Ty,
                           Align Alignment, AtomicOrdering Order,
                           bool IsVolatile, SyncScope::ID SSID);
@@ -1891,26 +1896,51 @@ unsigned SplitPtrStructs::getAtomicCachePolicy(Instruction *I,
                           : AMDGPU::SIAtomicAddrSpace::GLOBAL);
 }
 
-void SplitPtrStructs::insertPreMemOpFence(AtomicOrdering Order,
+void SplitPtrStructs::insertMemOpFence(Instruction *I, AtomicOrdering Order,
+                                       SyncScope::ID SSID) {
+  FenceInst *Fence = IRB.CreateFence(Order, SSID);
+
+  // The fence stands in for the ordering of the access, so it needs the
+  // access's availability/visibility relaxation. It doesn't get the rest of
+  // the access's MMRA tags: the memory legalizer ignores
+  // amdgpu-synchronize-as on a direct access, and copying it here would
+  // narrow the fence beyond what the source asked for.
+  SmallVector<MMRAMetadata::TagT, 2> Tags;
+  if (MMRAMetadata(*I).hasTag("amdgcn-av", "none"))
+    Tags.push_back({"amdgcn-av", "none"});
+
+  // A one-as access only synchronizes the address space it accesses. The
+  // fence has no pointer of its own, so name that address space explicitly.
+  auto Scope = AMDGPU::getSIAtomicScope(I->getContext(), SSID);
+  if (Scope && !std::get<1>(*Scope))
+    Tags.push_back({"amdgpu-synchronize-as", "global"});
+
+  if (!Tags.empty())
+    MMRAMetadata::appendTags(*Fence, Tags);
+}
+
+void SplitPtrStructs::insertPreMemOpFence(Instruction *I,
+                                          AtomicOrdering Order,
                                           SyncScope::ID SSID) {
   switch (Order) {
   case AtomicOrdering::Release:
   case AtomicOrdering::AcquireRelease:
   case AtomicOrdering::SequentiallyConsistent:
-    IRB.CreateFence(AtomicOrdering::Release, SSID);
+    insertMemOpFence(I, AtomicOrdering::Release, SSID);
     break;
   default:
     break;
   }
 }
 
-void SplitPtrStructs::insertPostMemOpFence(AtomicOrdering Order,
+void SplitPtrStructs::insertPostMemOpFence(Instruction *I,
+                                           AtomicOrdering Order,
                                            SyncScope::ID SSID) {
   switch (Order) {
   case AtomicOrdering::Acquire:
   case AtomicOrdering::AcquireRelease:
   case AtomicOrdering::SequentiallyConsistent:
-    IRB.CreateFence(AtomicOrdering::Acquire, SSID);
+    insertMemOpFence(I, AtomicOrdering::Acquire, SSID);
     break;
   default:
     break;
@@ -1929,7 +1959,7 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
     Args.push_back(Arg);
   Args.push_back(Rsrc);
   Args.push_back(Off);
-  insertPreMemOpFence(Order, SSID);
+  insertPreMemOpFence(I, Order, SSID);
   // soffset is always 0 for these cases, where we always want any offset to be
   // part of bounds checking and we don't know which parts of the GEPs is
   // uniform.
@@ -2053,7 +2083,7 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
   setAlign(Call, Alignment, Arg ? 1 : 0);
   Call->takeName(I);
 
-  insertPostMemOpFence(Order, SSID);
+  insertPostMemOpFence(I, Order, SSID);
   // The "no moving p7 directly" rewrites ensure that this load or store won't
   // itself need to be split into parts.
   SplitUsers.insert(I);
@@ -2108,7 +2138,7 @@ PtrParts SplitPtrStructs::visitAtomicCmpXchgInst(AtomicCmpXchgInst &AI) {
   bool IsNonTemporal = AI.getMetadata(LLVMContext::MD_nontemporal);
 
   auto [Rsrc, Off] = getPtrParts(Ptr);
-  insertPreMemOpFence(Order, SSID);
+  insertPreMemOpFence(&AI, Order, SSID);
 
   uint32_t Aux =
       getAtomicCachePolicy(&AI, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
@@ -2123,7 +2153,7 @@ PtrParts SplitPtrStructs::visitAtomicCmpXchgInst(AtomicCmpXchgInst &AI) {
   copyMetadata(Call, &AI);
   setAlign(Call, AI.getAlign(), 2);
   Call->takeName(&AI);
-  insertPostMemOpFence(Order, SSID);
+  insertPostMemOpFence(&AI, Order, SSID);
 
   Value *Res = PoisonValue::get(AI.getType());
   Res = IRB.CreateInsertValue(Res, Call, 0);
