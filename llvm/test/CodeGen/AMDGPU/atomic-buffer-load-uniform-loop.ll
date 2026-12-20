@@ -13,13 +13,12 @@ define amdgpu_kernel void @raw_atomic_buffer_load_uniform_loop(ptr addrspace(8) 
 ; GFX942-SDAG-LABEL: raw_atomic_buffer_load_uniform_loop:
 ; GFX942-SDAG:       ; %bb.0: ; %entry
 ; GFX942-SDAG-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
+; GFX942-SDAG-NEXT:  .LBB0_1: ; %loop
+; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX942-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX942-SDAG-NEXT:    buffer_load_dword v0, off, s[0:3], 0 sc0
 ; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e64 s[0:1], 0, v0
-; GFX942-SDAG-NEXT:  .LBB0_1: ; %loop
-; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX942-SDAG-NEXT:    s_and_b64 vcc, exec, s[0:1]
+; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; GFX942-SDAG-NEXT:    s_cbranch_vccnz .LBB0_1
 ; GFX942-SDAG-NEXT:  ; %bb.2: ; %exit
 ; GFX942-SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
@@ -31,13 +30,13 @@ define amdgpu_kernel void @raw_atomic_buffer_load_uniform_loop(ptr addrspace(8) 
 ; GFX942-GISEL-LABEL: raw_atomic_buffer_load_uniform_loop:
 ; GFX942-GISEL:       ; %bb.0: ; %entry
 ; GFX942-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
-; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX942-GISEL-NEXT:    buffer_load_dword v0, off, s[0:3], 0 sc0
 ; GFX942-GISEL-NEXT:  .LBB0_1: ; %loop
 ; GFX942-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX942-GISEL-NEXT:    buffer_load_dword v0, off, s[0:3], 0 sc0
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX942-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
+; GFX942-GISEL-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX942-GISEL-NEXT:    s_cbranch_scc1 .LBB0_1
 ; GFX942-GISEL-NEXT:  ; %bb.2: ; %exit
 ; GFX942-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
@@ -53,14 +52,12 @@ define amdgpu_kernel void @raw_atomic_buffer_load_uniform_loop(ptr addrspace(8) 
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
+; GFX1250-SDAG-NEXT:  .LBB0_1: ; %loop
+; GFX1250-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-NEXT:    buffer_load_b32 v0, off, s[0:3], null th:TH_LOAD_NT
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e64 s0, 0, v0
-; GFX1250-SDAG-NEXT:  .LBB0_1: ; %loop
-; GFX1250-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1250-SDAG-NEXT:    s_cbranch_vccnz .LBB0_1
 ; GFX1250-SDAG-NEXT:  ; %bb.2: ; %exit
 ; GFX1250-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
@@ -76,13 +73,13 @@ define amdgpu_kernel void @raw_atomic_buffer_load_uniform_loop(ptr addrspace(8) 
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
-; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, off, s[0:3], null th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:  .LBB0_1: ; %loop
 ; GFX1250-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, off, s[0:3], null th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB0_1
 ; GFX1250-GISEL-NEXT:  ; %bb.2: ; %exit
 ; GFX1250-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
@@ -105,14 +102,13 @@ define amdgpu_kernel void @struct_atomic_buffer_load_uniform_loop(ptr addrspace(
 ; GFX942-SDAG-LABEL: struct_atomic_buffer_load_uniform_loop:
 ; GFX942-SDAG:       ; %bb.0: ; %entry
 ; GFX942-SDAG-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX942-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX942-SDAG-NEXT:    buffer_load_dword v0, v0, s[0:3], 0 idxen sc0
-; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e64 s[0:1], 0, v0
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX942-SDAG-NEXT:  .LBB1_1: ; %loop
 ; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX942-SDAG-NEXT:    s_and_b64 vcc, exec, s[0:1]
+; GFX942-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX942-SDAG-NEXT:    buffer_load_dword v0, v1, s[0:3], 0 idxen sc0
+; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; GFX942-SDAG-NEXT:    s_cbranch_vccnz .LBB1_1
 ; GFX942-SDAG-NEXT:  ; %bb.2: ; %exit
 ; GFX942-SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
@@ -124,14 +120,14 @@ define amdgpu_kernel void @struct_atomic_buffer_load_uniform_loop(ptr addrspace(
 ; GFX942-GISEL-LABEL: struct_atomic_buffer_load_uniform_loop:
 ; GFX942-GISEL:       ; %bb.0: ; %entry
 ; GFX942-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX942-GISEL-NEXT:    buffer_load_dword v0, v0, s[0:3], 0 idxen sc0
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX942-GISEL-NEXT:  .LBB1_1: ; %loop
 ; GFX942-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX942-GISEL-NEXT:    buffer_load_dword v0, v1, s[0:3], 0 idxen sc0
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX942-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
+; GFX942-GISEL-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX942-GISEL-NEXT:    s_cbranch_scc1 .LBB1_1
 ; GFX942-GISEL-NEXT:  ; %bb.2: ; %exit
 ; GFX942-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
@@ -147,15 +143,13 @@ define amdgpu_kernel void @struct_atomic_buffer_load_uniform_loop(ptr addrspace(
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
-; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    buffer_load_b32 v0, v0, s[0:3], null idxen th:TH_LOAD_NT
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e64 s0, 0, v0
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-SDAG-NEXT:  .LBB1_1: ; %loop
 ; GFX1250-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    buffer_load_b32 v0, v1, s[0:3], null idxen th:TH_LOAD_NT
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1250-SDAG-NEXT:    s_cbranch_vccnz .LBB1_1
 ; GFX1250-SDAG-NEXT:  ; %bb.2: ; %exit
 ; GFX1250-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
@@ -171,14 +165,14 @@ define amdgpu_kernel void @struct_atomic_buffer_load_uniform_loop(ptr addrspace(
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
-; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, v0, s[0:3], null idxen th:TH_LOAD_NT
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-GISEL-NEXT:  .LBB1_1: ; %loop
 ; GFX1250-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, v1, s[0:3], null idxen th:TH_LOAD_NT
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB1_1
 ; GFX1250-GISEL-NEXT:  ; %bb.2: ; %exit
 ; GFX1250-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
@@ -202,13 +196,12 @@ define amdgpu_kernel void @fat_ptr_atomic_load_uniform_loop(ptr addrspace(8) %pt
 ; GFX942-SDAG-LABEL: fat_ptr_atomic_load_uniform_loop:
 ; GFX942-SDAG:       ; %bb.0: ; %entry
 ; GFX942-SDAG-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
+; GFX942-SDAG-NEXT:  .LBB2_1: ; %loop
+; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX942-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX942-SDAG-NEXT:    buffer_load_dword v0, off, s[0:3], 0
 ; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e64 s[0:1], 0, v0
-; GFX942-SDAG-NEXT:  .LBB2_1: ; %loop
-; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX942-SDAG-NEXT:    s_and_b64 vcc, exec, s[0:1]
+; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; GFX942-SDAG-NEXT:    s_cbranch_vccnz .LBB2_1
 ; GFX942-SDAG-NEXT:  ; %bb.2: ; %exit
 ; GFX942-SDAG-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
@@ -220,13 +213,13 @@ define amdgpu_kernel void @fat_ptr_atomic_load_uniform_loop(ptr addrspace(8) %pt
 ; GFX942-GISEL-LABEL: fat_ptr_atomic_load_uniform_loop:
 ; GFX942-GISEL:       ; %bb.0: ; %entry
 ; GFX942-GISEL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
-; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX942-GISEL-NEXT:    buffer_load_dword v0, off, s[0:3], 0
 ; GFX942-GISEL-NEXT:  .LBB2_1: ; %loop
 ; GFX942-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX942-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX942-GISEL-NEXT:    buffer_load_dword v0, off, s[0:3], 0
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX942-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
+; GFX942-GISEL-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX942-GISEL-NEXT:    s_cbranch_scc1 .LBB2_1
 ; GFX942-GISEL-NEXT:  ; %bb.2: ; %exit
 ; GFX942-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
@@ -242,14 +235,12 @@ define amdgpu_kernel void @fat_ptr_atomic_load_uniform_loop(ptr addrspace(8) %pt
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
+; GFX1250-SDAG-NEXT:  .LBB2_1: ; %loop
+; GFX1250-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-NEXT:    buffer_load_b32 v0, off, s[0:3], null
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e64 s0, 0, v0
-; GFX1250-SDAG-NEXT:  .LBB2_1: ; %loop
-; GFX1250-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
+; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1250-SDAG-NEXT:    s_cbranch_vccnz .LBB2_1
 ; GFX1250-SDAG-NEXT:  ; %bb.2: ; %exit
 ; GFX1250-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
@@ -265,13 +256,13 @@ define amdgpu_kernel void @fat_ptr_atomic_load_uniform_loop(ptr addrspace(8) %pt
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
-; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, off, s[0:3], null
 ; GFX1250-GISEL-NEXT:  .LBB2_1: ; %loop
 ; GFX1250-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, off, s[0:3], null
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1250-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s6, 0
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB2_1
 ; GFX1250-GISEL-NEXT:  ; %bb.2: ; %exit
 ; GFX1250-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv

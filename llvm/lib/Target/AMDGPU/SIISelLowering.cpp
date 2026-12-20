@@ -1630,6 +1630,17 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
             memVTFromLoadIntrReturn(*this, MF.getDataLayout(), CI.getType(),
                                     std::numeric_limits<unsigned>::max());
         Info.flags = Flags | MachineMemOperand::MOLoad;
+        // The intrinsic has no ordering or scope operand; its auxiliary
+        // argument gives the cache policy directly. Use the weakest ordered
+        // atomic so machine passes don't hoist, CSE, or merge the load, while
+        // singlethread scope keeps SIMemoryLegalizer from deriving a cache
+        // policy the intrinsic didn't ask for. A volatile load is already
+        // ordered, and the legalizer only applies its volatile cache policy
+        // and waits on the non-atomic path, so leave that case alone.
+        if (!(Flags & MachineMemOperand::MOVolatile)) {
+          Info.order = AtomicOrdering::Monotonic;
+          Info.ssid = SyncScope::SingleThread;
+        }
         Infos.push_back(Info);
         return;
       }
