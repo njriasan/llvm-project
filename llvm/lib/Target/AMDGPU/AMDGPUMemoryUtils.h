@@ -20,6 +20,7 @@
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
+#include "llvm/Support/AtomicOrdering.h"
 
 namespace llvm {
 
@@ -35,6 +36,7 @@ class MMRAMetadata;
 class Value;
 class Function;
 class CallGraph;
+class GCNSubtarget;
 class Module;
 class TargetExtType;
 
@@ -161,6 +163,47 @@ SIAtomicAddrSpace getSynchronizeAddrSpace(const Instruction &I);
 SIAtomicAddrSpace getSynchronizeAddrSpace(const MMRAMetadata &MMRA,
                                           const Function *DiagFn = nullptr,
                                           const DebugLoc &DL = {});
+
+/// The atomic synchronization scopes supported by the AMDGPU target.
+enum class SIAtomicScope {
+  NONE,
+  SINGLETHREAD,
+  WAVEFRONT,
+  WORKGROUP,
+  CLUSTER, // Promoted to AGENT on targets without workgroup clusters.
+  AGENT,
+  SYSTEM
+};
+
+/// Map an IR syncscope to the target scope and whether its ordering crosses
+/// address spaces, or std::nullopt for a scope AMDGPU doesn't support.
+std::optional<std::tuple<SIAtomicScope, bool>>
+getSIAtomicScope(const LLVMContext &Ctx, SyncScope::ID SSID);
+
+/// The kind of atomic access, for cache policy purposes. Loads, stores, and
+/// read-modify-writes need different bits for the same scope, and on some
+/// targets a bit that scopes a load instead means an RMW returns a value.
+enum class SIAtomicMemOp { LOAD, STORE, RMW };
+
+/// Limit \p Scope to what an access to \p InstrAddrSpace can need on \p ST:
+/// scratch is single-thread, LDS stops at the workgroup, cluster becomes
+/// agent where there are no workgroup clusters, and workgroup becomes
+/// wavefront when \p CanDemoteWorkgroupToWavefront says the caller knows the
+/// workgroup is one wave with no LDS DMA.
+SIAtomicScope normalizeAtomicScope(const GCNSubtarget &ST, SIAtomicScope Scope,
+                                   SIAtomicAddrSpace InstrAddrSpace,
+                                   bool CanDemoteWorkgroupToWavefront);
+
+/// Return \p CPol with the cache policy an atomic \p Op at \p Scope needs
+/// on \p ST, for an access whose ordering address spaces are
+/// \p OrderingAddrSpace. \p Scope must already be normalized. Scopes and
+/// address spaces that need no bypass leave \p CPol alone, including any
+/// bits the caller already chose; GFX12 and later replace the scope field
+/// when they set it, rather than ORing into it.
+unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,
+                                bool TgSplitEnabled, SIAtomicMemOp Op,
+                                SIAtomicScope Scope,
+                                SIAtomicAddrSpace OrderingAddrSpace);
 
 /// Convert \p GV, an LDS-like variable (such as a named barrier), to an
 /// external declaration so that the linker can allocate it. A declaration
