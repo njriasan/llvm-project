@@ -699,13 +699,6 @@ std::optional<SIMemOpInfo> SIMemOpAccess::constructFromMIWithMMO(
   }
   SyncScope::ID SSID = MergedSSID.value_or(SyncScope::SingleThread);
 
-  // FIXME: The MMO of buffer atomic instructions does not always have an atomic
-  // ordering. We only need to handle VBUFFER atomics on GFX12+ so we can fix it
-  // here, but the lowering should really be cleaned up at some point.
-  if ((ST.getGeneration() >= GCNSubtarget::GFX12) && SIInstrInfo::isBUF(*MI) &&
-      SIInstrInfo::isAtomic(*MI) && Ordering == AtomicOrdering::NotAtomic)
-    Ordering = AtomicOrdering::Monotonic;
-
   SIAtomicScope Scope = SIAtomicScope::NONE;
   SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::NONE;
   bool IsCrossAddressSpaceOrdering = false;

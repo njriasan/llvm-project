@@ -1668,6 +1668,23 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         return;
       }
 
+      if (BufInfo && (BufInfo->Kind == AMDGPU::BufferKindAtomicRMW ||
+                      BufInfo->Kind == AMDGPU::BufferKindAtomicCmpSwap)) {
+        Info.flags = Flags | MachineMemOperand::MOLoad |
+                     MachineMemOperand::MOStore;
+        Info.memVT = MVT::getVT(CI.getArgOperand(0)->getType());
+        // As with the atomic load and store, the auxiliary argument gives
+        // the cache policy directly and the weakest ordered atomic keeps
+        // machine passes honest. Unlike a load or store, an RMW gets no
+        // special volatile treatment from the legalizer, so a volatile RMW
+        // stays atomic too; that ordering is what earns it the
+        // single-access waits.
+        Info.order = AtomicOrdering::Monotonic;
+        Info.ssid = SyncScope::SingleThread;
+        Infos.push_back(Info);
+        return;
+      }
+
       Info.flags = Flags | MachineMemOperand::MOLoad;
       if (!IsSPrefetch)
         Info.flags |= MachineMemOperand::MOStore;
