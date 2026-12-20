@@ -263,7 +263,7 @@ define i32 @fat_load_atomic_volatile(ptr addrspace(7) inreg %p) {
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v0, s16
-; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen th:TH_LOAD_NT scope:SCOPE_SYS
+; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen th:TH_LOAD_NT scope:SCOPE_SYS cfs:CFS_64B
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load atomic volatile i32, ptr addrspace(7) %p syncscope("agent") monotonic, align 4, !nontemporal !1, !amdgpu.cfs !2
@@ -324,7 +324,7 @@ define void @fat_store_atomic_volatile(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1310-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen th:TH_STORE_NT scope:SCOPE_SYS
+; GFX1310-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen th:TH_STORE_NT scope:SCOPE_SYS cfs:CFS_64B
 ; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   store atomic volatile i32 %v, ptr addrspace(7) %p syncscope("agent") monotonic, align 4, !nontemporal !1, !amdgpu.cfs !2
@@ -354,7 +354,7 @@ define i32 @global_load_volatile_cfs(ptr addrspace(1) %p) {
 ; GFX1310-NEXT:    s_wait_expcnt 0x0
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
-; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off scope:SCOPE_SYS
+; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off scope:SCOPE_SYS cfs:CFS_64B
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load volatile i32, ptr addrspace(1) %p, align 4, !amdgpu.cfs !2
@@ -383,7 +383,7 @@ define void @global_store_volatile_cfs(ptr addrspace(1) %p, i32 %v) {
 ; GFX1310-NEXT:    s_wait_expcnt 0x0
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
-; GFX1310-NEXT:    global_store_b32 v[0:1], v2, off scope:SCOPE_SYS
+; GFX1310-NEXT:    global_store_b32 v[0:1], v2, off scope:SCOPE_SYS cfs:CFS_64B
 ; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   store volatile i32 %v, ptr addrspace(1) %p, align 4, !amdgpu.cfs !2
@@ -415,7 +415,7 @@ define i32 @fat_load_volatile_cfs(ptr addrspace(7) inreg %p) {
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v0, s16
-; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen scope:SCOPE_SYS
+; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen scope:SCOPE_SYS cfs:CFS_64B
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load volatile i32, ptr addrspace(7) %p, align 4, !amdgpu.cfs !2
