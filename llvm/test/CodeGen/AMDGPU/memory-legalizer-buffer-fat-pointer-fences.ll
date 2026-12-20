@@ -78,7 +78,6 @@ define i32 @fat_load_seq_cst(ptr addrspace(7) inreg %p, ptr addrspace(1) %q, i32
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-NEXT:    global_store_dword v[0:1], v2, off
 ; GFX942-NEXT:    v_mov_b32_e32 v0, s16
-; GFX942-NEXT:    buffer_wbl2 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    buffer_load_dword v0, v0, s[0:3], 0 offen sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
@@ -106,8 +105,6 @@ define i32 @fat_load_seq_cst(ptr addrspace(7) inreg %p, ptr addrspace(1) %q, i32
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v3, s16
 ; GFX1310-NEXT:    global_store_b32 v[0:1], v2, off
-; GFX1310-NEXT:    s_wait_storecnt 0x0
-; GFX1310-NEXT:    global_wb scope:SCOPE_DEV
 ; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    buffer_load_b32 v0, v3, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
@@ -168,8 +165,6 @@ define i32 @fat_store_seq_cst(ptr addrspace(7) inreg %p, ptr addrspace(1) %q, i3
 ; GFX942-NEXT:    buffer_wbl2 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    buffer_store_dword v2, v3, s[0:3], 0 offen sc1
-; GFX942-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-NEXT:    buffer_inv sc1
 ; GFX942-NEXT:    global_load_dword v0, v[0:1], off
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
@@ -181,9 +176,6 @@ define i32 @fat_store_seq_cst(ptr addrspace(7) inreg %p, ptr addrspace(1) %q, i3
 ; GFX1250-NEXT:    v_mov_b32_e32 v3, s16
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    buffer_store_b32 v2, v3, s[0:3], null offen scope:SCOPE_DEV
-; GFX1250-NEXT:    s_wait_storecnt 0x0
-; GFX1250-NEXT:    global_inv scope:SCOPE_SE
-; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -199,9 +191,6 @@ define i32 @fat_store_seq_cst(ptr addrspace(7) inreg %p, ptr addrspace(1) %q, i3
 ; GFX1310-NEXT:    global_wb scope:SCOPE_DEV
 ; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    buffer_store_b32 v2, v3, s[0:3], null offen scope:SCOPE_DEV
-; GFX1310-NEXT:    s_wait_storecnt 0x0
-; GFX1310-NEXT:    global_inv scope:SCOPE_DEV
-; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
