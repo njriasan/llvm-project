@@ -1940,6 +1940,8 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
     Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::LOAD, Order, SSID);
   else if (isa<StoreInst>(I))
     Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::STORE, Order, SSID);
+  else if (isa<AtomicRMWInst>(I))
+    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
   if (IsVolatile)
     Aux |= AMDGPU::CPol::VOLATILE;
   Args.push_back(IRB.getInt32(Aux));
@@ -2108,7 +2110,8 @@ PtrParts SplitPtrStructs::visitAtomicCmpXchgInst(AtomicCmpXchgInst &AI) {
   auto [Rsrc, Off] = getPtrParts(Ptr);
   insertPreMemOpFence(Order, SSID);
 
-  uint32_t Aux = 0;
+  uint32_t Aux =
+      getAtomicCachePolicy(&AI, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
   if (IsNonTemporal)
     Aux |= AMDGPU::CPol::SLC;
   if (AI.isVolatile())
