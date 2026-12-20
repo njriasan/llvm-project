@@ -1908,9 +1908,10 @@ bool SIGfx12CacheControl::finalizeStore(MachineInstr &MI, bool Atomic) const {
     return Changed;
   const unsigned Scope = CPol->getImm() & CPol::SCOPE;
 
-  // GFX12.0 only: Extra waits needed before system scope stores.
-  if (ST.requiresWaitsBeforeSystemScopeStores() && !Atomic &&
-      Scope == CPol::SCOPE_SYS)
+  // GFX12.0 only: Extra waits are needed before system scope stores,
+  // including atomic stores, so the store stays in order with previous
+  // memory operations.
+  if (ST.requiresWaitsBeforeSystemScopeStores() && Scope == CPol::SCOPE_SYS)
     Changed |= insertWaitsBeforeSystemScopeStore(MI.getIterator());
 
   return Changed;
