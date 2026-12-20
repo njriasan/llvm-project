@@ -1980,6 +1980,9 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
   LLVM_DEBUG(dbgs() << "Expanding load: " << *MI);
 
   bool Changed = false;
+  // Inserting waits after the load moves MI onto the last wait, so keep a
+  // reference to the load itself for the steps that edit its operands.
+  MachineInstr &LoadMI = *MI;
 
   if (MOI.isAtomic()) {
     LLVM_DEBUG(dbgs() << "  Atomic: ordering=" << toIRString(MOI.getOrdering())
@@ -2036,8 +2039,9 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
       MI, MOI.getInstrAddrSpace(), SIMemOp::LOAD, MOI.isVolatile(),
       MOI.isNonTemporal(), MOI.isLastUse());
 
-  Changed |= CC->finalizeLoad(MI);
-  Changed |= CC->setCFS(MI, MOI.getCFS());
+  MachineBasicBlock::iterator LoadIt = LoadMI.getIterator();
+  Changed |= CC->finalizeLoad(LoadIt);
+  Changed |= CC->setCFS(LoadIt, MOI.getCFS());
 
   return Changed;
 }
@@ -2083,7 +2087,7 @@ bool SIMemoryLegalizer::expandStore(const SIMemOpInfo &MOI,
     }
 
     Changed |= CC->finalizeStore(StoreMI, /*Atomic=*/true);
-    Changed |= CC->setCFS(MI, MOI.getCFS());
+    Changed |= CC->setCFS(StoreMI.getIterator(), MOI.getCFS());
     return Changed;
   }
 
@@ -2098,7 +2102,7 @@ bool SIMemoryLegalizer::expandStore(const SIMemOpInfo &MOI,
   // instruction field, do not confuse it with atomic scope.
   Changed |= CC->finalizeStore(StoreMI, /*Atomic=*/false);
 
-  Changed |= CC->setCFS(MI, MOI.getCFS());
+  Changed |= CC->setCFS(StoreMI.getIterator(), MOI.getCFS());
   return Changed;
 }
 
@@ -2213,7 +2217,7 @@ bool SIMemoryLegalizer::expandAtomicCmpxchgOrRmw(const SIMemOpInfo &MOI,
     }
 
     Changed |= CC->finalizeStore(RMWMI, /*Atomic=*/true);
-    Changed |= CC->setCFS(MI, MOI.getCFS());
+    Changed |= CC->setCFS(RMWMI.getIterator(), MOI.getCFS());
     return Changed;
   }
 
@@ -2235,10 +2239,11 @@ bool SIMemoryLegalizer::expandLDSDMA(const SIMemOpInfo &MOI,
   // Handle volatile and/or nontemporal markers on direct-to-LDS loads and
   // stores. The operation is treated as a volatile/nontemporal store
   // to its second argument.
+  MachineInstr &DMAMI = *MI;
   bool Changed = CC->enableVolatileAndOrNonTemporal(
       MI, MOI.getInstrAddrSpace(), OpKind, MOI.isVolatile(),
       MOI.isNonTemporal(), MOI.isLastUse());
-  Changed |= CC->setCFS(MI, MOI.getCFS());
+  Changed |= CC->setCFS(DMAMI.getIterator(), MOI.getCFS());
   return Changed;
 }
 
