@@ -49,7 +49,7 @@ define i32 @rmw_add_workgroup(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 8)
 ; GFX1200-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX1200-CU-LABEL: define i32 @rmw_add_workgroup(
@@ -68,7 +68,7 @@ define {i32, i1} @cmpxchg_workgroup(ptr addrspace(7) inreg %p, i32 %cmp, i32 %ne
 ; GFX1200-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[CMP:%.*]], i32 [[NEW:%.*]]) {
 ; GFX1200-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; GFX1200-NEXT:    [[R:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 [[NEW]], i32 [[CMP]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
+; GFX1200-NEXT:    [[R:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 [[NEW]], i32 [[CMP]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 8)
 ; GFX1200-NEXT:    [[TMP1:%.*]] = insertvalue { i32, i1 } poison, i32 [[R]], 0
 ; GFX1200-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[R]], [[CMP]]
 ; GFX1200-NEXT:    [[TMP3:%.*]] = insertvalue { i32, i1 } [[TMP1]], i1 [[TMP2]], 1

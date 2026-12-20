@@ -88,7 +88,7 @@ define i32 @rmw_add_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1200-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1200-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1200-NEXT:    s_wait_loadcnt 0x0
 ; GFX1200-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -97,7 +97,7 @@ define i32 @rmw_add_agent(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1250-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1250-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %old = atomicrmw add ptr addrspace(7) %p, i32 %v syncscope("agent") monotonic, align 4
@@ -128,7 +128,7 @@ define {i32, i1} @cmpxchg_agent(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) {
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_dual_mov_b32 v2, v0 :: v_dual_mov_b32 v3, s16
 ; GFX1200-NEXT:    v_swap_b32 v0, v1
-; GFX1200-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1200-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1200-NEXT:    s_wait_loadcnt 0x0
 ; GFX1200-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v2
 ; GFX1200-NEXT:    s_wait_alu depctr_va_vcc(0)
@@ -143,7 +143,7 @@ define {i32, i1} @cmpxchg_agent(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) {
 ; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, s16
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[0:1], v[2:3]
-; GFX1250-SDAG-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1250-SDAG-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v3
 ; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
@@ -158,7 +158,7 @@ define {i32, i1} @cmpxchg_agent(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) {
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, s16
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[0:1], v[2:3]
-; GFX1250-GISEL-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1250-GISEL-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v3
 ; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
@@ -237,7 +237,7 @@ define i32 @rmw_add_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-NEXT:    v_mov_b32_e32 v1, s16
-; GFX942-NEXT:    buffer_atomic_add v0, v1, s[0:3], 0 offen sc0
+; GFX942-NEXT:    buffer_atomic_add v0, v1, s[0:3], 0 offen sc0 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -249,7 +249,7 @@ define i32 @rmw_add_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1200-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1200-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_SYS
 ; GFX1200-NEXT:    s_wait_loadcnt 0x0
 ; GFX1200-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -258,7 +258,7 @@ define i32 @rmw_add_system(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1250-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1250-NEXT:    buffer_atomic_add_u32 v0, v1, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %old = atomicrmw add ptr addrspace(7) %p, i32 %v monotonic, align 4
@@ -273,7 +273,7 @@ define {i32, i1} @cmpxchg_system(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) 
 ; GFX942-NEXT:    v_mov_b32_e32 v3, v0
 ; GFX942-NEXT:    v_mov_b32_e32 v4, s16
 ; GFX942-NEXT:    v_mov_b64_e32 v[0:1], v[2:3]
-; GFX942-NEXT:    buffer_atomic_cmpswap v[0:1], v4, s[0:3], 0 offen sc0
+; GFX942-NEXT:    buffer_atomic_cmpswap v[0:1], v4, s[0:3], 0 offen sc0 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v3
 ; GFX942-NEXT:    s_nop 1
@@ -289,7 +289,7 @@ define {i32, i1} @cmpxchg_system(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) 
 ; GFX1200-NEXT:    s_wait_kmcnt 0x0
 ; GFX1200-NEXT:    v_dual_mov_b32 v2, v0 :: v_dual_mov_b32 v3, s16
 ; GFX1200-NEXT:    v_swap_b32 v0, v1
-; GFX1200-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1200-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_SYS
 ; GFX1200-NEXT:    s_wait_loadcnt 0x0
 ; GFX1200-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v2
 ; GFX1200-NEXT:    s_wait_alu depctr_va_vcc(0)
@@ -304,7 +304,7 @@ define {i32, i1} @cmpxchg_system(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) 
 ; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v4, s16
 ; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[0:1], v[2:3]
-; GFX1250-SDAG-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1250-SDAG-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_SYS
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v3
 ; GFX1250-SDAG-NEXT:    s_wait_xcnt 0x0
@@ -319,7 +319,7 @@ define {i32, i1} @cmpxchg_system(ptr addrspace(7) inreg %p, i32 %cmp, i32 %new) 
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v4, s16
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[0:1], v[2:3]
-; GFX1250-GISEL-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN
+; GFX1250-GISEL-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_SYS
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v3
 ; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
