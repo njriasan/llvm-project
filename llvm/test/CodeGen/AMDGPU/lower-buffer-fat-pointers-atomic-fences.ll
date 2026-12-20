@@ -113,7 +113,7 @@ define i32 @load_seq_cst(ptr addrspace(7) inreg %p) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    fence syncscope("agent") release
+; CHECK-NEXT:    fence syncscope("agent") release, !mmra [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
 ; CHECK-NEXT:    fence syncscope("agent") acquire
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -129,7 +129,6 @@ define void @store_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release
 ; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
-; CHECK-NEXT:    fence syncscope("agent") acquire
 ; CHECK-NEXT:    ret void
 ;
   store atomic i32 %v, ptr addrspace(7) %p syncscope("agent") seq_cst, align 4
