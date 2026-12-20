@@ -219,6 +219,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUMemoryUtils.h"
 #include "AMDGPUTargetMachine.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
@@ -233,6 +234,7 @@
 #include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DebugInfo.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
@@ -1536,6 +1538,8 @@ class SplitPtrStructs : public InstVisitor<SplitPtrStructs, PtrParts> {
   void killAndReplaceSplitInstructions(SmallVectorImpl<Instruction *> &Origs);
 
   void setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx);
+  unsigned getAtomicCachePolicy(Instruction *I, AMDGPU::SIAtomicMemOp Op,
+                                AtomicOrdering Order, SyncScope::ID SSID);
   void insertPreMemOpFence(AtomicOrdering Order, SyncScope::ID SSID);
   void insertPostMemOpFence(AtomicOrdering Order, SyncScope::ID SSID);
   Value *handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr, Type *Ty,
@@ -1843,6 +1847,50 @@ void SplitPtrStructs::setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx) {
   Intr->addParamAttr(RsrcArgIdx, Attribute::getWithAlignment(Ctx, A));
 }
 
+unsigned SplitPtrStructs::getAtomicCachePolicy(Instruction *I,
+                                               AMDGPU::SIAtomicMemOp Op,
+                                               AtomicOrdering Order,
+                                               SyncScope::ID SSID) {
+  // The fences handle ordering; this only scopes the access itself, the
+  // same split SIMemoryLegalizer makes for accesses it can see directly.
+  bool NeedsScope = false;
+  switch (Op) {
+  case AMDGPU::SIAtomicMemOp::LOAD:
+    NeedsScope = Order == AtomicOrdering::Monotonic ||
+                 Order == AtomicOrdering::Acquire ||
+                 Order == AtomicOrdering::SequentiallyConsistent;
+    break;
+  case AMDGPU::SIAtomicMemOp::STORE:
+    NeedsScope = Order == AtomicOrdering::Monotonic ||
+                 Order == AtomicOrdering::Release ||
+                 Order == AtomicOrdering::SequentiallyConsistent;
+    break;
+  case AMDGPU::SIAtomicMemOp::RMW:
+    NeedsScope = Order != AtomicOrdering::NotAtomic &&
+                 Order != AtomicOrdering::Unordered;
+    break;
+  }
+  if (!NeedsScope)
+    return 0;
+
+  Function *F = I->getFunction();
+  auto Scope = AMDGPU::getSIAtomicScope(F->getContext(), SSID);
+  if (!Scope) {
+    F->getContext().diagnose(DiagnosticInfoUnsupported(
+        *F, "unsupported atomic synchronization scope", I->getDebugLoc()));
+    return 0;
+  }
+  bool CanDemote = ST->isSingleWavefrontWorkgroup(*F) &&
+                   F->hasFnAttribute("amdgpu-no-lds-dma");
+  AMDGPU::SIAtomicScope Normalized = AMDGPU::normalizeAtomicScope(
+      *ST, std::get<0>(*Scope), AMDGPU::SIAtomicAddrSpace::GLOBAL, CanDemote);
+  bool TgSplit = ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(*F);
+  return AMDGPU::applyAtomicCachePolicy(
+      0, *ST, TgSplit, Op, Normalized,
+      std::get<1>(*Scope) ? AMDGPU::SIAtomicAddrSpace::ATOMIC
+                          : AMDGPU::SIAtomicAddrSpace::GLOBAL);
+}
+
 void SplitPtrStructs::insertPreMemOpFence(AtomicOrdering Order,
                                           SyncScope::ID SSID) {
   switch (Order) {
@@ -1888,6 +1936,8 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
   Args.push_back(IRB.getInt32(0));
 
   uint32_t Aux = 0;
+  if (isa<LoadInst>(I))
+    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::LOAD, Order, SSID);
   if (IsVolatile)
     Aux |= AMDGPU::CPol::VOLATILE;
   Args.push_back(IRB.getInt32(Aux));
