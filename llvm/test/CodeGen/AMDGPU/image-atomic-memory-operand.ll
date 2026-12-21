@@ -21,7 +21,7 @@ define i32 @image_add(i32 %data, i32 %s, <8 x i32> inreg %rsrc) {
   ; SDAG-NEXT:   [[COPY8:%[0-9]+]]:vgpr_32 = COPY $vgpr1
   ; SDAG-NEXT:   [[COPY9:%[0-9]+]]:vgpr_32 = COPY $vgpr0
   ; SDAG-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[COPY7]], %subreg.sub0, [[COPY6]], %subreg.sub1, [[COPY5]], %subreg.sub2, [[COPY4]], %subreg.sub3, [[COPY3]], %subreg.sub4, [[COPY2]], %subreg.sub5, [[COPY1]], %subreg.sub6, [[COPY]], %subreg.sub7
-  ; SDAG-NEXT:   [[IMAGE_ATOMIC_ADD_V1_V1_gfx11_:%[0-9]+]]:vgpr_32 = IMAGE_ATOMIC_ADD_V1_V1_gfx11 [[COPY9]], [[COPY8]], [[REG_SEQUENCE]], 1, 0, -1, 1, 0, 0, 0, 0, implicit $exec :: (volatile dereferenceable load store (s32), addrspace 8)
+  ; SDAG-NEXT:   [[IMAGE_ATOMIC_ADD_V1_V1_gfx11_:%[0-9]+]]:vgpr_32 = IMAGE_ATOMIC_ADD_V1_V1_gfx11 [[COPY9]], [[COPY8]], [[REG_SEQUENCE]], 1, 0, -1, 1, 0, 0, 0, 0, implicit $exec :: (dereferenceable load store syncscope("singlethread") monotonic (s32), addrspace 8)
   ; SDAG-NEXT:   $vgpr0 = COPY [[IMAGE_ATOMIC_ADD_V1_V1_gfx11_]]
   ; SDAG-NEXT:   SI_RETURN implicit $vgpr0
   ;
@@ -40,7 +40,7 @@ define i32 @image_add(i32 %data, i32 %s, <8 x i32> inreg %rsrc) {
   ; GISEL-NEXT:   [[COPY8:%[0-9]+]]:sreg_32 = COPY $sgpr18
   ; GISEL-NEXT:   [[COPY9:%[0-9]+]]:sreg_32 = COPY $sgpr19
   ; GISEL-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[COPY2]], %subreg.sub0, [[COPY3]], %subreg.sub1, [[COPY4]], %subreg.sub2, [[COPY5]], %subreg.sub3, [[COPY6]], %subreg.sub4, [[COPY7]], %subreg.sub5, [[COPY8]], %subreg.sub6, [[COPY9]], %subreg.sub7
-  ; GISEL-NEXT:   [[IMAGE_ATOMIC_ADD_V1_V1_gfx11_:%[0-9]+]]:vgpr_32 = IMAGE_ATOMIC_ADD_V1_V1_gfx11 [[COPY]], [[COPY1]], [[REG_SEQUENCE]], 1, 0, 1, 1, 0, 0, 0, 0, implicit $exec :: (volatile dereferenceable load store (i32), addrspace 8)
+  ; GISEL-NEXT:   [[IMAGE_ATOMIC_ADD_V1_V1_gfx11_:%[0-9]+]]:vgpr_32 = IMAGE_ATOMIC_ADD_V1_V1_gfx11 [[COPY]], [[COPY1]], [[REG_SEQUENCE]], 1, 0, 1, 1, 0, 0, 0, 0, implicit $exec :: (dereferenceable load store syncscope("singlethread") monotonic (i32), addrspace 8)
   ; GISEL-NEXT:   $vgpr0 = COPY [[IMAGE_ATOMIC_ADD_V1_V1_gfx11_]]
   ; GISEL-NEXT:   SI_RETURN implicit $vgpr0
   %v = call i32 @llvm.amdgcn.image.atomic.add.1d.i32.i32(i32 %data, i32 %s, <8 x i32> %rsrc, i32 0, i32 0)
@@ -65,7 +65,7 @@ define i32 @image_cmpswap(i32 %cmp, i32 %swap, i32 %s, <8 x i32> inreg %rsrc) {
   ; SDAG-NEXT:   [[COPY10:%[0-9]+]]:vgpr_32 = COPY $vgpr0
   ; SDAG-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[COPY7]], %subreg.sub0, [[COPY6]], %subreg.sub1, [[COPY5]], %subreg.sub2, [[COPY4]], %subreg.sub3, [[COPY3]], %subreg.sub4, [[COPY2]], %subreg.sub5, [[COPY1]], %subreg.sub6, [[COPY]], %subreg.sub7
   ; SDAG-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:vreg_64 = REG_SEQUENCE [[COPY10]], %subreg.sub0, [[COPY9]], %subreg.sub1
-  ; SDAG-NEXT:   [[IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11_:%[0-9]+]]:vreg_64 = IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11 [[REG_SEQUENCE1]], [[COPY8]], [[REG_SEQUENCE]], 3, 0, -1, 1, 0, 0, 0, 0, implicit $exec :: (volatile dereferenceable load store (s32), addrspace 8)
+  ; SDAG-NEXT:   [[IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11_:%[0-9]+]]:vreg_64 = IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11 [[REG_SEQUENCE1]], [[COPY8]], [[REG_SEQUENCE]], 3, 0, -1, 1, 0, 0, 0, 0, implicit $exec :: (dereferenceable load store syncscope("singlethread") monotonic (s32), addrspace 8)
   ; SDAG-NEXT:   [[COPY11:%[0-9]+]]:vgpr_32 = COPY [[IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11_]].sub0
   ; SDAG-NEXT:   $vgpr0 = COPY [[COPY11]]
   ; SDAG-NEXT:   SI_RETURN implicit $vgpr0
@@ -87,7 +87,7 @@ define i32 @image_cmpswap(i32 %cmp, i32 %swap, i32 %s, <8 x i32> inreg %rsrc) {
   ; GISEL-NEXT:   [[COPY10:%[0-9]+]]:sreg_32 = COPY $sgpr19
   ; GISEL-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[COPY3]], %subreg.sub0, [[COPY4]], %subreg.sub1, [[COPY5]], %subreg.sub2, [[COPY6]], %subreg.sub3, [[COPY7]], %subreg.sub4, [[COPY8]], %subreg.sub5, [[COPY9]], %subreg.sub6, [[COPY10]], %subreg.sub7
   ; GISEL-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:vreg_64 = REG_SEQUENCE [[COPY]], %subreg.sub0, [[COPY1]], %subreg.sub1
-  ; GISEL-NEXT:   [[IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11_:%[0-9]+]]:vreg_64 = IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11 [[REG_SEQUENCE1]], [[COPY2]], [[REG_SEQUENCE]], 3, 0, 1, 1, 0, 0, 0, 0, implicit $exec :: (volatile dereferenceable load store (i32), addrspace 8)
+  ; GISEL-NEXT:   [[IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11_:%[0-9]+]]:vreg_64 = IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11 [[REG_SEQUENCE1]], [[COPY2]], [[REG_SEQUENCE]], 3, 0, 1, 1, 0, 0, 0, 0, implicit $exec :: (dereferenceable load store syncscope("singlethread") monotonic (i32), addrspace 8)
   ; GISEL-NEXT:   [[COPY11:%[0-9]+]]:vgpr_32 = COPY [[IMAGE_ATOMIC_CMPSWAP_V2_V1_gfx11_]].sub0
   ; GISEL-NEXT:   $vgpr0 = COPY [[COPY11]]
   ; GISEL-NEXT:   SI_RETURN implicit $vgpr0
