@@ -117,6 +117,8 @@ public:
 
   bool hasBranchDivergence(const Function *F = nullptr) const override;
 
+  bool anchorsOperandsInLoop(const IntrinsicInst &I) const override;
+
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
                                TTI::UnrollingPreferences &UP,
                                OptimizationRemarkEmitter *ORE) const override;

@@ -2397,11 +2397,26 @@ def int_amdgcn_ds_gws_sema_release_all :
 // effect as inaccessible memory, the way llvm.fake.use does, keeps it from
 // ordering real memory: a redundant load still goes away across the copy,
 // and the copy does not synchronize anything. It also does not keep a
-// loop-invariant producer in the loop; that producer may still hoist, just
-// as it may above an empty asm pin. The copy is per lane, so it isn't
+// loop-invariant producer in the loop; use
+// llvm.amdgcn.opaque.anchored.copy for that. The copy is per lane, so it isn't
 // convergent. Only types that occupy a whole register are accepted; the
 // verifier lists them.
 def int_amdgcn_opaque_copy : Intrinsic<[llvm_any_ty],
+  [LLVMMatchType<0>],
+  [IntrInaccessibleMemOnly, IntrHasSideEffects, IntrWillReturn,
+   IntrNoCallback, IntrNoFree]
+>;
+
+// Like llvm.amdgcn.opaque.copy, but LICM and machine LICM also leave the
+// transitive in-loop operand closure in the loop that contains the copy,
+// stopping at PHI nodes and at values defined outside that loop. Loads,
+// calls, and shared computations are included, and an anchor in an inner loop
+// keeps a producer in an outer loop from leaving it.
+//
+// No other pass is bound by this. Loop rotation and simplification can hoist
+// a chain in a duplicated header or exiting block, redundancy elimination and
+// GVN can replace a producer, and cloning passes can clone the chain.
+def int_amdgcn_opaque_anchored_copy : Intrinsic<[llvm_any_ty],
   [LLVMMatchType<0>],
   [IntrInaccessibleMemOnly, IntrHasSideEffects, IntrWillReturn,
    IntrNoCallback, IntrNoFree]

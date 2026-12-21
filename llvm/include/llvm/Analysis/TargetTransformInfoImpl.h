@@ -485,6 +485,10 @@ public:
 
   virtual bool isProfitableToHoist(Instruction *I) const { return true; }
 
+  virtual bool anchorsOperandsInLoop(const IntrinsicInst &I) const {
+    return false;
+  }
+
   virtual bool useAA() const { return false; }
 
   virtual bool isTypeLegal(Type *Ty) const { return false; }

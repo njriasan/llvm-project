@@ -182,7 +182,8 @@ void llvm::verifyAMDGPUIntrinsicCall(VerifierSupport &VS, Intrinsic::ID ID,
   switch (ID) {
   default:
     return;
-  case Intrinsic::amdgcn_opaque_copy: {
+  case Intrinsic::amdgcn_opaque_copy:
+  case Intrinsic::amdgcn_opaque_anchored_copy: {
     // Both instruction selectors copy whole registers, legalizing an
     // accepted type that has no register class on the subtarget (a
     // one-element vector, or a 16-bit type without 16-bit instructions) to
@@ -217,10 +218,11 @@ void llvm::verifyAMDGPUIntrinsicCall(VerifierSupport &VS, Intrinsic::ID ID,
       Supported = IsSupportedScalar(Ty, /*AllowPointer=*/true);
     }
     Check(Supported,
-          "llvm.amdgcn.opaque.copy requires a 16, 32 or 64 bit scalar, a 32 "
-          "or 64 bit pointer, or a fixed vector of those elements with a "
-          "power-of-two or three element count totalling 32, 64, 96, 128, "
-          "256 or 512 bits",
+          Intrinsic::getBaseName(ID) +
+              " requires a 16, 32 or 64 bit scalar, a 32 or 64 bit "
+              "pointer, or a fixed vector of those elements with a "
+              "power-of-two or three element count totalling 32, 64, 96, "
+              "128, 256 or 512 bits",
           &Call);
     break;
   }

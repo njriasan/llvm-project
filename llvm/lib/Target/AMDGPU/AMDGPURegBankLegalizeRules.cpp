@@ -2539,7 +2539,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
 
   // A copy keeps its operand's bank. The verifier limits the intrinsic to
   // the sizes listed here.
-  addRulesForIOpcs({amdgcn_opaque_copy})
+  addRulesForIOpcs({amdgcn_opaque_copy, amdgcn_opaque_anchored_copy})
       .Any({{DivS16}, {{Vgpr16}, {IntrId, Vgpr16}}})
       .Any({{UniS16}, {{Sgpr16}, {IntrId, Sgpr16}}})
       .Any({{DivB32}, {{VgprB32}, {IntrId, VgprB32}}})

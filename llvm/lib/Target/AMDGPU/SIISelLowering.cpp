@@ -8563,7 +8563,8 @@ static SDValue lowerWaveShuffle(const SITargetLowering &TLI, SDNode *N,
 }
 
 static bool isOpaqueCopyIntrinsic(unsigned IntrID) {
-  return IntrID == Intrinsic::amdgcn_opaque_copy;
+  return IntrID == Intrinsic::amdgcn_opaque_copy ||
+         IntrID == Intrinsic::amdgcn_opaque_anchored_copy;
 }
 
 /// Legalize an opaque copy whose type has no register class on this
@@ -12247,6 +12248,7 @@ SDValue SITargetLowering::LowerINTRINSIC_W_CHAIN(SDValue Op,
 
   switch (IntrID) {
   case Intrinsic::amdgcn_opaque_copy:
+  case Intrinsic::amdgcn_opaque_anchored_copy:
     return lowerOpaqueCopy(Op, DAG);
   case Intrinsic::amdgcn_cluster_load_b32:
   case Intrinsic::amdgcn_cluster_load_b64:

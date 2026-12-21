@@ -13,6 +13,7 @@
 #ifndef LLVM_TRANSFORMS_UTILS_LOOPUTILS_H
 #define LLVM_TRANSFORMS_UTILS_LOOPUTILS_H
 
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
@@ -162,6 +163,12 @@ struct LICMDependencies : SinkAndHoistDependencies {
   TargetTransformInfo &TTI;
   ScalarEvolution *SE;
   ICFLoopSafetyInfo &SafetyInfo;
+  /// Instructions LICM must leave in the loop being processed because they
+  /// produce, directly or transitively, an operand of an anchor intrinsic
+  /// in that loop (see TargetTransformInfo::anchorsOperandsInLoop). LICM
+  /// fills this in before it sinks, hoists, or promotes anything, and it
+  /// stays empty for a loop without an anchor.
+  SmallPtrSet<const Instruction *, 8> AnchoredInstructions;
 };
 
 /// Walk the specified region of the CFG (defined by all blocks

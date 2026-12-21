@@ -496,6 +496,22 @@ public:
     return true;
   }
 
+  /// Return true if this target has an instruction for which
+  /// anchorsOperandsInLoop can return true. MachineLICM asks this once for
+  /// a function, so a target without anchors never pays for looking.
+  virtual bool hasLoopAnchors() const { return false; }
+
+  /// Return true if \p MI asks MachineLICM to keep the instructions that
+  /// produce its operands in the loop that contains \p MI.
+  ///
+  /// MachineLICM hoists nothing in the transitive in-loop operand closure,
+  /// whether the candidate is an ordinary instruction, an unfolded load, or
+  /// a stack reload. shouldHoist cannot do this alone: only the first path
+  /// asks it, and it has nowhere to keep the closure.
+  virtual bool anchorsOperandsInLoop(const MachineInstr &MI) const {
+    return false;
+  }
+
   /// Re-issue the specified 'original' instruction at the
   /// specific location targeting a new destination register.
   /// The register in Orig->getOperand(0).getReg() will be substituted by

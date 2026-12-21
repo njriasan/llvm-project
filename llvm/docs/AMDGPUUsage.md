@@ -2765,6 +2765,9 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     This is the supported spelling of an empty inline-assembly pin such as `asm volatile("" : "+v"(x))`.
     It does not synchronize memory, and a loop-invariant producer of the operand may still be hoisted above it.
     Only 16, 32 or 64 bit scalars, 32 or 64 bit pointers, and fixed vectors of those elements with a power-of-two or three element count totalling 32, 64, 96, 128, 256 or 512 bits are accepted.
+* - llvm.amdgcn.opaque.anchored.copy
+  - Like `llvm.amdgcn.opaque.copy`, but LICM and machine LICM also leave the transitive in-loop operand closure in the loop containing the copy, stopping at PHI nodes and at values defined outside that loop.
+    No other pass is bound by this, so loop rotation, redundancy elimination, GVN, and cloning passes can still move or clone the chain.
 :::
 
 :::{todo}
