@@ -5321,6 +5321,14 @@ bool SIInstrInfo::hasUnwantedEffectsWhenEXECEmpty(const MachineInstr &MI) const 
   if (modifiesModeRegister(MI))
     return true;
 
+  // Scalar ALU instructions ignore EXEC, so one that may raise an FP
+  // exception would set TRAPSTS, or trap, even when no lane is active.
+  // mayRaiseFPException accounts for the NoFPExcept flag the selectors put
+  // on ordinary FP and on fpexcept.ignore, so those don't need the skip.
+  // A vector instruction is masked off by an empty EXEC and raises nothing.
+  if (isSALU(MI) && MI.mayRaiseFPException())
+    return true;
+
   // These are like SALU instructions in terms of effects, so it's questionable
   // whether we should return true for those.
   //

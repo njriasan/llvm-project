@@ -1591,6 +1591,10 @@ bool AMDGPUInstructionSelector::selectG_ICMP_or_FCMP(MachineInstr &I) const {
     MachineInstr *ICmp = BuildMI(*BB, &I, DL, TII.get(Opcode))
             .add(I.getOperand(2))
             .add(I.getOperand(3));
+    // Only G_ICMP and G_FCMP reach here, so a scalar FP compare is never
+    // strict.
+    if (ICmp->getDesc().mayRaiseFPException())
+      ICmp->setFlag(MachineInstr::NoFPExcept);
     BuildMI(*BB, &I, DL, TII.get(AMDGPU::COPY), CCReg)
       .addReg(AMDGPU::SCC);
     constrainSelectedInstRegOperands(*ICmp, TII, TRI, RBI);
@@ -3006,7 +3010,8 @@ bool AMDGPUInstructionSelector::selectG_FPEXT(MachineInstr &I) const {
     if (isExtractHiElt(*MRI, Src, Src)) {
       MachineBasicBlock *BB = I.getParent();
       BuildMI(*BB, &I, I.getDebugLoc(), TII.get(AMDGPU::S_CVT_HI_F32_F16), Dst)
-          .addUse(Src);
+          .addUse(Src)
+          .setMIFlag(MachineInstr::NoFPExcept);
       I.eraseFromParent();
       return RBI.constrainGenericRegister(Dst, AMDGPU::SReg_32RegClass, *MRI);
     }

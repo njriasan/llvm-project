@@ -3062,6 +3062,7 @@ void AMDGPUDAGToDAGISel::SelectFP_EXTEND(SDNode *N) {
       if (isExtractHiElt(Src, Src)) {
         CurDAG->SelectNodeTo(N, AMDGPU::S_CVT_HI_F32_F16, N->getVTList(),
                              {Src});
+        N->setFlags(N->getFlags() | SDNodeFlags::NoFPExcept);
         return;
       }
     }
