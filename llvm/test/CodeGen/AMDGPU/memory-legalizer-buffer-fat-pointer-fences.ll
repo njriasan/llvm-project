@@ -420,6 +420,91 @@ define i32 @fat_load_volatile_cfs(ptr addrspace(7) inreg %p) {
   ret i32 %v
 }
 
+; A volatile load must never repeat after a page fault, so pending traffic
+; drains before it even when the load is also atomic.
+define i32 @fat_load_atomic_volatile_pending(ptr addrspace(7) inreg %p, ptr addrspace(1) %q) {
+; GFX942-LABEL: fat_load_atomic_volatile_pending:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    global_load_dword v0, v[0:1], off
+; GFX942-NEXT:    v_mov_b32_e32 v1, s16
+; GFX942-NEXT:    buffer_load_dword v1, v1, s[0:3], 0 offen sc1
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-NEXT:    v_add_u32_e32 v0, v0, v1
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: fat_load_atomic_volatile_pending:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v2, s16
+; GFX1250-NEXT:    global_load_b32 v3, v[0:1], off
+; GFX1250-NEXT:    ; kill: killed $vgpr0 killed $vgpr1
+; GFX1250-NEXT:    ; kill: killed $sgpr0_sgpr1_sgpr2 killed $sgpr3
+; GFX1250-NEXT:    ; kill: killed $vgpr2
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    buffer_load_b32 v4, v2, s[0:3], null offen scope:SCOPE_DEV
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    v_add_nc_u32_e32 v0, v3, v4
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1310-LABEL: fat_load_atomic_volatile_pending:
+; GFX1310:       ; %bb.0:
+; GFX1310-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1310-NEXT:    s_wait_expcnt 0x0
+; GFX1310-NEXT:    s_wait_samplecnt 0x0
+; GFX1310-NEXT:    s_wait_kmcnt 0x0
+; GFX1310-NEXT:    v_mov_b32_e32 v2, s16
+; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off
+; GFX1310-NEXT:    buffer_load_b32 v2, v2, s[0:3], null offen scope:SCOPE_DEV
+; GFX1310-NEXT:    s_wait_loadcnt 0x0
+; GFX1310-NEXT:    v_add_nc_u32_e32 v0, v0, v2
+; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
+  %a = load i32, ptr addrspace(1) %q, align 4
+  %v = load atomic volatile i32, ptr addrspace(7) %p syncscope("agent") monotonic, align 4
+  %r = add i32 %a, %v
+  ret i32 %r
+}
+
+define i32 @global_load_atomic_volatile_pending(ptr addrspace(1) %p, ptr addrspace(1) %q) {
+; GFX942-LABEL: global_load_atomic_volatile_pending:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    global_load_dword v4, v[2:3], off
+; GFX942-NEXT:    global_load_dword v5, v[0:1], off sc1
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-NEXT:    v_add_u32_e32 v0, v4, v5
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: global_load_atomic_volatile_pending:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    global_load_b32 v4, v[2:3], off
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    global_load_b32 v5, v[0:1], off scope:SCOPE_DEV
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    v_add_nc_u32_e32 v0, v4, v5
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1310-LABEL: global_load_atomic_volatile_pending:
+; GFX1310:       ; %bb.0:
+; GFX1310-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1310-NEXT:    s_wait_expcnt 0x0
+; GFX1310-NEXT:    s_wait_samplecnt 0x0
+; GFX1310-NEXT:    s_wait_kmcnt 0x0
+; GFX1310-NEXT:    global_load_b32 v2, v[2:3], off
+; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off scope:SCOPE_DEV
+; GFX1310-NEXT:    s_wait_loadcnt 0x0
+; GFX1310-NEXT:    v_add_nc_u32_e32 v0, v2, v0
+; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
+  %a = load i32, ptr addrspace(1) %q, align 4
+  %v = load atomic volatile i32, ptr addrspace(1) %p syncscope("agent") monotonic, align 4
+  %r = add i32 %a, %v
+  ret i32 %r
+}
+
 !0 = !{!"amdgcn-av", !"none"}
 !1 = !{i32 1}
 !2 = !{i32 2}
