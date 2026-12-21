@@ -326,13 +326,26 @@ def int_amdgcn_s_waitcnt : ClangBuiltin<"__builtin_amdgcn_s_waitcnt">,
 // GFX12 intrinsics
 class AMDGPUWaitIntrinsic :
   Intrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]>;
-def int_amdgcn_s_wait_bvhcnt         : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_dscnt          : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_expcnt         : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_kmcnt          : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_loadcnt        : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_samplecnt      : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_storecnt       : AMDGPUWaitIntrinsic;
+// An explicit wait is a hard wait, not a hint. SIInsertWaitcnts treats the
+// count as required and won't simplify it away, although it may strengthen
+// it, merge it with a wait the compiler needed anyway, or fold a load and a
+// DS count into s_wait_loadcnt_dscnt. The side effect also makes each wait a
+// scheduler barrier for memory operations, which is what stops the machine
+// scheduler from moving the operation being waited on to the other side.
+def int_amdgcn_s_wait_bvhcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_bvhcnt">, AMDGPUWaitIntrinsic;
+def int_amdgcn_s_wait_dscnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_dscnt">, AMDGPUWaitIntrinsic;
+def int_amdgcn_s_wait_expcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_expcnt">, AMDGPUWaitIntrinsic;
+def int_amdgcn_s_wait_kmcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_kmcnt">, AMDGPUWaitIntrinsic;
+def int_amdgcn_s_wait_loadcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_loadcnt">, AMDGPUWaitIntrinsic;
+def int_amdgcn_s_wait_samplecnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_samplecnt">, AMDGPUWaitIntrinsic;
+def int_amdgcn_s_wait_storecnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_storecnt">, AMDGPUWaitIntrinsic;
 
 // Request the hardware to allocate the given number of VGPRs. The actual number
 // of allocated VGPRs may be rounded up to match hardware block boundaries.

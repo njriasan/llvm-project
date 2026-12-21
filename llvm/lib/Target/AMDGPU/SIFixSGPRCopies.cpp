@@ -679,6 +679,7 @@ bool SIFixSGPRCopies::run(MachineFunction &MF) {
 
         break;
       }
+      case AMDGPU::ARITH_FENCE:
       case AMDGPU::OPAQUE_COPY:
       case AMDGPU::WQM:
       case AMDGPU::STRICT_WQM:
