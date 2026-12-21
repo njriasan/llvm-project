@@ -112,6 +112,7 @@ private:
   bool IsCooperative = false;
   bool IsAVNone = false;
   unsigned CFSBits = 0;
+  SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE;
 
   // TODO: Should we assume Cooperative=true if no MMO is present?
   SIMemOpInfo(
@@ -124,13 +125,14 @@ private:
       AtomicOrdering FailureOrdering = AtomicOrdering::SequentiallyConsistent,
       bool IsVolatile = false, bool IsNonTemporal = false,
       bool IsLastUse = false, bool IsCooperative = false, bool IsAVNone = false,
-      bool CanDemoteWorkgroupToWavefront = false, unsigned CFSBits = 0)
+      bool CanDemoteWorkgroupToWavefront = false, unsigned CFSBits = 0,
+      SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE)
       : Ordering(Ordering), FailureOrdering(FailureOrdering), Scope(Scope),
         OrderingAddrSpace(OrderingAddrSpace), InstrAddrSpace(InstrAddrSpace),
         IsCrossAddressSpaceOrdering(IsCrossAddressSpaceOrdering),
         IsVolatile(IsVolatile), IsNonTemporal(IsNonTemporal),
         IsLastUse(IsLastUse), IsCooperative(IsCooperative), IsAVNone(IsAVNone),
-        CFSBits(CFSBits) {
+        CFSBits(CFSBits), FenceWaitOps(FenceWaitOps) {
 
     if (Ordering == AtomicOrdering::NotAtomic) {
       assert(!IsCooperative && "Cannot be cooperative & non-atomic!");
@@ -222,6 +224,11 @@ public:
 
   /// \returns cache fill size bits
   unsigned getCFS() const { return CFSBits; }
+
+  /// The access kinds an acquire fence needs to drain. A fence the source
+  /// wrote pairs with an unknown atomic, so it drains both; a fence the
+  /// compiler synthesized for one access can say which counter tracks it.
+  SIMemOp getFenceWaitOps() const { return FenceWaitOps; }
 };
 
 class SIMemOpAccess final {
@@ -633,6 +640,26 @@ static bool hasAVNoneMMRA(const MachineInstr &MI) {
   return TagFound;
 }
 
+static SIMemOp getFenceWaitOpsMD(const MachineInstr &MI) {
+  SIMemOp Result = SIMemOp::NONE;
+  for (const auto &[Prefix, Suffix] : MMRAMetadata(MI.getMMRAMetadata())) {
+    if (Prefix != "amdgpu-fence-wait")
+      continue;
+    if (Suffix == "load")
+      Result |= SIMemOp::LOAD;
+    else if (Suffix == "store")
+      Result |= SIMemOp::STORE;
+    else {
+      const Function &Fn = MI.getMF()->getFunction();
+      Fn.getContext().diagnose(DiagnosticInfoUnsupported(
+          Fn, Twine("unknown amdgpu-fence-wait metadata '") + Suffix +
+                  Twine('\''),
+          MI.getDebugLoc(), DS_Warning));
+    }
+  }
+  return Result == SIMemOp::NONE ? SIMemOp::LOAD | SIMemOp::STORE : Result;
+}
+
 } // end anonymous namespace
 
 void SIMemOpAccess::reportUnsupported(const MachineBasicBlock::iterator &MI,
@@ -784,7 +811,8 @@ SIMemOpAccess::getAtomicFenceInfo(const MachineBasicBlock::iterator &MI) const {
   return SIMemOpInfo(ST, Ordering, Scope, OrderingAddrSpace,
                      SIAtomicAddrSpace::ATOMIC, IsCrossAddressSpaceOrdering,
                      AtomicOrdering::NotAtomic, false, false, false, false,
-                     hasAVNoneMMRA(*MI), CanDemoteWorkgroupToWavefront);
+                     hasAVNoneMMRA(*MI), CanDemoteWorkgroupToWavefront, 0,
+                     getFenceWaitOpsMD(*MI));
 }
 
 std::optional<SIMemOpInfo> SIMemOpAccess::getAtomicCmpxchgOrRmwInfo(
@@ -2140,7 +2168,7 @@ bool SIMemoryLegalizer::expandAtomicFence(const SIMemOpInfo &MOI,
     if (Order == AtomicOrdering::Acquire) {
       // Acquire fences only need to wait on the previous atomic they pair with.
       Changed |= CC->insertWait(MI, MOI.getScope(), OrderingAddrSpace,
-                                SIMemOp::LOAD | SIMemOp::STORE,
+                                MOI.getFenceWaitOps(),
                                 MOI.getIsCrossAddressSpaceOrdering(),
                                 Position::BEFORE, Order, /*AtomicsOnly=*/true);
     }
