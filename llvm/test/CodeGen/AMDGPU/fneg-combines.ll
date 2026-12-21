@@ -7136,6 +7136,7 @@ define amdgpu_kernel void @v_fneg_inlineasm_f32(ptr addrspace(1) %out, ptr addrs
 ; SI-NEXT:    ;;#ASMSTART
 ; SI-NEXT:    ; use v2
 ; SI-NEXT:    ;;#ASMEND
+; SI-NEXT:    s_waitcnt expcnt(0)
 ; SI-NEXT:    flat_store_dword v[0:1], v2
 ; SI-NEXT:    s_waitcnt vmcnt(0)
 ; SI-NEXT:    s_endpgm
@@ -7167,6 +7168,7 @@ define amdgpu_kernel void @v_fneg_inlineasm_f32(ptr addrspace(1) %out, ptr addrs
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; use v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt expcnt(0)
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    s_endpgm

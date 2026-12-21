@@ -16,6 +16,11 @@ define amdgpu_kernel void @spill_i16_alu() #0 {
 ; GFX1250-TRUE16-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-TRUE16-NEXT:    ;;#ASMSTART
 ; GFX1250-TRUE16-NEXT:    ;;#ASMEND
+; GFX1250-TRUE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-TRUE16-NEXT:    s_wait_expcnt 0x0
+; GFX1250-TRUE16-NEXT:    s_wait_samplecnt 0x0
+; GFX1250-TRUE16-NEXT:    s_wait_bvhcnt 0x0
+; GFX1250-TRUE16-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-TRUE16-NEXT:    scratch_load_u16 v1, off, off offset:2 th:TH_LOAD_LU nv ; 2-byte Folded Reload
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v1.l
@@ -37,6 +42,11 @@ define amdgpu_kernel void @spill_i16_alu() #0 {
 ; GFX1250-FAKE16-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-FAKE16-NEXT:    ;;#ASMSTART
 ; GFX1250-FAKE16-NEXT:    ;;#ASMEND
+; GFX1250-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-FAKE16-NEXT:    s_wait_expcnt 0x0
+; GFX1250-FAKE16-NEXT:    s_wait_samplecnt 0x0
+; GFX1250-FAKE16-NEXT:    s_wait_bvhcnt 0x0
+; GFX1250-FAKE16-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-FAKE16-NEXT:    scratch_load_b32 v0, off, off offset:4 th:TH_LOAD_LU nv ; 4-byte Folded Reload
 ; GFX1250-FAKE16-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0

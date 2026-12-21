@@ -84,6 +84,10 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:  .LBB0_6: ; %Flow19
 ; CHECK-NEXT:    ; in Loop: Header=BB0_7 Depth=1
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s16
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
 ; CHECK-NEXT:    v_mov_b32_e32 v34, v14
 ; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; CHECK-NEXT:    s_and_b32 s6, exec_lo, s6
@@ -100,7 +104,6 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    s_mov_b32 s16, exec_lo
 ; CHECK-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; CHECK-NEXT:    v_cndmask_b32_e64 v14, v23, v24, s6
-; CHECK-NEXT:    s_wait_bvhcnt 0x0
 ; CHECK-NEXT:    image_bvh8_intersect_ray v[50:59], [v[10:11], v[14:15], v[4:6], v[41:43], v34], s[8:11]
 ; CHECK-NEXT:    ; implicit-def: $vgpr14
 ; CHECK-NEXT:    v_cmpx_ne_u32_e32 6, v38
@@ -280,7 +283,6 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s13
 ; CHECK-NEXT:    v_cmp_eq_u32_e64 s6, 1, v13
-; CHECK-NEXT:    s_wait_bvhcnt 0x0
 ; CHECK-NEXT:    v_cndmask_b32_e64 v5, 0, 1, s5
 ; CHECK-NEXT:    s_getpc_b64 s[14:15]
 ; CHECK-NEXT:    s_mov_b32 s14, 0

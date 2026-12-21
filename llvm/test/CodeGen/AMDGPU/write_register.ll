@@ -11,6 +11,7 @@ define void @write_imm_into_m0() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use m0
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 m0, -1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use m0
@@ -34,6 +35,7 @@ define void @write_imm_into_exec_lo() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use exec_lo
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, -1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use exec_lo
@@ -57,6 +59,7 @@ define void @write_imm_into_exec_hi() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use exec_hi
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 exec_hi, -1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use exec_hi
@@ -80,6 +83,7 @@ define void @write_imm_into_flat_scratch_lo() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use flat_scratch_lo
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 flat_scratch_lo, -1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use flat_scratch_lo
@@ -103,6 +107,7 @@ define void @write_imm_into_flat_scratch_hi() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use flat_scratch_hi
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 flat_scratch_hi, -1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use flat_scratch_hi
@@ -129,7 +134,7 @@ define void @write_imm_into_exec() {
 ; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_mov_b64 exec, -1
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b64 s[0:1], exec
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:1]
@@ -156,6 +161,7 @@ define void @write_imm_into_flat_scratch() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b64 s[0:1], flat_scratch
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:1]
@@ -181,6 +187,7 @@ define void @write_imm_into_src_flat_scratch_base_lo() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use src_flat_scratch_base_lo
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 src_flat_scratch_base_lo, 0
 ; CHECK-NEXT:    s_mov_b32 src_flat_scratch_base_lo, -1
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
@@ -204,6 +211,7 @@ define void @write_imm_into_src_flat_scratch_base_hi() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use src_flat_scratch_base_hi
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 src_flat_scratch_base_hi, 0
 ; CHECK-NEXT:    s_mov_b32 src_flat_scratch_base_hi, -1
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
@@ -756,6 +764,7 @@ define void @write_sgpr_into_src_flat_scratch_base_lo(i32 inreg %x) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use src_flat_scratch_base_lo
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 src_flat_scratch_base_lo, s0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   call void @llvm.write_register.i32(metadata !8, i32 %x)
@@ -791,6 +800,7 @@ define void @write_uniform_vgpr_into_src_flat_scratch_base_lo(ptr addrspace(3) i
 ; CHECK-NEXT:    ; use src_flat_scratch_base_lo
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_wait_dscnt 0x0
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_readfirstlane_b32 src_flat_scratch_base_lo, v0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %load = load i32, ptr addrspace(3) %ptr
@@ -808,6 +818,7 @@ define void @write_sgpr_into_src_flat_scratch_base_hi(i32 inreg %x) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use src_flat_scratch_base_hi
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    s_mov_b32 src_flat_scratch_base_hi, s0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   call void @llvm.write_register.i32(metadata !9, i32 %x)
@@ -843,6 +854,7 @@ define void @write_uniform_vgpr_into_src_flat_scratch_base_hi(ptr addrspace(3) i
 ; CHECK-NEXT:    ; use src_flat_scratch_base_hi
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_wait_dscnt 0x0
+; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_readfirstlane_b32 src_flat_scratch_base_hi, v0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %load = load i32, ptr addrspace(3) %ptr

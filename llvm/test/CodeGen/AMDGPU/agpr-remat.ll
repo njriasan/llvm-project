@@ -12,6 +12,7 @@ define amdgpu_kernel void @remat_constant_voids_spill(ptr addrspace(1) %p) #1 {
 ; GFX908-NEXT:    v_accvgpr_write_b32 a3, 4
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
+; GFX908-NEXT:    s_waitcnt expcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, 5
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, 6
 ; GFX908-NEXT:    v_accvgpr_write_b32 a2, 7
@@ -37,6 +38,7 @@ define void @remat_regcopy_avoids_spill(i32 %v0, i32 %v1, i32 %v2, i32 %v3, i32 
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, v8
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
+; GFX908-NEXT:    s_waitcnt expcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a2, v4
 ; GFX908-NEXT:    v_accvgpr_write_b32 a3, v5
 ; GFX908-NEXT:    v_accvgpr_write_b32 a4, v6

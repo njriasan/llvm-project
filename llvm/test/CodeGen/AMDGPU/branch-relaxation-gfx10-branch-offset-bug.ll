@@ -29,7 +29,7 @@ bb0:
   br i1 %cmp0, label %bb2, label %bb3
 
 bb2:
-  %val = call i32 asm sideeffect
+  %val = call i32 asm
    "s_mov_b32 $0, 0
     v_nop_e64
     v_nop_e64

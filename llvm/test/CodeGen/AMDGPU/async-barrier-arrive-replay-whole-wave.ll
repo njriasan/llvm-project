@@ -79,8 +79,9 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_clobber_exec_scratch(i1 %active) {
 ; ON-NEXT:    ;;#ASMSTART
 ; ON-NEXT:    s_mov_b32 s105, 0
 ; ON-NEXT:    ;;#ASMEND
+; ON-NEXT:    s_wait_kmcnt 0x0
 ; ON-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s105
-; ON-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; ON-NEXT:    s_wait_xcnt 0x0
 ; ON-NEXT:    v_readlane_b32 s105, v2, 0
 ; ON-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; ON-NEXT:    ds_atomic_async_barrier_arrive_b64 v1
@@ -116,6 +117,7 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_clobber_exec_scratch(i1 %active) {
 ; OFF-NEXT:    ;;#ASMSTART
 ; OFF-NEXT:    s_mov_b32 s105, 0
 ; OFF-NEXT:    ;;#ASMEND
+; OFF-NEXT:    s_wait_kmcnt 0x0
 ; OFF-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s105
 ; OFF-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; OFF-NEXT:    v_readlane_b32 s105, v2, 0
@@ -148,8 +150,9 @@ define i32 @callable_clobber_exec_scratch() {
 ; ON-NEXT:    ;;#ASMSTART
 ; ON-NEXT:    s_mov_b32 s105, 0
 ; ON-NEXT:    ;;#ASMEND
+; ON-NEXT:    s_wait_kmcnt 0x0
 ; ON-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s105
-; ON-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; ON-NEXT:    s_wait_xcnt 0x0
 ; ON-NEXT:    v_readlane_b32 s105, v2, 0
 ; ON-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; ON-NEXT:    ds_atomic_async_barrier_arrive_b64 v1
@@ -177,6 +180,7 @@ define i32 @callable_clobber_exec_scratch() {
 ; OFF-NEXT:    ;;#ASMSTART
 ; OFF-NEXT:    s_mov_b32 s105, 0
 ; OFF-NEXT:    ;;#ASMEND
+; OFF-NEXT:    s_wait_kmcnt 0x0
 ; OFF-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s105
 ; OFF-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; OFF-NEXT:    v_readlane_b32 s105, v2, 0
@@ -216,6 +220,8 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; SDAG-NEXT:    ;;#ASMEND
 ; SDAG-NEXT:    s_and_b32 s1, s0, exec_lo
 ; SDAG-NEXT:    s_cselect_b32 s1, 42, 7
+; SDAG-NEXT:    s_wait_kmcnt 0x0
+; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    v_readlane_b32 s68, v1, 0
 ; SDAG-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; SDAG-NEXT:    ds_atomic_async_barrier_arrive_b64 v0
@@ -224,6 +230,10 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 0
 ; SDAG-NEXT:    global_load_async_to_lds_b8 v0, v[0:1], off
 ; SDAG-NEXT:    s_mov_b32 exec_lo, s2
+; SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; SDAG-NEXT:    s_wait_expcnt 0x0
+; SDAG-NEXT:    s_wait_samplecnt 0x0
+; SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; SDAG-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; SDAG-NEXT:    s_wait_xcnt 0x1
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s1
@@ -255,10 +265,15 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; SDAGOFF-NEXT:    ;;#ASMEND
 ; SDAGOFF-NEXT:    s_and_b32 s1, s0, exec_lo
 ; SDAGOFF-NEXT:    s_cselect_b32 s1, 42, 7
+; SDAGOFF-NEXT:    s_wait_kmcnt 0x0
 ; SDAGOFF-NEXT:    v_readlane_b32 s68, v1, 0
 ; SDAGOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; SDAGOFF-NEXT:    ds_atomic_async_barrier_arrive_b64 v0
 ; SDAGOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
+; SDAGOFF-NEXT:    s_wait_loadcnt_dscnt 0x0
+; SDAGOFF-NEXT:    s_wait_expcnt 0x0
+; SDAGOFF-NEXT:    s_wait_samplecnt 0x0
+; SDAGOFF-NEXT:    s_wait_bvhcnt 0x0
 ; SDAGOFF-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; SDAGOFF-NEXT:    v_mov_b32_e32 v0, s1
 ; SDAGOFF-NEXT:    s_xor_b32 exec_lo, s0, -1
@@ -287,7 +302,8 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; GISEL-NEXT:    ;;#ASMSTART
 ; GISEL-NEXT:    ; clobber CSR
 ; GISEL-NEXT:    ;;#ASMEND
-; GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GISEL-NEXT:    s_wait_kmcnt 0x0
+; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    v_readlane_b32 s68, v1, 0
 ; GISEL-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; GISEL-NEXT:    ds_atomic_async_barrier_arrive_b64 v0
@@ -296,6 +312,10 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 0
 ; GISEL-NEXT:    global_load_async_to_lds_b8 v0, v[0:1], off
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s1
+; GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GISEL-NEXT:    s_wait_expcnt 0x0
+; GISEL-NEXT:    s_wait_samplecnt 0x0
+; GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; GISEL-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; GISEL-NEXT:    s_wait_xcnt 0x1
 ; GISEL-NEXT:    v_cndmask_b32_e64 v0, 7, 42, s0
@@ -325,11 +345,16 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_active(i1 %active) {
 ; GISELOFF-NEXT:    ;;#ASMSTART
 ; GISELOFF-NEXT:    ; clobber CSR
 ; GISELOFF-NEXT:    ;;#ASMEND
+; GISELOFF-NEXT:    s_wait_kmcnt 0x0
 ; GISELOFF-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GISELOFF-NEXT:    v_readlane_b32 s68, v1, 0
 ; GISELOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; GISELOFF-NEXT:    ds_atomic_async_barrier_arrive_b64 v0
 ; GISELOFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
+; GISELOFF-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GISELOFF-NEXT:    s_wait_expcnt 0x0
+; GISELOFF-NEXT:    s_wait_samplecnt 0x0
+; GISELOFF-NEXT:    s_wait_bvhcnt 0x0
 ; GISELOFF-NEXT:    scratch_load_b32 v40, off, s32 offset:8 nv ; 4-byte Folded Reload
 ; GISELOFF-NEXT:    v_cndmask_b32_e64 v0, 7, 42, s0
 ; GISELOFF-NEXT:    s_xor_b32 exec_lo, s0, -1
@@ -444,6 +469,10 @@ define amdgpu_gfx_whole_wave void @whole_wave_live_vgprs(i1 %active) {
 ; ON-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; ON-NEXT:    ds_atomic_async_barrier_arrive_b64 v2
 ; ON-NEXT:    s_wait_alu depctr_vm_vsrc(0)
+; ON-NEXT:    s_wait_loadcnt_dscnt 0x0
+; ON-NEXT:    s_wait_expcnt 0x0
+; ON-NEXT:    s_wait_samplecnt 0x0
+; ON-NEXT:    s_wait_bvhcnt 0x0
 ; ON-NEXT:    s_mov_b32 s1, exec_lo
 ; ON-NEXT:    s_mov_b32 exec_lo, 0
 ; ON-NEXT:    global_load_async_to_lds_b8 v0, v[0:1], off
@@ -453,6 +482,7 @@ define amdgpu_gfx_whole_wave void @whole_wave_live_vgprs(i1 %active) {
 ; ON-NEXT:    ;;#ASMEND
 ; ON-NEXT:    s_wait_xcnt 0x0
 ; ON-NEXT:    s_xor_b32 exec_lo, s0, -1
+; ON-NEXT:    s_wait_expcnt 0x0
 ; ON-NEXT:    s_clause 0x2 ; 12-byte Folded Reload
 ; ON-NEXT:    scratch_load_b32 v0, off, s32 nv
 ; ON-NEXT:    scratch_load_b32 v1, off, s32 offset:4 nv
@@ -482,10 +512,15 @@ define amdgpu_gfx_whole_wave void @whole_wave_live_vgprs(i1 %active) {
 ; OFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
 ; OFF-NEXT:    ds_atomic_async_barrier_arrive_b64 v2
 ; OFF-NEXT:    s_wait_alu depctr_vm_vsrc(0)
+; OFF-NEXT:    s_wait_loadcnt_dscnt 0x0
+; OFF-NEXT:    s_wait_expcnt 0x0
+; OFF-NEXT:    s_wait_samplecnt 0x0
+; OFF-NEXT:    s_wait_bvhcnt 0x0
 ; OFF-NEXT:    ;;#ASMSTART
 ; OFF-NEXT:    ; use v[0:1]
 ; OFF-NEXT:    ;;#ASMEND
 ; OFF-NEXT:    s_xor_b32 exec_lo, s0, -1
+; OFF-NEXT:    s_wait_expcnt 0x0
 ; OFF-NEXT:    s_clause 0x2 ; 12-byte Folded Reload
 ; OFF-NEXT:    scratch_load_b32 v0, off, s32 nv
 ; OFF-NEXT:    scratch_load_b32 v1, off, s32 offset:4 nv

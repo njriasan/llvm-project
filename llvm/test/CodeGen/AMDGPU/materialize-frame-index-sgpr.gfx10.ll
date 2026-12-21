@@ -24,6 +24,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc() #0 {
 ; GFX10_1-NEXT:    ;;#ASMSTART
 ; GFX10_1-NEXT:    ; use alloca0 v0
 ; GFX10_1-NEXT:    ;;#ASMEND
+; GFX10_1-NEXT:    s_waitcnt expcnt(0)
 ; GFX10_1-NEXT:    v_lshrrev_b32_e64 v0, 5, s32
 ; GFX10_1-NEXT:    v_add_nc_u32_e32 v0, 0x4040, v0
 ; GFX10_1-NEXT:    v_readfirstlane_b32 s55, v0
@@ -53,6 +54,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc() #0 {
 ; GFX10_3-NEXT:    ;;#ASMSTART
 ; GFX10_3-NEXT:    ; use alloca0 v0
 ; GFX10_3-NEXT:    ;;#ASMEND
+; GFX10_3-NEXT:    s_waitcnt expcnt(0)
 ; GFX10_3-NEXT:    v_lshrrev_b32_e64 v0, 5, s32
 ; GFX10_3-NEXT:    v_add_nc_u32_e32 v0, 0x4040, v0
 ; GFX10_3-NEXT:    v_readfirstlane_b32 s55, v0
@@ -144,6 +146,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc() #0 {
 ; GFX8-NEXT:    ;;#ASMSTART
 ; GFX8-NEXT:    ; use alloca0 v0
 ; GFX8-NEXT:    ;;#ASMEND
+; GFX8-NEXT:    s_waitcnt expcnt(0)
 ; GFX8-NEXT:    v_lshrrev_b32_e64 v0, 6, s32
 ; GFX8-NEXT:    s_movk_i32 vcc_lo, 0x4040
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, vcc_lo, v0
@@ -173,6 +176,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc() #0 {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use alloca0 v0
 ; GFX900-NEXT:    ;;#ASMEND
+; GFX900-NEXT:    s_waitcnt expcnt(0)
 ; GFX900-NEXT:    v_lshrrev_b32_e64 v0, 6, s32
 ; GFX900-NEXT:    v_add_u32_e32 v0, 0x4040, v0
 ; GFX900-NEXT:    s_cmp_lg_u64 0, 0
@@ -441,6 +445,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc_fp() #1 {
 ; GFX10_1-NEXT:    ;;#ASMSTART
 ; GFX10_1-NEXT:    ; use alloca0 v0
 ; GFX10_1-NEXT:    ;;#ASMEND
+; GFX10_1-NEXT:    s_waitcnt expcnt(0)
 ; GFX10_1-NEXT:    v_lshrrev_b32_e64 v0, 5, s33
 ; GFX10_1-NEXT:    v_add_nc_u32_e32 v0, 0x4040, v0
 ; GFX10_1-NEXT:    v_readfirstlane_b32 s55, v0
@@ -475,6 +480,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc_fp() #1 {
 ; GFX10_3-NEXT:    ;;#ASMSTART
 ; GFX10_3-NEXT:    ; use alloca0 v0
 ; GFX10_3-NEXT:    ;;#ASMEND
+; GFX10_3-NEXT:    s_waitcnt expcnt(0)
 ; GFX10_3-NEXT:    v_lshrrev_b32_e64 v0, 5, s33
 ; GFX10_3-NEXT:    v_add_nc_u32_e32 v0, 0x4040, v0
 ; GFX10_3-NEXT:    v_readfirstlane_b32 s55, v0
@@ -580,6 +586,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc_fp() #1 {
 ; GFX8-NEXT:    ;;#ASMSTART
 ; GFX8-NEXT:    ; use alloca0 v0
 ; GFX8-NEXT:    ;;#ASMEND
+; GFX8-NEXT:    s_waitcnt expcnt(0)
 ; GFX8-NEXT:    v_lshrrev_b32_e64 v0, 6, s33
 ; GFX8-NEXT:    s_movk_i32 vcc_lo, 0x4040
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, vcc_lo, v0
@@ -614,6 +621,7 @@ define void @scalar_mov_materializes_frame_index_unavailable_scc_fp() #1 {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use alloca0 v0
 ; GFX900-NEXT:    ;;#ASMEND
+; GFX900-NEXT:    s_waitcnt expcnt(0)
 ; GFX900-NEXT:    v_lshrrev_b32_e64 v0, 6, s33
 ; GFX900-NEXT:    v_add_u32_e32 v0, 0x4040, v0
 ; GFX900-NEXT:    s_cmp_lg_u64 0, 0

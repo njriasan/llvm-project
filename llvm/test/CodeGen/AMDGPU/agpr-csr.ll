@@ -42,6 +42,7 @@ define void @func_areg_33() #0 {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use agpr32
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a32, v0 ; Reload Reuse
 ; GFX90A-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -65,6 +66,7 @@ define void @func_areg_64() #0 {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use agpr63
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a63, v0 ; Reload Reuse
 ; GFX90A-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -87,6 +89,7 @@ define void @func_areg_31_63() #0 {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use agpr31, agpr63
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a63, v0 ; Reload Reuse
 ; GFX90A-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -180,6 +183,7 @@ define amdgpu_kernel void @test_call_empty() #0 {
 ; GFX908-NEXT:    s_mov_b64 s[0:1], s[20:21]
 ; GFX908-NEXT:    s_mov_b64 s[2:3], s[22:23]
 ; GFX908-NEXT:    s_mov_b32 s32, 0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v7, a7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v11, a11
@@ -212,8 +216,8 @@ define amdgpu_kernel void @test_call_empty() #0 {
 ; GFX908-NEXT:    v_accvgpr_read_b32 v34, a30
 ; GFX908-NEXT:    v_accvgpr_read_b32 v33, a29
 ; GFX908-NEXT:    v_accvgpr_read_b32 v32, a28
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[32:35], off
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[24:27], off
@@ -315,6 +319,7 @@ define amdgpu_kernel void @test_call_areg4() #0 {
 ; GFX908-NEXT:    s_mov_b64 s[0:1], s[20:21]
 ; GFX908-NEXT:    s_mov_b64 s[2:3], s[22:23]
 ; GFX908-NEXT:    s_mov_b32 s32, 0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v7, a7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v11, a11
@@ -347,8 +352,8 @@ define amdgpu_kernel void @test_call_areg4() #0 {
 ; GFX908-NEXT:    v_accvgpr_read_b32 v34, a30
 ; GFX908-NEXT:    v_accvgpr_read_b32 v33, a29
 ; GFX908-NEXT:    v_accvgpr_read_b32 v32, a28
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[32:35], off
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[24:27], off
@@ -450,6 +455,7 @@ define amdgpu_kernel void @test_call_areg32() #0 {
 ; GFX908-NEXT:    s_mov_b64 s[0:1], s[20:21]
 ; GFX908-NEXT:    s_mov_b64 s[2:3], s[22:23]
 ; GFX908-NEXT:    s_mov_b32 s32, 0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v7, a7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v11, a11
@@ -482,8 +488,8 @@ define amdgpu_kernel void @test_call_areg32() #0 {
 ; GFX908-NEXT:    v_accvgpr_read_b32 v34, a30
 ; GFX908-NEXT:    v_accvgpr_read_b32 v33, a29
 ; GFX908-NEXT:    v_accvgpr_read_b32 v32, a28
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[32:35], off
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[24:27], off
@@ -585,6 +591,7 @@ define amdgpu_kernel void @test_call_areg64() #0 {
 ; GFX908-NEXT:    s_mov_b64 s[0:1], s[20:21]
 ; GFX908-NEXT:    s_mov_b64 s[2:3], s[22:23]
 ; GFX908-NEXT:    s_mov_b32 s32, 0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v7, a7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v11, a11
@@ -617,8 +624,8 @@ define amdgpu_kernel void @test_call_areg64() #0 {
 ; GFX908-NEXT:    v_accvgpr_read_b32 v34, a30
 ; GFX908-NEXT:    v_accvgpr_read_b32 v33, a29
 ; GFX908-NEXT:    v_accvgpr_read_b32 v32, a28
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[32:35], off
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[24:27], off
@@ -720,6 +727,7 @@ define amdgpu_kernel void @test_call_areg31_63() #0 {
 ; GFX908-NEXT:    s_mov_b64 s[0:1], s[20:21]
 ; GFX908-NEXT:    s_mov_b64 s[2:3], s[22:23]
 ; GFX908-NEXT:    s_mov_b32 s32, 0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v7, a7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v11, a11
@@ -752,8 +760,8 @@ define amdgpu_kernel void @test_call_areg31_63() #0 {
 ; GFX908-NEXT:    v_accvgpr_read_b32 v34, a30
 ; GFX908-NEXT:    v_accvgpr_read_b32 v33, a29
 ; GFX908-NEXT:    v_accvgpr_read_b32 v32, a28
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[32:35], off
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[24:27], off
@@ -855,6 +863,7 @@ define amdgpu_kernel void @test_call_unknown() #0 {
 ; GFX908-NEXT:    s_mov_b64 s[0:1], s[36:37]
 ; GFX908-NEXT:    s_mov_b64 s[2:3], s[38:39]
 ; GFX908-NEXT:    s_mov_b32 s32, 0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v43, a3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v47, a7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v59, a11
@@ -887,8 +896,8 @@ define amdgpu_kernel void @test_call_unknown() #0 {
 ; GFX908-NEXT:    v_accvgpr_read_b32 v94, a30
 ; GFX908-NEXT:    v_accvgpr_read_b32 v93, a29
 ; GFX908-NEXT:    v_accvgpr_read_b32 v92, a28
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[92:95], off
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    global_store_dwordx4 v[0:1], v[88:91], off

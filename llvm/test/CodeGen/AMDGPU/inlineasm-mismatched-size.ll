@@ -13,6 +13,7 @@ define i16 @inline_asm_i16_in_v_def() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def v0
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v0, v8, v0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %phys = call i16 asm sideeffect "; def $0", "={v8}"()
@@ -29,6 +30,7 @@ define void @inline_asm_i16_in_v_use(i16 %val) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use v8
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt expcnt(0)
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use v8
 ; CHECK-NEXT:    ;;#ASMEND
@@ -48,6 +50,7 @@ define i16 @inline_asm_i16_in_s_def() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s4
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_and_b32 s4, s8, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s4
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
@@ -64,6 +67,7 @@ define i8 @inline_asm_i8_in_v_def() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def v8
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    v_mov_b32_e32 v0, v8
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %phys = call i8 asm sideeffect "; def $0", "={v8}"()
@@ -95,6 +99,7 @@ define i8 @inline_asm_i8_in_sphys_def() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s8
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s8
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %phys = call i8 asm sideeffect "; def $0", "={s8}"()
@@ -134,6 +139,7 @@ define <2 x i16> @inline_asm_2xi16_in_v_def() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def v0
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    v_and_b32_e32 v0, v8, v0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %phys = call <2 x i16> asm sideeffect "; def $0", "={v8}"()
@@ -152,6 +158,7 @@ define <2 x i16> @inline_asm_2xi16_in_s_def() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s4
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_and_b32 s4, s8, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s4
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]

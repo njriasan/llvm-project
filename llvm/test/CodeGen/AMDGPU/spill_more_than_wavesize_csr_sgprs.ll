@@ -46,6 +46,7 @@ define void @spill_more_than_wavesize_csr_sgprs() #0 {
 ; CHECK-NEXT:    v_writelane_b32 v0, s102, 35
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_readlane_b32 s102, v0, 35
 ; CHECK-NEXT:    v_readlane_b32 s101, v0, 34
 ; CHECK-NEXT:    v_readlane_b32 s100, v0, 33
@@ -148,6 +149,7 @@ define void @spill_more_than_wavesize_csr_sgprs_with_stack_object() #0 {
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_readlane_b32 s102, v1, 35
 ; CHECK-NEXT:    v_readlane_b32 s101, v1, 34
 ; CHECK-NEXT:    v_readlane_b32 s100, v1, 33

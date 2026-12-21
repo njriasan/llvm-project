@@ -278,7 +278,7 @@ define amdgpu_kernel void @test_mfma_f32_32x32x1f32_inline_asm_virtual_agpr(ptr 
 ; GFX908-NEXT:    global_load_dwordx4 v[8:11], v32, s[0:1] offset:32
 ; GFX908-NEXT:    global_load_dwordx4 v[4:7], v32, s[0:1] offset:16
 ; GFX908-NEXT:    global_load_dwordx4 v[0:3], v32, s[0:1]
-; GFX908-NEXT:    s_waitcnt vmcnt(0)
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, v0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, v1
 ; GFX908-NEXT:    v_accvgpr_write_b32 a2, v2
@@ -488,6 +488,7 @@ define amdgpu_kernel void @test_mfma_f32_32x32x1f32_inline_asm_no_agprs(ptr addr
 ; GFX908-NEXT:    global_load_dwordx4 v[12:15], v32, s[0:1] offset:48
 ; GFX908-NEXT:    global_load_dwordx4 v[8:11], v32, s[0:1] offset:32
 ; GFX908-NEXT:    global_load_dwordx4 v[4:7], v32, s[0:1] offset:16
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
 ; GFX908-NEXT:    global_load_dwordx4 v[0:3], v32, s[0:1]
 ; GFX908-NEXT:    s_waitcnt vmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, v0

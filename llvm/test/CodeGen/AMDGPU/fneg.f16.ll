@@ -334,6 +334,7 @@ define <2 x half> @s_fneg_v2f16_nonload() #0 {
 ; CIVI-NEXT:    ;;#ASMSTART
 ; CIVI-NEXT:    ; def s4
 ; CIVI-NEXT:    ;;#ASMEND
+; CIVI-NEXT:    s_waitcnt lgkmcnt(0)
 ; CIVI-NEXT:    s_xor_b32 s4, s4, 0x80008000
 ; CIVI-NEXT:    v_mov_b32_e32 v0, s4
 ; CIVI-NEXT:    s_setpc_b64 s[30:31]
@@ -344,6 +345,7 @@ define <2 x half> @s_fneg_v2f16_nonload() #0 {
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; def s4
 ; GFX9-NEXT:    ;;#ASMEND
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NEXT:    s_xor_b32 s4, s4, 0x80008000
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
@@ -354,6 +356,7 @@ define <2 x half> @s_fneg_v2f16_nonload() #0 {
 ; GFX11-NEXT:    ;;#ASMSTART
 ; GFX11-NEXT:    ; def s0
 ; GFX11-NEXT:    ;;#ASMEND
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX11-NEXT:    s_xor_b32 s0, s0, 0x80008000
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0

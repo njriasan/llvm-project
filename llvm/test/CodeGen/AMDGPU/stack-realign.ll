@@ -504,6 +504,7 @@ define void @no_free_regs_spill_bp_to_memory(<32 x i32> %a, i32 %b) #5 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; clobber all VGPRs
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_readlane_b32 s102, v39, 31
 ; GCN-NEXT:    v_readlane_b32 s101, v39, 30
 ; GCN-NEXT:    v_readlane_b32 s100, v39, 29
@@ -628,6 +629,7 @@ define void @spill_bp_to_memory_scratch_reg_needed_mubuf_offset(<32 x i32> %a, i
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; clobber all VGPRs
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_readlane_b32 s102, v39, 31
 ; GCN-NEXT:    v_readlane_b32 s101, v39, 30
 ; GCN-NEXT:    v_readlane_b32 s100, v39, 29
