@@ -1984,12 +1984,7 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
     Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::STORE, Order, SSID);
   else if (isa<AtomicRMWInst>(I))
     Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
-  // The memory legalizer gives a volatile atomic the atomic treatment, not
-  // the plain-volatile one: the access keeps its own scope and hints
-  // instead of being promoted to system scope with a following wait. The
-  // ordered memory operand on the atomic intrinsic is what keeps machine
-  // passes from moving, merging, or dropping it.
-  if (IsVolatile && Order == AtomicOrdering::NotAtomic)
+  if (IsVolatile)
     Aux |= AMDGPU::CPol::VOLATILE;
   Args.push_back(IRB.getInt32(Aux));
 
@@ -2161,6 +2156,8 @@ PtrParts SplitPtrStructs::visitAtomicCmpXchgInst(AtomicCmpXchgInst &AI) {
       getAtomicCachePolicy(&AI, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
   if (IsNonTemporal)
     Aux |= AMDGPU::CPol::SLC;
+  if (AI.isVolatile())
+    Aux |= AMDGPU::CPol::VOLATILE;
   CallInst *Call = IRB.CreateIntrinsicWithoutFolding(
       Intrinsic::amdgcn_raw_ptr_buffer_atomic_cmpswap, Ty,
       {AI.getNewValOperand(), AI.getCompareOperand(), Rsrc, Off,
