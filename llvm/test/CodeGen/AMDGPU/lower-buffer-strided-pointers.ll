@@ -237,6 +237,51 @@ define <4 x ptr addrspace(1)> @load_pointer_vector(ptr addrspace(8) inreg %rsrc,
 
 declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
 declare ptr addrspace(9) @llvm.amdgcn.make.buffer.rsrc.p9.p1(ptr addrspace(1), i16, i32, i32)
+
+; The index additions wrap without flags.
+define i32 @load_add_index(ptr addrspace(8) inreg %rsrc, i32 %index, i32 %more, i32 %off) {
+; CHECK-LABEL: define i32 @load_add_index(
+; CHECK-SAME: ptr addrspace(8) inreg [[RSRC:%.*]], i32 [[INDEX:%.*]], i32 [[MORE:%.*]], i32 [[OFF:%.*]]) {
+; CHECK-NEXT:    [[S_IDX:%.*]] = add i32 [[INDEX]], [[MORE]]
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.struct.ptr.buffer.load.i32(ptr addrspace(8) align 4 [[RSRC]], i32 [[S_IDX]], i32 [[OFF]], i32 0, i32 0)
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
+  %a = getelementptr i8, ptr addrspace(9) %p, i32 %off
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %a, i32 %index)
+  %s = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %q, i32 %more)
+  %v = load i32, ptr addrspace(9) %s, align 4
+  ret i32 %v
+}
+
+define void @store_add_index_negative(ptr addrspace(8) inreg %rsrc, i32 %index, i32 %v) {
+; CHECK-LABEL: define void @store_add_index_negative(
+; CHECK-SAME: ptr addrspace(8) inreg [[RSRC:%.*]], i32 [[INDEX:%.*]], i32 [[V:%.*]]) {
+; CHECK-NEXT:    [[S_IDX:%.*]] = add i32 [[INDEX]], -1
+; CHECK-NEXT:    call void @llvm.amdgcn.struct.ptr.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[RSRC]], i32 [[S_IDX]], i32 0, i32 0, i32 0)
+; CHECK-NEXT:    ret void
+;
+  %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
+  %s = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %q, i32 -1)
+  store i32 %v, ptr addrspace(9) %s, align 4
+  ret void
+}
+
+; A null descriptor still carries its index; the hardware decides
+; what the access does.
+define i32 @load_add_index_null(i32 %index) {
+; CHECK-LABEL: define i32 @load_add_index_null(
+; CHECK-SAME: i32 [[INDEX:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.struct.ptr.buffer.load.i32(ptr addrspace(8) align 4 null, i32 [[INDEX]], i32 0, i32 0, i32 0)
+; CHECK-NEXT:    ret i32 [[V]]
+;
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) null, i32 %index)
+  %v = load i32, ptr addrspace(9) %q, align 4
+  ret i32 %v
+}
+
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 ;.
 ; CHECK: [[META0]] = !{i32 1}
 ;.

@@ -5713,6 +5713,12 @@ bool llvm::isIntrinsicReturningPointerAliasingArgumentWithoutCapturing(
     return !MustPreserveProvenance;
   case Intrinsic::ptrmask:
     return !MustPreserveOffset;
+  // The index addition moves the pointer by a stride this analysis
+  // doesn't know, but the result still aliases the same buffer. Without
+  // this, a robust access that's larger than the object behind the
+  // descriptor looks like it can't alias that object at all.
+  case Intrinsic::amdgcn_buffer_strided_add_index:
+    return !MustPreserveOffset;
   case Intrinsic::threadlocal_address:
     // The underlying variable changes with thread ID. The Thread ID may change
     // at coroutine suspend points.
