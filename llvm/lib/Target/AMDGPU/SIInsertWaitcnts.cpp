@@ -1353,6 +1353,7 @@ void WaitcntBrackets::simplifyWaitcnt(const AMDGPU::Waitcnt &CheckWait,
   simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_WR);
   simplifyVmVsrc(CheckWait, UpdateWait);
   simplifyWaitcnt(UpdateWait, AMDGPU::ASYNC_CNT);
+  simplifyWaitcnt(UpdateWait, AMDGPU::TENSOR_CNT);
 }
 
 void WaitcntBrackets::simplifyWaitcnt(AMDGPU::InstCounterType T,
