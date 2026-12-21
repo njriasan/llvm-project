@@ -3587,6 +3587,14 @@ The AMDGPU backend supports the following LLVM IR attributes.
 * - "amdgpu-partial-unroll-threshold"
   - Set base cost threshold preference for partial and runtime loop unrolling within this function, default is 150.
     This is independent of `amdgpu-unroll-threshold`, which controls the threshold used for full unrolling.
+* - "amdgpu-licm-register-pressure-limit"="n"
+  - Limit loop invariant code motion in this function, where `n` is a positive integer.
+    LICM estimates a loop's peak live registers from the IR, then leaves a cheap invariant instruction in the loop when hoisting it would take that estimate past `n`.
+    The unit is that IR estimate, in which live values are weighted by type with every register class counted together, before legalization and address-space lowering.
+    It is not a count of allocated registers of any particular class, so `n` should not be read as a VGPR or SGPR budget.
+    Memory operations, calls and division or remainder still hoist whatever `n` says, and scalar promotion is not limited either, so the estimate can end up above `n`.
+    Reassociation hoists do not run at all in a function carrying this attribute.
+    A missing, malformed or zero value means no limit, which is the default.
 * - "amdgpu-max-num-workgroups"="x,y,z"
   - Specify the maximum number of work groups for the kernel dispatch in the X, Y, and Z dimensions.
     Each number must be >= 1.

@@ -1089,6 +1089,23 @@ public:
   /// or zero if \p Ty cannot be legalized.
   LLVM_ABI unsigned getRegUsageForType(Type *Ty) const;
 
+  /// Returns the limit LICM should place on its estimate of peak live
+  /// registers in a loop when deciding whether to hoist cheap invariant
+  /// instructions out of loops in \p F, or std::nullopt if LICM should not
+  /// consider register pressure at all. The default is std::nullopt:
+  /// hoisting is a canonicalization, and undoing it to reduce pressure is
+  /// normally the backend's job, so a target has to ask for this explicitly,
+  /// function by function if it wants.
+  ///
+  /// The unit is LICM's IR estimate -- live values measured in scalar
+  /// register widths, with every register class counted together, before
+  /// legalization and address-space lowering. It is not a count of allocated
+  /// registers of any particular class, and LICM treats it only as a budget
+  /// on that estimate. Memory operations, calls and division or remainder
+  /// still hoist whatever the limit says, so it does not bound the estimate.
+  LLVM_ABI std::optional<unsigned>
+  getLICMRegisterPressureLimit(const Function &F) const;
+
   /// Return true if switches should be turned into lookup tables for the
   /// target.
   LLVM_ABI bool shouldBuildLookupTables() const;

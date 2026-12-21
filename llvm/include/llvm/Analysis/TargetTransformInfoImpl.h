@@ -491,6 +491,11 @@ public:
 
   virtual unsigned getRegUsageForType(Type *Ty) const { return 1; }
 
+  virtual std::optional<unsigned>
+  getLICMRegisterPressureLimit(const Function &F) const {
+    return std::nullopt;
+  }
+
   virtual bool shouldBuildLookupTables() const { return true; }
 
   virtual bool shouldBuildLookupTablesForConstant(Constant *C) const {
