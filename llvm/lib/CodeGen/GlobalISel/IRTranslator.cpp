@@ -2955,6 +2955,8 @@ static unsigned getConstrainedOpcode(Intrinsic::ID ID) {
     return TargetOpcode::G_STRICT_FCMP;
   case Intrinsic::experimental_constrained_fcmps:
     return TargetOpcode::G_STRICT_FCMPS;
+  case Intrinsic::experimental_constrained_fptrunc:
+    return TargetOpcode::G_STRICT_FPTRUNC;
   default:
     return 0;
   }

@@ -215,6 +215,22 @@ define float @v_constained_sqrt_f32_fpexcept_strict(float %x) #0 {
   ret float %val
 }
 
+define half @v_constrained_fptrunc_f32_to_f16_fpexcept_ignore(float %x) #0 {
+  ; CHECK-LABEL: name: v_constrained_fptrunc_f32_to_f16_fpexcept_ignore
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $vgpr0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(f32) = COPY $vgpr0
+  ; CHECK-NEXT:   [[STRICT_FPTRUNC:%[0-9]+]]:_(f16) = nofpexcept G_STRICT_FPTRUNC [[COPY]](f32)
+  ; CHECK-NEXT:   [[BITCAST:%[0-9]+]]:_(i16) = G_BITCAST [[STRICT_FPTRUNC]](f16)
+  ; CHECK-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST]](i16)
+  ; CHECK-NEXT:   $vgpr0 = COPY [[ANYEXT]](i32)
+  ; CHECK-NEXT:   SI_RETURN implicit $vgpr0
+  %val = call half @llvm.experimental.constrained.fptrunc.f16.f32(float %x, metadata !"round.tonearest", metadata !"fpexcept.ignore")
+  ret half %val
+}
+
+declare half @llvm.experimental.constrained.fptrunc.f16.f32(float, metadata, metadata) #1
 declare float @llvm.experimental.constrained.fadd.f32(float, float, metadata, metadata) #1
 declare <2 x float> @llvm.experimental.constrained.fadd.v2f32(<2 x float>, <2 x float>, metadata, metadata) #1
 declare <3 x float> @llvm.experimental.constrained.fadd.v3f32(<3 x float>, <3 x float>, metadata, metadata) #1

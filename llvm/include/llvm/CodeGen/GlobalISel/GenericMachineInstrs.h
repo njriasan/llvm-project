@@ -912,6 +912,7 @@ public:
     case TargetOpcode::G_FPTOSI_SAT:
     case TargetOpcode::G_FPTOUI_SAT:
     case TargetOpcode::G_FPTRUNC:
+    case TargetOpcode::G_STRICT_FPTRUNC:
     case TargetOpcode::G_INTTOPTR:
     case TargetOpcode::G_PTRTOINT:
     case TargetOpcode::G_SEXT:
