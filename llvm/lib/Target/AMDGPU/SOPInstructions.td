@@ -1758,6 +1758,10 @@ def S_SLEEP : SOPP_Pseudo <"s_sleep", (ins i32imm:$simm16),
 }
 
 def S_SLEEP_VAR : SOP1_0_32 <"s_sleep_var", [(int_amdgcn_s_sleep_var SSrc_b32:$src0)]> {
+  // Only GFX12 and GFX13 have a real encoding for this instruction. Without
+  // the predicate, earlier targets select the pseudo and later crash when
+  // they look up the missing real instruction.
+  let SubtargetPredicate = isGFX12Plus;
   let hasSideEffects = 1;
 }
 
