@@ -42,16 +42,7 @@ define amdgpu_ps bfloat @fptrunc_f32_to_bf16_s(float inreg %a) {
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    s_bfe_u32 s1, s0, 0x10010
-; GFX1250-NEXT:    s_or_b32 s2, s0, 0x400000
-; GFX1250-NEXT:    s_add_co_i32 s1, s1, s0
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_addk_co_i32 s1, 0x7fff
-; GFX1250-NEXT:    s_cmp_u_f32 s0, 0
-; GFX1250-NEXT:    s_cselect_b32 s0, s2, s1
-; GFX1250-NEXT:    s_lshr_b32 s0, s0, 16
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, s0, v0
 ; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc float %a to bfloat
   ret bfloat %result
@@ -108,37 +99,14 @@ define amdgpu_ps bfloat @fptrunc_f32_to_bf16_v(float %a) {
 ; GFX12-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX12-TRUE16-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-FAKE16-LABEL: fptrunc_f32_to_bf16_v:
-; GFX1250-FAKE16:       ; %bb.0:
-; GFX1250-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-FAKE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-FAKE16-NEXT:    v_nop
-; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
-; GFX1250-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX1250-TRUE16-LABEL: fptrunc_f32_to_bf16_v:
-; GFX1250-TRUE16:       ; %bb.0:
-; GFX1250-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-TRUE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-TRUE16-NEXT:    v_nop
-; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
-; GFX1250-TRUE16-NEXT:    ; return to shader part epilog
+; GFX1250-LABEL: fptrunc_f32_to_bf16_v:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v0
+; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc float %a to bfloat
   ret bfloat %result
 }
@@ -238,16 +206,7 @@ define amdgpu_ps bfloat @fptrunc_f64_to_bf16_s(double inreg %a) {
 ; GFX1250-NEXT:    s_add_co_i32 s0, s1, s0
 ; GFX1250-NEXT:    s_cmp_lg_u32 s2, 0
 ; GFX1250-NEXT:    s_cselect_b32 s0, s1, s0
-; GFX1250-NEXT:    s_bfe_u32 s1, s0, 0x10010
-; GFX1250-NEXT:    s_or_b32 s2, s0, 0x400000
-; GFX1250-NEXT:    s_add_co_i32 s1, s1, s0
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_addk_co_i32 s1, 0x7fff
-; GFX1250-NEXT:    s_cmp_u_f32 s0, 0
-; GFX1250-NEXT:    s_cselect_b32 s0, s2, s1
-; GFX1250-NEXT:    s_lshr_b32 s0, s0, 16
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, s0, v0
 ; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc double %a to bfloat
   ret bfloat %result
@@ -362,65 +321,28 @@ define amdgpu_ps bfloat @fptrunc_f64_to_bf16_v(double %a) {
 ; GFX12-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX12-TRUE16-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-FAKE16-LABEL: fptrunc_f64_to_bf16_v:
-; GFX1250-FAKE16:       ; %bb.0:
-; GFX1250-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-FAKE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-FAKE16-NEXT:    v_nop
-; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-FAKE16-NEXT:    v_cvt_f32_f64_e32 v4, v[0:1]
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_cvt_f64_f32_e32 v[2:3], v4
-; GFX1250-FAKE16-NEXT:    v_cmp_ngt_f64_e64 s0, |v[0:1]|, |v[2:3]|
-; GFX1250-FAKE16-NEXT:    v_cmp_nlg_f64_e32 vcc_lo, v[0:1], v[2:3]
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, -1, s0
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v0, 1, v0
-; GFX1250-FAKE16-NEXT:    v_add_nc_u32_e32 v0, v4, v0
-; GFX1250-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v4
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_cmp_ne_u32_e64 s0, 0, v1
-; GFX1250-FAKE16-NEXT:    s_or_b32 vcc_lo, vcc_lo, s0
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
-; GFX1250-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX1250-TRUE16-LABEL: fptrunc_f64_to_bf16_v:
-; GFX1250-TRUE16:       ; %bb.0:
-; GFX1250-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-TRUE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-TRUE16-NEXT:    v_nop
-; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-TRUE16-NEXT:    v_cvt_f32_f64_e32 v4, v[0:1]
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_cvt_f64_f32_e32 v[2:3], v4
-; GFX1250-TRUE16-NEXT:    v_cmp_ngt_f64_e64 s0, |v[0:1]|, |v[2:3]|
-; GFX1250-TRUE16-NEXT:    v_cmp_nlg_f64_e32 vcc_lo, v[0:1], v[2:3]
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e64 v0, 0, -1, s0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v0, 1, v0
-; GFX1250-TRUE16-NEXT:    v_add_nc_u32_e32 v0, v4, v0
-; GFX1250-TRUE16-NEXT:    v_and_b32_e32 v1, 1, v4
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_cmp_ne_u32_e64 s0, 0, v1
-; GFX1250-TRUE16-NEXT:    s_or_b32 vcc_lo, vcc_lo, s0
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v0.h
-; GFX1250-TRUE16-NEXT:    ; return to shader part epilog
+; GFX1250-LABEL: fptrunc_f64_to_bf16_v:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    v_cvt_f32_f64_e32 v4, v[0:1]
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_cvt_f64_f32_e32 v[2:3], v4
+; GFX1250-NEXT:    v_cmp_ngt_f64_e64 s0, |v[0:1]|, |v[2:3]|
+; GFX1250-NEXT:    v_cmp_nlg_f64_e32 vcc_lo, v[0:1], v[2:3]
+; GFX1250-NEXT:    v_cndmask_b32_e64 v0, 0, -1, s0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_or_b32_e32 v0, 1, v0
+; GFX1250-NEXT:    v_add_nc_u32_e32 v0, v4, v0
+; GFX1250-NEXT:    v_and_b32_e32 v1, 1, v4
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_cmp_ne_u32_e64 s0, 0, v1
+; GFX1250-NEXT:    s_or_b32 vcc_lo, vcc_lo, s0
+; GFX1250-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v0
+; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc double %a to bfloat
   ret bfloat %result
 }
@@ -518,57 +440,16 @@ define amdgpu_ps <2 x bfloat> @fptrunc_v2f32_to_v2bf16_s(<2 x float> inreg %a) {
 ; GFX12-TRUE16-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX12-TRUE16-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-FAKE16-LABEL: fptrunc_v2f32_to_v2bf16_s:
-; GFX1250-FAKE16:       ; %bb.0:
-; GFX1250-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-FAKE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-FAKE16-NEXT:    v_nop
-; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s2, s0, 0x10010
-; GFX1250-FAKE16-NEXT:    s_or_b32 s3, s0, 0x400000
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s2, s2, s0
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-FAKE16-NEXT:    s_addk_co_i32 s2, 0x7fff
-; GFX1250-FAKE16-NEXT:    s_cmp_u_f32 s0, 0
-; GFX1250-FAKE16-NEXT:    s_cselect_b32 s0, s3, s2
-; GFX1250-FAKE16-NEXT:    s_bfe_u32 s2, s1, 0x10010
-; GFX1250-FAKE16-NEXT:    s_or_b32 s3, s1, 0x400000
-; GFX1250-FAKE16-NEXT:    s_add_co_i32 s2, s2, s1
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
-; GFX1250-FAKE16-NEXT:    s_addk_co_i32 s2, 0x7fff
-; GFX1250-FAKE16-NEXT:    s_cmp_u_f32 s1, 0
-; GFX1250-FAKE16-NEXT:    s_cselect_b32 s1, s3, s2
-; GFX1250-FAKE16-NEXT:    s_pack_hh_b32_b16 s0, s0, s1
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v0, s0
-; GFX1250-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX1250-TRUE16-LABEL: fptrunc_v2f32_to_v2bf16_s:
-; GFX1250-TRUE16:       ; %bb.0:
-; GFX1250-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-TRUE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-TRUE16-NEXT:    v_nop
-; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s2, s0, 0x10010
-; GFX1250-TRUE16-NEXT:    s_or_b32 s3, s0, 0x400000
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s2, s0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-TRUE16-NEXT:    s_addk_co_i32 s2, 0x7fff
-; GFX1250-TRUE16-NEXT:    s_cmp_u_f32 s0, 0
-; GFX1250-TRUE16-NEXT:    s_cselect_b32 s0, s3, s2
-; GFX1250-TRUE16-NEXT:    s_bfe_u32 s2, s1, 0x10010
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s0, s0, 16
-; GFX1250-TRUE16-NEXT:    s_add_co_i32 s2, s2, s1
-; GFX1250-TRUE16-NEXT:    s_or_b32 s3, s1, 0x400000
-; GFX1250-TRUE16-NEXT:    s_addk_co_i32 s2, 0x7fff
-; GFX1250-TRUE16-NEXT:    s_cmp_u_f32 s1, 0
-; GFX1250-TRUE16-NEXT:    s_cselect_b32 s1, s3, s2
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-TRUE16-NEXT:    s_lshr_b32 s1, s1, 16
-; GFX1250-TRUE16-NEXT:    s_pack_ll_b32_b16 s0, s0, s1
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v0, s0
-; GFX1250-TRUE16-NEXT:    ; return to shader part epilog
+; GFX1250-LABEL: fptrunc_v2f32_to_v2bf16_s:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc <2 x float> %a to <2 x bfloat>
   ret <2 x bfloat> %result
 }
@@ -646,49 +527,14 @@ define amdgpu_ps <2 x bfloat> @fptrunc_v2f32_to_v2bf16_v(<2 x float> %a) {
 ; GFX12-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v2.h
 ; GFX12-TRUE16-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-FAKE16-LABEL: fptrunc_v2f32_to_v2bf16_v:
-; GFX1250-FAKE16:       ; %bb.0:
-; GFX1250-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-FAKE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-FAKE16-NEXT:    v_nop
-; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v2, v4, vcc_lo
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v1, v3, v5, vcc_lo
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v0, v1, v0, 0x7060302
-; GFX1250-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX1250-TRUE16-LABEL: fptrunc_v2f32_to_v2bf16_v:
-; GFX1250-TRUE16:       ; %bb.0:
-; GFX1250-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-TRUE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-TRUE16-NEXT:    v_nop
-; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v2, v0, 16, 1
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v3, v1, 16, 1
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v2, v2, v0, 0x7fff
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v5, 0x400000, v1
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v3, v3, v1, 0x7fff
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v2, v2, v4, vcc_lo
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v3, v5, vcc_lo
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
-; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v2.h
-; GFX1250-TRUE16-NEXT:    ; return to shader part epilog
+; GFX1250-LABEL: fptrunc_v2f32_to_v2bf16_v:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc <2 x float> %a to <2 x bfloat>
   ret <2 x bfloat> %result
 }
@@ -788,59 +634,19 @@ define amdgpu_ps <3 x bfloat> @fptrunc_v3f32_to_v3bf16(<3 x float> %a) {
 ; GFX12-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v3.h
 ; GFX12-TRUE16-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-FAKE16-LABEL: fptrunc_v3f32_to_v3bf16:
-; GFX1250-FAKE16:       ; %bb.0:
-; GFX1250-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-FAKE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-FAKE16-NEXT:    v_nop
-; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v3, v0, 16, 1
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v5, v1, 16, 1
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-FAKE16-NEXT:    v_bfe_u32 v6, v2, 16, 1
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v8, 0x400000, v2
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v3, v3, v0, 0x7fff
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v7, 0x400000, v1
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v5, v5, v1, 0x7fff
-; GFX1250-FAKE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
-; GFX1250-FAKE16-NEXT:    v_add3_u32 v6, v6, v2, 0x7fff
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_3) | instid1(VALU_DEP_2)
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v3, v4, vcc_lo
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v1, v5, v7, vcc_lo
-; GFX1250-FAKE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v2
-; GFX1250-FAKE16-NEXT:    v_perm_b32 v0, v1, v0, 0x7060302
-; GFX1250-FAKE16-NEXT:    v_cndmask_b32_e32 v2, v6, v8, vcc_lo
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_alignbit_b32 v1, s0, v2, 16
-; GFX1250-FAKE16-NEXT:    ; return to shader part epilog
-;
-; GFX1250-TRUE16-LABEL: fptrunc_v3f32_to_v3bf16:
-; GFX1250-TRUE16:       ; %bb.0:
-; GFX1250-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-TRUE16-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-TRUE16-NEXT:    v_nop
-; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v3, v0, 16, 1
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v6, v1, 16, 1
-; GFX1250-TRUE16-NEXT:    v_bfe_u32 v5, v2, 16, 1
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v0
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v8, 0x400000, v2
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v3, v3, v0, 0x7fff
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v7, 0x400000, v1
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v6, v6, v1, 0x7fff
-; GFX1250-TRUE16-NEXT:    v_or_b32_e32 v4, 0x400000, v0
-; GFX1250-TRUE16-NEXT:    v_add3_u32 v5, v5, v2, 0x7fff
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v3, v3, v4, vcc_lo
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v2
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v2, v5, v8, vcc_lo
-; GFX1250-TRUE16-NEXT:    v_cmp_u_f32_e32 vcc_lo, 0, v1
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v2.h
-; GFX1250-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v6, v7, vcc_lo
-; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v3.h
-; GFX1250-TRUE16-NEXT:    ; return to shader part epilog
+; GFX1250-LABEL: fptrunc_v3f32_to_v3bf16:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v0, v0, v1
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_cvt_pk_bf16_f32 v1, v2, v0
+; GFX1250-NEXT:    ; return to shader part epilog
   %result = fptrunc <3 x float> %a to <3 x bfloat>
   ret <3 x bfloat> %result
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; GFX1250-FAKE16: {{.*}}
+; GFX1250-TRUE16: {{.*}}

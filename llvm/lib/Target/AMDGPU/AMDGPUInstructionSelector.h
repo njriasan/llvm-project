@@ -359,11 +359,20 @@ private:
   ComplexRendererFns selectSMRDBufferSgprImm(MachineOperand &Root) const;
 
   std::pair<Register, unsigned> selectVOP3PMadMixModsImpl(MachineOperand &Root,
-                                                          bool &Matched) const;
+                                                          bool &Matched,
+                                                          bool IsBF16) const;
+  ComplexRendererFns selectVOP3PMadMixModsCommon(MachineOperand &Root,
+                                                 bool IsBF16, bool RequireExt,
+                                                 bool Negate) const;
   ComplexRendererFns selectVOP3PMadMixModsExt(MachineOperand &Root) const;
   ComplexRendererFns selectVOP3PMadMixMods(MachineOperand &Root) const;
   ComplexRendererFns selectVOP3PMadMixModsExtNeg(MachineOperand &Root) const;
   ComplexRendererFns selectVOP3PMadMixModsNeg(MachineOperand &Root) const;
+  ComplexRendererFns selectVOP3PMadMixBF16ModsExt(MachineOperand &Root) const;
+  ComplexRendererFns selectVOP3PMadMixBF16Mods(MachineOperand &Root) const;
+  ComplexRendererFns
+  selectVOP3PMadMixBF16ModsExtNeg(MachineOperand &Root) const;
+  ComplexRendererFns selectVOP3PMadMixBF16ModsNeg(MachineOperand &Root) const;
 
   void renderTruncTImm(MachineInstrBuilder &MIB, const MachineInstr &MI,
                        int OpIdx) const;

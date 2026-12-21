@@ -7368,47 +7368,137 @@ AMDGPUInstructionSelector::selectSMRDBufferSgprImm(MachineOperand &Root) const {
            [=](MachineInstrBuilder &MIB) { MIB.addImm(*EncodedOffset); }}};
 }
 
+// Match a bf16-to-f32 extension. The legalizer lowers the extension to a
+// shift because bf16 is the high half of an f32, and the same shapes also
+// arise directly from integer IR. In every case the f32 bits are exactly a
+// bf16 value shifted into place, so a mix instruction can read that bf16
+// value directly:
+//
+// 1. bitcast (shl x, 16)                    -> bf16 is the low half of x
+// 2. bitcast (and x, 0xffff0000)            -> bf16 is the high half of x
+// 3. bitcast (shl (lshr x, 16), 16)         -> bf16 is the high half of x
+//
+// A 16-bit source that was extended before the shift is returned as that
+// 16-bit register, which lets the caller look for the register it is a half
+// of. Otherwise Out is a 32-bit register and IsExtractHigh says which half
+// of it holds the bf16 value.
+static bool matchBF16FPExtendLike(Register Op, MachineRegisterInfo &MRI,
+                                  Register &Out, bool &IsExtractHigh) {
+  LLT OpTy = MRI.getType(Op);
+  if (!OpTy.isFloat32() && !(OpTy.isAnyScalar() && OpTy.getSizeInBits() == 32))
+    return false;
+
+  Register Bits;
+  if (!mi_match(Op, MRI, m_GBitcast(m_Reg(Bits))) ||
+      MRI.getType(Bits).getSizeInBits() != 32)
+    return false;
+
+  const auto IsConstant = [&](Register Reg, uint64_t Value) {
+    auto Const = getIConstantVRegValWithLookThrough(Reg, MRI);
+    return Const && Const->Value.getZExtValue() == Value;
+  };
+
+  IsExtractHigh = false;
+  Register LHS, RHS;
+  if (mi_match(Bits, MRI, m_GAnd(m_Reg(LHS), m_Reg(RHS)))) {
+    if (IsConstant(RHS, 0xffff0000))
+      Out = LHS;
+    else if (IsConstant(LHS, 0xffff0000))
+      Out = RHS;
+    else
+      return false;
+    IsExtractHigh = true;
+    return true;
+  }
+
+  Register Amt;
+  if (!mi_match(Bits, MRI, m_GShl(m_Reg(Out), m_Reg(Amt))) ||
+      !IsConstant(Amt, 16))
+    return false;
+
+  Register ShiftSrc, ShiftAmt;
+  if (mi_match(Out, MRI, m_GLShr(m_Reg(ShiftSrc), m_Reg(ShiftAmt))) &&
+      IsConstant(ShiftAmt, 16) && MRI.getType(ShiftSrc).getSizeInBits() == 32) {
+    Out = ShiftSrc;
+    IsExtractHigh = true;
+    return true;
+  }
+
+  Register ExtSrc;
+  if ((mi_match(Out, MRI, m_GAnyExt(m_Reg(ExtSrc))) ||
+       mi_match(Out, MRI, m_GZExt(m_Reg(ExtSrc)))) &&
+      MRI.getType(ExtSrc).getSizeInBits() == 16)
+    Out = ExtSrc;
+  return true;
+}
+
 std::pair<Register, unsigned>
 AMDGPUInstructionSelector::selectVOP3PMadMixModsImpl(MachineOperand &Root,
-                                                     bool &Matched) const {
+                                                     bool &Matched,
+                                                     bool IsBF16) const {
   Matched = false;
 
   Register Src;
   unsigned Mods;
   std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg());
 
-  if (mi_match(Src, *MRI, m_GFPExt(m_Reg(Src)))) {
-    assert(MRI->getType(Src) == LLT::scalar(16));
+  bool IsExtractHigh = false;
+  if (IsBF16) {
+    Register NarrowSrc;
+    if (!matchBF16FPExtendLike(Src, *MRI, NarrowSrc, IsExtractHigh))
+      return {Src, Mods};
+    Src = NarrowSrc;
+  } else {
+    Register ExtSrc;
+    // bf16 extensions don't reach selection as G_FPEXT, but checking the
+    // type keeps an f16 mix instruction from ever reading a bf16 source if
+    // that changes.
+    if (!mi_match(Src, *MRI, m_GFPExt(m_Reg(ExtSrc))) ||
+        MRI->getType(ExtSrc).isBFloat16() ||
+        MRI->getType(ExtSrc).getSizeInBits() != 16)
+      return {Src, Mods};
+    Src = ExtSrc;
+  }
 
+  const auto CheckAbsNeg = [&]() {
+    // Be careful about folding modifiers if we already have an abs. fneg is
+    // applied last, so we don't want to apply an earlier fneg.
+    if ((Mods & SISrcMods::ABS) == 0) {
+      unsigned ModsTmp;
+      std::tie(Src, ModsTmp) = selectVOP3ModsImpl(Src);
+
+      if ((ModsTmp & SISrcMods::NEG) != 0)
+        Mods ^= SISrcMods::NEG;
+
+      if ((ModsTmp & SISrcMods::ABS) != 0)
+        Mods |= SISrcMods::ABS;
+    }
+  };
+
+  if (MRI->getType(Src).getSizeInBits() == 16) {
     // Only change Src if src modifier could be gained. In such cases new Src
     // could be sgpr but this does not violate constant bus restriction for
     // instruction that is being selected.
     Src = stripBitCast(Src, *MRI);
-
-    const auto CheckAbsNeg = [&]() {
-      // Be careful about folding modifiers if we already have an abs. fneg is
-      // applied last, so we don't want to apply an earlier fneg.
-      if ((Mods & SISrcMods::ABS) == 0) {
-        unsigned ModsTmp;
-        std::tie(Src, ModsTmp) = selectVOP3ModsImpl(Src);
-
-        if ((ModsTmp & SISrcMods::NEG) != 0)
-          Mods ^= SISrcMods::NEG;
-
-        if ((ModsTmp & SISrcMods::ABS) != 0)
-          Mods |= SISrcMods::ABS;
-      }
-    };
-
     CheckAbsNeg();
+  } else if (Register Stripped = stripBitCast(Src, *MRI);
+             MRI->getType(Stripped).isFixedVector(2, 16)) {
+    // A packed fneg or fabs acts on each element, so it can be folded into
+    // the source modifiers whichever half the instruction reads. A scalar
+    // 32-bit one couldn't be: it touches bit 31 rather than the sign of the
+    // low half.
+    Src = Stripped;
+    CheckAbsNeg();
+  }
 
-    // op_sel/op_sel_hi decide the source type and source.
-    // If the source's op_sel_hi is set, it indicates to do a conversion from
-    // fp16. If the sources's op_sel is set, it picks the high half of the
-    // source register.
+  // op_sel/op_sel_hi decide the source type and source.
+  // If the source's op_sel_hi is set, it indicates to do a conversion from
+  // a 16-bit float. If the source's op_sel is set, it picks the high half of
+  // the source register.
 
-    Mods |= SISrcMods::OP_SEL_1;
+  Mods |= SISrcMods::OP_SEL_1;
 
+  if (MRI->getType(Src).getSizeInBits() == 16) {
     // The instruction reads a 32-bit source and selects a half of it, so look
     // for the 32-bit register the 16-bit value is a half of.
     if (isExtractHiElt(*MRI, Src, Src)) {
@@ -7425,74 +7515,97 @@ AMDGPUInstructionSelector::selectVOP3PMadMixModsImpl(MachineOperand &Root,
     }
     // Otherwise Src is genuinely 16 bits wide and widenSrcIfVGPR16 widens it
     // when the operand is rendered.
-
-    Matched = true;
+  } else if (IsExtractHigh) {
+    Mods |= SISrcMods::OP_SEL_0;
   }
 
+  Matched = true;
   return {Src, Mods};
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3PMadMixModsCommon(MachineOperand &Root,
+                                                       bool IsBF16,
+                                                       bool RequireExt,
+                                                       bool Negate) const {
+  // Register-bank selection put a uniform multiply-add on the SALU and
+  // copied its result to a VGPR for the conversion. The matcher looks
+  // through that copy, but fusing the two would read every SALU source
+  // through the constant bus, so leave both instructions alone.
+  const MachineInstr *Parent = Root.getParent();
+  if (Parent &&
+      RBI.getRegBank(Parent->getOperand(0).getReg(), *MRI, TRI)->getID() ==
+          AMDGPU::SGPRRegBankID)
+    return {};
+
+  Register Src;
+  unsigned Mods;
+  bool Matched;
+  std::tie(Src, Mods) = selectVOP3PMadMixModsImpl(Root, Matched, IsBF16);
+  if (RequireExt && !Matched)
+    return {};
+  if (Negate)
+    Mods ^= SISrcMods::NEG;
+
+  return {{
+      [=](MachineInstrBuilder &MIB) { MIB.addReg(widenSrcIfVGPR16(Src, MIB)); },
+      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); } // src_mods
+  }};
 }
 
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectVOP3PMadMixModsExt(
     MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  bool Matched;
-  std::tie(Src, Mods) = selectVOP3PMadMixModsImpl(Root, Matched);
-  if (!Matched)
-    return {};
-
-  return {{
-      [=](MachineInstrBuilder &MIB) { MIB.addReg(widenSrcIfVGPR16(Src, MIB)); },
-      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); } // src_mods
-  }};
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/false,
+                                     /*RequireExt=*/true, /*Negate=*/false);
 }
 
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectVOP3PMadMixMods(MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  bool Matched;
-  std::tie(Src, Mods) = selectVOP3PMadMixModsImpl(Root, Matched);
-
-  return {{
-      [=](MachineInstrBuilder &MIB) { MIB.addReg(widenSrcIfVGPR16(Src, MIB)); },
-      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); } // src_mods
-  }};
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/false,
+                                     /*RequireExt=*/false, /*Negate=*/false);
 }
 
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectVOP3PMadMixModsExtNeg(
     MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  bool Matched;
-  std::tie(Src, Mods) = selectVOP3PMadMixModsImpl(Root, Matched);
-  if (!Matched)
-    return {};
-
-  return {{
-      [=](MachineInstrBuilder &MIB) { MIB.addReg(widenSrcIfVGPR16(Src, MIB)); },
-      [=](MachineInstrBuilder &MIB) {
-        MIB.addImm(Mods ^ SISrcMods::NEG);
-      } // src_mods
-  }};
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/false,
+                                     /*RequireExt=*/true, /*Negate=*/true);
 }
 
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectVOP3PMadMixModsNeg(
     MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  bool Matched;
-  std::tie(Src, Mods) = selectVOP3PMadMixModsImpl(Root, Matched);
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/false,
+                                     /*RequireExt=*/false, /*Negate=*/true);
+}
 
-  return {{
-      [=](MachineInstrBuilder &MIB) { MIB.addReg(widenSrcIfVGPR16(Src, MIB)); },
-      [=](MachineInstrBuilder &MIB) {
-        MIB.addImm(Mods ^ SISrcMods::NEG);
-      } // src_mods
-  }};
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3PMadMixBF16ModsExt(
+    MachineOperand &Root) const {
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/true,
+                                     /*RequireExt=*/true, /*Negate=*/false);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3PMadMixBF16Mods(
+    MachineOperand &Root) const {
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/true,
+                                     /*RequireExt=*/false, /*Negate=*/false);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3PMadMixBF16ModsExtNeg(
+    MachineOperand &Root) const {
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/true,
+                                     /*RequireExt=*/true, /*Negate=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3PMadMixBF16ModsNeg(
+    MachineOperand &Root) const {
+  return selectVOP3PMadMixModsCommon(Root, /*IsBF16=*/true,
+                                     /*RequireExt=*/false, /*Negate=*/true);
 }
 
 bool AMDGPUInstructionSelector::selectSBarrierSignalIsfirst(

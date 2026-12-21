@@ -1719,6 +1719,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{DivV2S64}, {{VgprV2S64}, {VgprV2S64, VgprV2S64}}});
 
   addRulesForGOpcs({G_FPTRUNC})
+      // There's no scalar bf16 conversion, so a uniform bf16 result still
+      // has to come from the VALU. This rule must precede the generic 16-bit
+      // scalar rule below, which would otherwise claim it.
+      .Any({{UniBF16, S32}, {{UniInVgprS16}, {Vgpr32}}})
       .Any({{DivS16, S32}, {{Vgpr16}, {Vgpr32}}})
       .Any({{UniS32, S64}, {{UniInVgprS32}, {Vgpr64}}})
       .Any({{DivS32, S64}, {{Vgpr32}, {Vgpr64}}})
