@@ -31,6 +31,7 @@ body: |
     ; CHECK-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
     ; CHECK-NEXT: $vgpr0 = V_MOV_B32_e32 1, implicit $exec
     ; CHECK-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+    ; CHECK-NEXT: S_WAIT_EXPCNT 0
     ; CHECK-NEXT: $vgpr5 = V_MOV_B32_e32 2, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0
     $vgpr2 = GLOBAL_LOAD_DWORD $vgpr0_vgpr1, 0, 0, implicit $exec :: (load (s32), addrspace 1)
