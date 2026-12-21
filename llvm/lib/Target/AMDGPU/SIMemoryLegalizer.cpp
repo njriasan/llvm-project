@@ -113,6 +113,7 @@ private:
   bool IsAVNone = false;
   unsigned CFSBits = 0;
   SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE;
+  bool FenceWaitPaired = false;
 
   // TODO: Should we assume Cooperative=true if no MMO is present?
   SIMemOpInfo(
@@ -126,13 +127,15 @@ private:
       bool IsVolatile = false, bool IsNonTemporal = false,
       bool IsLastUse = false, bool IsCooperative = false, bool IsAVNone = false,
       bool CanDemoteWorkgroupToWavefront = false, unsigned CFSBits = 0,
-      SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE)
+      SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE,
+      bool FenceWaitPaired = false)
       : Ordering(Ordering), FailureOrdering(FailureOrdering), Scope(Scope),
         OrderingAddrSpace(OrderingAddrSpace), InstrAddrSpace(InstrAddrSpace),
         IsCrossAddressSpaceOrdering(IsCrossAddressSpaceOrdering),
         IsVolatile(IsVolatile), IsNonTemporal(IsNonTemporal),
         IsLastUse(IsLastUse), IsCooperative(IsCooperative), IsAVNone(IsAVNone),
-        CFSBits(CFSBits), FenceWaitOps(FenceWaitOps) {
+        CFSBits(CFSBits), FenceWaitOps(FenceWaitOps),
+        FenceWaitPaired(FenceWaitPaired) {
 
     if (Ordering == AtomicOrdering::NotAtomic) {
       assert(!IsCooperative && "Cannot be cooperative & non-atomic!");
@@ -229,6 +232,7 @@ public:
   /// wrote pairs with an unknown atomic, so it drains both; a fence the
   /// compiler synthesized for one access can say which counter tracks it.
   SIMemOp getFenceWaitOps() const { return FenceWaitOps; }
+  bool isFenceWaitPaired() const { return FenceWaitPaired; }
 };
 
 class SIMemOpAccess final {
@@ -645,6 +649,8 @@ static SIMemOp getFenceWaitOpsMD(const MachineInstr &MI) {
   for (const auto &[Prefix, Suffix] : MMRAMetadata(MI.getMMRAMetadata())) {
     if (Prefix != "amdgpu-fence-wait")
       continue;
+    if (Suffix == "paired")
+      continue;
     if (Suffix == "load")
       Result |= SIMemOp::LOAD;
     else if (Suffix == "store")
@@ -812,7 +818,9 @@ SIMemOpAccess::getAtomicFenceInfo(const MachineBasicBlock::iterator &MI) const {
                      SIAtomicAddrSpace::ATOMIC, IsCrossAddressSpaceOrdering,
                      AtomicOrdering::NotAtomic, false, false, false, false,
                      hasAVNoneMMRA(*MI), CanDemoteWorkgroupToWavefront, 0,
-                     getFenceWaitOpsMD(*MI));
+                     getFenceWaitOpsMD(*MI),
+                     MMRAMetadata(MI->getMMRAMetadata())
+                         .hasTag("amdgpu-fence-wait", "paired"));
 }
 
 std::optional<SIMemOpInfo> SIMemOpAccess::getAtomicCmpxchgOrRmwInfo(
@@ -2167,8 +2175,24 @@ bool SIMemoryLegalizer::expandAtomicFence(const SIMemOpInfo &MOI,
     const AtomicOrdering Order = MOI.getOrdering();
     if (Order == AtomicOrdering::Acquire) {
       // Acquire fences only need to wait on the previous atomic they pair with.
+      SIMemOp WaitOps = MOI.getFenceWaitOps();
+      if (MOI.isFenceWaitPaired()) {
+        // Selection decides whether an RMW returns a value, so resolve the
+        // counter here. Only the nearest preceding memory access can be the
+        // paired atomic; anything else keeps the conservative wait.
+        for (auto It = std::prev(MI);; --It) {
+          if (It->mayLoadOrStore()) {
+            if (SIInstrFlags::isMaybeAtomic(*It) && It->mayLoad() &&
+                It->mayStore())
+              WaitOps = isAtomicRet(*It) ? SIMemOp::LOAD : SIMemOp::STORE;
+            break;
+          }
+          if (It == MI->getParent()->begin())
+            break;
+        }
+      }
       Changed |= CC->insertWait(MI, MOI.getScope(), OrderingAddrSpace,
-                                MOI.getFenceWaitOps(),
+                                WaitOps,
                                 MOI.getIsCrossAddressSpaceOrdering(),
                                 Position::BEFORE, Order, /*AtomicsOnly=*/true);
     }
