@@ -1379,6 +1379,8 @@ public:
       return AMDGPU::S_WAIT_KMCNT;
     case AMDGPU::S_WAIT_XCNT_soft:
       return AMDGPU::S_WAIT_XCNT;
+    case AMDGPU::S_WAIT_TENSORCNT_soft:
+      return AMDGPU::S_WAIT_TENSORCNT;
     default:
       return Opcode;
     }
