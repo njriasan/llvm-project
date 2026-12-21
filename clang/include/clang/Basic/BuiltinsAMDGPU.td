@@ -813,6 +813,9 @@ def __builtin_amdgcn_s_wait_kmcnt : AMDGPUBuiltin<"void(_Constant unsigned short
 def __builtin_amdgcn_s_wait_samplecnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts,image-insts">;
 def __builtin_amdgcn_s_wait_bvhcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts,image-insts,(bvh-ray-tracing-insts|bvh-dual-bvh-8-insts)">;
 def __builtin_amdgcn_s_wait_expcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts,export-insts">;
+// Keyed off the instruction rather than gfx1250-insts, which gfx1310
+// carries without s_wait_xcnt.
+def __builtin_amdgcn_s_wait_xcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "wait-xcnt">;
 
 def __builtin_amdgcn_s_sleep_var : AMDGPUBuiltin<"void(unsigned int)", [], "gfx12-insts">;
 def __builtin_amdgcn_permlane16_var : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx12-insts">;
