@@ -16,6 +16,7 @@
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -37,6 +38,9 @@ class AMDGPUPreRAHazardRecognizer {
 
   void createScratchVGPR(MachineFunction &MF);
   bool handleAsyncLDSLoadStore(MachineInstr &MI, Register &SavedExec);
+  bool mayLeavePendingLDSStore(const MachineInstr &MI) const;
+  SmallPtrSet<MachineInstr *, 16>
+  findAsyncLDSAccessesNeedingFlush(MachineFunction &MF) const;
 
 public:
   AMDGPUPreRAHazardRecognizer() = default;
@@ -215,6 +219,116 @@ void AMDGPUPreRAHazardRecognizer::createScratchVGPR(MachineFunction &MF) {
   LIS->InsertMachineInstrInMaps(ScratchDef);
 }
 
+bool AMDGPUPreRAHazardRecognizer::mayLeavePendingLDSStore(
+    const MachineInstr &MI) const {
+  // The erratum needs the flush between a ds_store or flat_store to
+  // LDS and an async access to LDS. Anything the analysis can't see
+  // through counts as such a store, including synchronous LDS DMA:
+  // only the async and tensor accesses this pass handles are known not
+  // to leave a pending store behind, since each of them is preceded
+  // by a flush whenever one could be pending.
+  if (MI.isCall() || MI.isInlineAsm() || MI.isBundle())
+    return true;
+  if (SIInstrInfo::isLDSDMA(MI))
+    return true;
+  if (MI.mayStore() && (SIInstrInfo::isDS(MI) ||
+                        (SIInstrInfo::isFLAT(MI) &&
+                         TII->mayAccessLDSThroughFlat(MI, /*TgSplit=*/false))))
+    return true;
+
+  // A barrier doesn't clear the state, it sets it. The reported
+  // failure is a tensor store copying stale LDS after ds_store,
+  // s_wait_dscnt 0 and a barrier, so the barrier plainly isn't a
+  // flush. Worse, it's where another wave's stores become this
+  // wave's problem: waves that stored before the barrier may not
+  // have executed any flush this wave can rely on, and this
+  // function-local analysis can't tell which wave it is. The same
+  // goes for the other ways waves synchronize without a barrier, so
+  // fences, atomics, monitor loads and volatile accesses all set
+  // the state too. A flag poll between two copy runs therefore
+  // keeps its flush.
+  if (TII->isBarrier(MI.getOpcode()) ||
+      MI.getOpcode() == AMDGPU::ATOMIC_FENCE || SIInstrInfo::isAtomic(MI) ||
+      SIInstrInfo::isLoadMonitor(MI.getOpcode()))
+    return true;
+  return any_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
+    return MMO->isVolatile() ||
+           MMO->getSuccessOrdering() != AtomicOrdering::NotAtomic;
+  });
+}
+
+SmallPtrSet<MachineInstr *, 16>
+AMDGPUPreRAHazardRecognizer::findAsyncLDSAccessesNeedingFlush(
+    MachineFunction &MF) const {
+  // Forward may-analysis over the whole function. The state is "an
+  // LDS store, or a synchronization point that could publish another
+  // wave's store, may have happened since the last flush". An async
+  // access clears the state, because this pass puts a flush in front
+  // of it exactly when the state is set, so a run of copies with no
+  // LDS store among them flushes at most once.
+  //
+  // Merging is a plain or, which is what makes conditional producers
+  // work: if a store sits on a wave-id branch, the state is still set
+  // at the join, and a flush inside a branch doesn't clear the paths
+  // that skipped it. Loops fall out of the fixpoint, so a store at
+  // the bottom of a loop forces the flush at the top on the next
+  // iteration.
+  //
+  // Entry state depends on who can have run before. A kernel starts
+  // with a workgroup's LDS untouched, but a device function can be
+  // called right after its caller stored to LDS, and shader stages
+  // aren't obviously clean either, so only kernels start clear.
+  //
+  // Scheduling after this pass doesn't invalidate the result. Block
+  // boundaries aren't crossed, calls, asm, barriers and ordered
+  // accesses keep their order, and an LDS store can only move across
+  // an async access when alias analysis proves the two touch
+  // disjoint LDS, which is a store the access can't observe. Tensor
+  // transfers carry no memory operands here, so nothing reorders
+  // across them at all.
+  DenseMap<MachineBasicBlock *, bool> PendingAtEntry;
+  SmallVector<MachineBasicBlock *, 16> Worklist;
+  MachineBasicBlock &Entry = MF.front();
+  PendingAtEntry[&Entry] = !AMDGPU::isKernel(MF.getFunction());
+  Worklist.push_back(&Entry);
+
+  auto Transfer = [&](MachineBasicBlock &MBB, bool Pending,
+                      SmallPtrSet<MachineInstr *, 16> *Flushes) {
+    for (MachineInstr &MI : MBB) {
+      if (isAsyncLDSLoadStore(MI)) {
+        if (Pending && Flushes)
+          Flushes->insert(&MI);
+        Pending = false;
+      } else if (mayLeavePendingLDSStore(MI)) {
+        Pending = true;
+      }
+    }
+    return Pending;
+  };
+
+  DenseMap<MachineBasicBlock *, bool> PendingAtExit;
+  while (!Worklist.empty()) {
+    MachineBasicBlock *MBB = Worklist.pop_back_val();
+    bool Pending = Transfer(*MBB, PendingAtEntry[MBB], nullptr);
+    auto [It, Inserted] = PendingAtExit.try_emplace(MBB, Pending);
+    if (!Inserted && It->second == Pending)
+      continue;
+    It->second = Pending;
+    for (MachineBasicBlock *Succ : MBB->successors()) {
+      auto [SIt, SInserted] = PendingAtEntry.try_emplace(Succ, Pending);
+      if (SInserted || (Pending && !SIt->second)) {
+        SIt->second = SIt->second || Pending;
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  SmallPtrSet<MachineInstr *, 16> Flushes;
+  for (auto &[MBB, Pending] : PendingAtEntry)
+    Transfer(*MBB, Pending, &Flushes);
+  return Flushes;
+}
+
 bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
                                       LiveIntervals &Intervals) {
   ST = &MF.getSubtarget<GCNSubtarget>();
@@ -228,8 +342,12 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
   LIS = &Intervals;
   MDT = &Intervals.getDomTree();
 
-  bool TgSplit =
-      ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(MF.getFunction());
+  // Decide every flush before inserting any of them, since insertion
+  // splits blocks and the flush itself contains a DS atomic.
+  SmallPtrSet<MachineInstr *, 16> NeedsFlush =
+      findAsyncLDSAccessesNeedingFlush(MF);
+  if (NeedsFlush.empty())
+    return false;
   bool Changed = false;
 
   for (MachineFunction::iterator BI = MF.begin(), BE = MF.end(); BI != BE;
@@ -238,12 +356,10 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
     if (!MDT->isReachableFromEntry(MBB))
       continue;
     Register SavedExec;
-    bool DirtyLDS = true; // It is dirty if we had DS store or do not know.
     for (MachineBasicBlock::iterator I = MBB->begin(), E = MBB->end(); I != E;
          ++I) {
-      if (DirtyLDS && handleAsyncLDSLoadStore(*I, SavedExec)) {
+      if (NeedsFlush.contains(&*I) && handleAsyncLDSLoadStore(*I, SavedExec)) {
         Changed = true;
-        DirtyLDS = false;
         // We have split the current block, I points to the old instruction in
         // the new block. Fix the iterators.
         MBB = I->getParent();
@@ -251,9 +367,6 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
         BI = MBB->getIterator();
         continue;
       }
-      if (!DirtyLDS && I->mayStore())
-        DirtyLDS = TII->isDS(*I) || (TII->isFLAT(*I) &&
-                                     TII->mayAccessLDSThroughFlat(*I, TgSplit));
     }
   }
 
