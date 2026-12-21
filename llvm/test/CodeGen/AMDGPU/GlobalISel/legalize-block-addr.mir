@@ -19,8 +19,9 @@ alignment:       16
 body:             |
   bb.1 (%ir-block.0):
     ; CHECK-LABEL: name: test_blockaddress
-    ; CHECK: [[BLOCK_ADDR:%[0-9]+]]:_(p0) = G_BLOCK_ADDR blockaddress(@test_blockaddress, %ir-block.block)
-    ; CHECK-NEXT: S_ENDPGM 0, implicit [[BLOCK_ADDR]](p0)
+    ; CHECK: [[SI_PC_ADD_REL_OFFSET:%[0-9]+]]:sreg_64(p0) = SI_PC_ADD_REL_OFFSET target-flags(amdgpu-rel32-lo) blockaddress(@test_blockaddress, %ir-block.block), target-flags(amdgpu-rel32-hi) blockaddress(@test_blockaddress, %ir-block.block), implicit-def dead $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(p0) = COPY [[SI_PC_ADD_REL_OFFSET]](p0)
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[COPY]](p0)
     %0:_(p0) = G_BLOCK_ADDR blockaddress(@test_blockaddress, %ir-block.block)
     S_ENDPGM 0, implicit %0
 
