@@ -11,7 +11,7 @@ define i32 @load_acquire_av_none(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16), !mmra [[META0:![0-9]+]]
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META0]]
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META1:![0-9]+]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = load atomic i32, ptr addrspace(7) %p syncscope("agent") acquire, align 4, !mmra !0
@@ -38,7 +38,7 @@ define i32 @rmw_acq_rel_av_none(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release, !mmra [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 1, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0), !mmra [[META0]]
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META0]]
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META1]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = atomicrmw add ptr addrspace(7) %p, i32 1 syncscope("agent") acq_rel, align 4, !mmra !0
@@ -52,7 +52,7 @@ define { i32, i1 } @cmpxchg_acq_rel_av_none(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release, !mmra [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 1, i32 0, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0), !mmra [[META0]]
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META0]]
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue { i32, i1 } poison, i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertvalue { i32, i1 } [[TMP1]], i1 [[TMP2]], 1
@@ -70,7 +70,7 @@ define i32 @load_acquire_one_as(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
-; CHECK-NEXT:    fence syncscope("agent-one-as") acquire, !mmra [[META1:![0-9]+]]
+; CHECK-NEXT:    fence syncscope("agent-one-as") acquire, !mmra [[META3:![0-9]+]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = load atomic i32, ptr addrspace(7) %p syncscope("agent-one-as") acquire, align 4
@@ -82,7 +82,7 @@ define void @store_release_one_as_av_none(ptr addrspace(7) inreg %p, i32 %v) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]], i32 [[V:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    fence syncscope("agent-one-as") release, !mmra [[META2:![0-9]+]]
+; CHECK-NEXT:    fence syncscope("agent-one-as") release, !mmra [[META5:![0-9]+]]
 ; CHECK-NEXT:    call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16), !mmra [[META0]]
 ; CHECK-NEXT:    ret void
 ;
@@ -98,8 +98,8 @@ define i32 @load_acquire_synchronize_as_local(ptr addrspace(7) inreg %p) {
 ; CHECK-SAME: { ptr addrspace(8), i32 } inreg [[P:%.*]]) {
 ; CHECK-NEXT:    [[P_RSRC:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 0
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
-; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16), !mmra [[META3:![0-9]+]]
-; CHECK-NEXT:    fence syncscope("agent") acquire
+; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16), !mmra [[META6:![0-9]+]]
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META2:![0-9]+]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = load atomic i32, ptr addrspace(7) %p syncscope("agent") acquire, align 4, !mmra !1
@@ -115,7 +115,7 @@ define i32 @load_seq_cst(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release, !mmra [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.atomic.buffer.load.i32(ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
-; CHECK-NEXT:    fence syncscope("agent") acquire
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META2]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = load atomic i32, ptr addrspace(7) %p syncscope("agent") seq_cst, align 4
@@ -142,7 +142,7 @@ define i32 @rmw_seq_cst(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 1, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; CHECK-NEXT:    fence syncscope("agent") acquire
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META2]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = atomicrmw add ptr addrspace(7) %p, i32 1 syncscope("agent") seq_cst, align 4
@@ -156,7 +156,7 @@ define { i32, i1 } @cmpxchg_seq_cst(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 1, i32 0, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; CHECK-NEXT:    fence syncscope("agent") acquire
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META2]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue { i32, i1 } poison, i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertvalue { i32, i1 } [[TMP1]], i1 [[TMP2]], 1
@@ -248,7 +248,10 @@ define void @store_volatile(ptr addrspace(7) inreg %p, i32 %v) {
 !1 = !{!"amdgpu-synchronize-as", !"local"}
 ;.
 ; CHECK: [[META0]] = !{!"amdgcn-av", !"none"}
-; CHECK: [[META1]] = !{!"amdgpu-synchronize-as", !"global"}
-; CHECK: [[META2]] = !{[[META0]], [[META1]]}
-; CHECK: [[META3]] = !{!"amdgpu-synchronize-as", !"local"}
+; CHECK: [[META1]] = !{[[META0]], [[META2]]}
+; CHECK: [[META2]] = !{!"amdgpu-fence-wait", !"load"}
+; CHECK: [[META3]] = !{[[META2]], [[META4:![0-9]+]]}
+; CHECK: [[META4]] = !{!"amdgpu-synchronize-as", !"global"}
+; CHECK: [[META5]] = !{[[META0]], [[META4]]}
+; CHECK: [[META6]] = !{!"amdgpu-synchronize-as", !"local"}
 ;.

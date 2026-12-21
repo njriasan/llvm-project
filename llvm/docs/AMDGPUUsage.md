@@ -8910,6 +8910,15 @@ space a fence can synchronize:
 
 Multiple tags can be used at the same time to synchronize with more than one address space.
 
+An acquire fence only needs to wait for the atomic it pairs with, but a
+fence in the source doesn't say whether that atomic returns a value. The
+backend therefore drains both the load and store counters unless the fence
+carries an `amdgpu-fence-wait:load` or `amdgpu-fence-wait:store` tag. The
+compiler adds these tags to fences it synthesizes for a single access, where
+a load or returning read-modify-write is tracked by the load counter and a
+non-returning read-modify-write by the store counter. Frontends shouldn't
+need to emit them.
+
 :::{note}
 As an optimization hint, those tags are not guaranteed to survive until
 code generation. Optimizations are free to drop the tags to allow for

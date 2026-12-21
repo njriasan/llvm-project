@@ -166,7 +166,6 @@ define i32 @fat_load_acquire_pending_store(ptr addrspace(7) inreg %p, ptr addrsp
 ; GFX1250-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX1250-NEXT:    buffer_load_b32 v0, v3, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -179,7 +178,6 @@ define i32 @fat_load_acquire_pending_store(ptr addrspace(7) inreg %p, ptr addrsp
 ; GFX1250-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX1250-GISEL-NEXT:    buffer_load_b32 v0, v3, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-GISEL-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
@@ -198,7 +196,6 @@ define i32 @fat_rmw_acquire_pending_store(ptr addrspace(7) inreg %p, ptr addrspa
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    buffer_atomic_add_u32 v3, v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v3
@@ -213,7 +210,6 @@ define i32 @fat_rmw_acquire_pending_store(ptr addrspace(7) inreg %p, ptr addrspa
 ; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-GISEL-NEXT:    buffer_atomic_add_u32 v3, v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-GISEL-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-GISEL-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, v3
@@ -232,7 +228,6 @@ define i32 @fat_rmw_noret_acquire_pending_load(ptr addrspace(7) inreg %p, ptr ad
 ; GFX1250-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    buffer_atomic_add_u32 v2, v3, s[0:3], null offen scope:SCOPE_DEV
-; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
@@ -246,7 +241,6 @@ define i32 @fat_rmw_noret_acquire_pending_load(ptr addrspace(7) inreg %p, ptr ad
 ; GFX1250-GISEL-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1250-GISEL-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-GISEL-NEXT:    buffer_atomic_add_u32 v2, v3, s[0:3], null offen scope:SCOPE_DEV
-; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-GISEL-NEXT:    global_inv scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_wait_loadcnt 0x0
