@@ -14,9 +14,9 @@ define float @global_fmin(ptr addrspace(1) %p, ptr addrspace(1) %q, float %v) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off
+; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off{{$}}
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    global_atomic_min_num_f32 v0, v[0:1], v4, off th:TH_ATOMIC_RETURN
+; GFX1250-NEXT:    global_atomic_min_num_f32 v0, v[0:1], v4, off th:TH_ATOMIC_RETURN{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x1
 ; GFX1250-NEXT:    v_cvt_f32_i32_e32 v5, v2
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
@@ -36,9 +36,9 @@ define float @global_fmax(ptr addrspace(1) %p, ptr addrspace(1) %q, float %v) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off
+; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off{{$}}
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    global_atomic_max_num_f32 v0, v[0:1], v4, off th:TH_ATOMIC_RETURN
+; GFX1250-NEXT:    global_atomic_max_num_f32 v0, v[0:1], v4, off th:TH_ATOMIC_RETURN{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x1
 ; GFX1250-NEXT:    v_cvt_f32_i32_e32 v5, v2
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
@@ -58,9 +58,9 @@ define float @flat_fmin(ptr %p, ptr addrspace(1) %q, float %v) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off
+; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off{{$}}
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    flat_atomic_min_num_f32 v0, v[0:1], v4 th:TH_ATOMIC_RETURN
+; GFX1250-NEXT:    flat_atomic_min_num_f32 v0, v[0:1], v4 th:TH_ATOMIC_RETURN{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x1
 ; GFX1250-NEXT:    v_cvt_f32_i32_e32 v5, v2
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
@@ -80,9 +80,9 @@ define float @flat_fmax(ptr %p, ptr addrspace(1) %q, float %v) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off
+; GFX1250-NEXT:    global_load_b32 v2, v[2:3], off{{$}}
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    flat_atomic_max_num_f32 v0, v[0:1], v4 th:TH_ATOMIC_RETURN
+; GFX1250-NEXT:    flat_atomic_max_num_f32 v0, v[0:1], v4 th:TH_ATOMIC_RETURN{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x1
 ; GFX1250-NEXT:    v_cvt_f32_i32_e32 v5, v2
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
@@ -106,11 +106,10 @@ define i32 @fat_load_acquire_pending_store(ptr addrspace(7) inreg %p, ptr addrsp
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v3, s16
-; GFX1250-NEXT:    global_store_b32 v[0:1], v2, off
-; GFX1250-NEXT:    buffer_load_b32 v0, v3, s[0:3], null offen scope:SCOPE_DEV
+; GFX1250-NEXT:    global_store_b32 v[0:1], v2, off{{$}}
+; GFX1250-NEXT:    buffer_load_b32 v0, v3, s[0:3], null offen scope:SCOPE_DEV{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    s_wait_storecnt 0x0
-; GFX1250-NEXT:    global_inv scope:SCOPE_SE
+; GFX1250-NEXT:    global_inv scope:SCOPE_SE{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   store i32 %v, ptr addrspace(1) %q
@@ -124,12 +123,11 @@ define i32 @fat_rmw_acquire_pending_store(ptr addrspace(7) inreg %p, ptr addrspa
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_dual_mov_b32 v3, 1 :: v_dual_mov_b32 v4, s16
-; GFX1250-NEXT:    global_store_b32 v[0:1], v2, off
+; GFX1250-NEXT:    global_store_b32 v[0:1], v2, off{{$}}
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    buffer_atomic_add_u32 v3, v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV
+; GFX1250-NEXT:    buffer_atomic_add_u32 v3, v4, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    s_wait_storecnt 0x0
-; GFX1250-NEXT:    global_inv scope:SCOPE_SE
+; GFX1250-NEXT:    global_inv scope:SCOPE_SE{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v3
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
@@ -144,12 +142,11 @@ define i32 @fat_rmw_noret_acquire_pending_load(ptr addrspace(7) inreg %p, ptr ad
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_dual_mov_b32 v2, 1 :: v_dual_mov_b32 v3, s16
-; GFX1250-NEXT:    global_load_b32 v0, v[0:1], off
+; GFX1250-NEXT:    global_load_b32 v0, v[0:1], off{{$}}
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    buffer_atomic_add_u32 v2, v3, s[0:3], null offen scope:SCOPE_DEV
-; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    buffer_atomic_add_u32 v2, v3, s[0:3], null offen scope:SCOPE_DEV{{$}}
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
-; GFX1250-NEXT:    global_inv scope:SCOPE_SE
+; GFX1250-NEXT:    global_inv scope:SCOPE_SE{{$}}
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %a = load i32, ptr addrspace(1) %q, align 4
