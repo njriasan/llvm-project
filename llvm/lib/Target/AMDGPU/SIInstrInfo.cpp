@@ -2707,8 +2707,12 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     // post-RA scheduler.
     MIBundleBuilder Bundler(MBB, MI);
     Bundler.append(BuildMI(MF, DL, get(AMDGPU::S_GETPC_B64), Reg));
-    if (Op.isGlobal())
-      Op.setOffset(Op.getOffset() + 4);
+    // s_getpc returns the address of the s_add_u64, but the PC-relative
+    // fixup is measured from the literal after that instruction. Add the
+    // 4-byte difference for block addresses as well as globals, or the
+    // computed block address is 4 bytes too low.
+    assert(Op.isGlobal() || Op.isBlockAddress());
+    Op.setOffset(Op.getOffset() + 4);
     Bundler.append(
         BuildMI(MF, DL, get(AMDGPU::S_ADD_U64), Reg).addReg(Reg).add(Op));
 
