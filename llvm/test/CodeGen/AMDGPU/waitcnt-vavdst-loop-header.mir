@@ -17,6 +17,7 @@ body: |
   ; GFX12-NEXT:   S_WAIT_SAMPLECNT 0
   ; GFX12-NEXT:   S_WAIT_BVHCNT 0
   ; GFX12-NEXT:   S_WAIT_KMCNT 0
+  ; GFX12-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
   ; GFX12-NEXT:   $vgpr30 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX12-NEXT:   $vgpr31 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX12-NEXT:   S_WAITCNT_DEPCTR .VaVdst_1
@@ -40,6 +41,7 @@ body: |
   ; GFX1250-NEXT:   S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
   ; GFX1250-NEXT:   S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
   ; GFX1250-NEXT:   S_WAIT_KMCNT 0
+  ; GFX1250-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
   ; GFX1250-NEXT:   $vgpr30 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX1250-NEXT:   $vgpr31 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX1250-NEXT:   S_WAITCNT_DEPCTR .VaVdst_1
@@ -84,6 +86,7 @@ body: |
   ; GFX12-NEXT:   S_WAIT_SAMPLECNT 0
   ; GFX12-NEXT:   S_WAIT_BVHCNT 0
   ; GFX12-NEXT:   S_WAIT_KMCNT 0
+  ; GFX12-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
   ; GFX12-NEXT:   $vgpr30 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX12-NEXT:   $vgpr31 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX12-NEXT:   S_WAITCNT_DEPCTR .VaVdst_1
@@ -107,6 +110,7 @@ body: |
   ; GFX1250-NEXT:   S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
   ; GFX1250-NEXT:   S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
   ; GFX1250-NEXT:   S_WAIT_KMCNT 0
+  ; GFX1250-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
   ; GFX1250-NEXT:   $vgpr30 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX1250-NEXT:   $vgpr31 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX1250-NEXT:   S_WAITCNT_DEPCTR .VaVdst_1
@@ -151,6 +155,7 @@ body: |
   ; GFX12-NEXT:   S_WAIT_SAMPLECNT 0
   ; GFX12-NEXT:   S_WAIT_BVHCNT 0
   ; GFX12-NEXT:   S_WAIT_KMCNT 0
+  ; GFX12-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
   ; GFX12-NEXT:   $vgpr30 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX12-NEXT:   $vgpr31 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX12-NEXT:   S_WAITCNT_DEPCTR .VaVdst_1
@@ -174,6 +179,7 @@ body: |
   ; GFX1250-NEXT:   S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
   ; GFX1250-NEXT:   S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
   ; GFX1250-NEXT:   S_WAIT_KMCNT 0
+  ; GFX1250-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
   ; GFX1250-NEXT:   $vgpr30 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX1250-NEXT:   $vgpr31 = V_MOV_B32_e32 $vgpr95, implicit $exec
   ; GFX1250-NEXT:   S_WAITCNT_DEPCTR .VaVdst_1

@@ -342,3 +342,22 @@ body: |
     S_CBRANCH_VCCZ %bb.1, implicit $vcc
   bb.1:
 ...
+
+---
+# Declared-memory asm may issue the scalar load that corrupts vccz, so the
+# branch needs both the lgkmcnt wait and the recompute.
+# SI-LABEL: name: def_asm_use
+# SI: $vcc = S_MOV_B64 0
+# SI-NEXT: INLINEASM &"; s_load", sideeffect mayload attdialect
+# SI-NEXT: S_WAITCNT .Lgkmcnt_0
+# SI-NEXT: $vcc = S_MOV_B64 $vcc
+# SI-NEXT: S_CBRANCH_VCCZ %bb.1, implicit $vcc
+name: def_asm_use
+body: |
+  bb.0:
+    $vcc = S_MOV_B64 0
+    INLINEASM &"; s_load", sideeffect mayload attdialect
+    S_CBRANCH_VCCZ %bb.1, implicit $vcc
+  bb.1:
+    S_ENDPGM 0
+...

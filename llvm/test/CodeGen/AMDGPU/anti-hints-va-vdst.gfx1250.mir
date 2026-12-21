@@ -85,6 +85,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 1, $vgpr4, implicit $exec
     ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 2, killed $vgpr4, implicit $exec
     ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr10, 0, 0, implicit $exec
@@ -97,6 +98,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
@@ -129,6 +131,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr1 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; CHECK-NEXT: renamable $vgpr0 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; CHECK-NEXT: renamable $vgpr2 = BUFFER_LOAD_DWORD_OFFEN killed renamable $vgpr10, $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, 0, 0, 0, implicit $exec
@@ -141,6 +144,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr1 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr0 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr2 = BUFFER_LOAD_DWORD_OFFEN killed renamable $vgpr10, $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, 0, 0, 0, implicit $exec
@@ -173,6 +177,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr4_vgpr5 = V_PK_ADD_F32 8, killed $vgpr4_vgpr5, 8, killed $vgpr6_vgpr7, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr10, 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr4_vgpr5, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3
@@ -185,6 +190,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr4_vgpr5 = V_PK_ADD_F32 8, killed $vgpr0_vgpr1, 8, killed $vgpr2_vgpr3, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
     ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr10, 0, 0, implicit $exec
@@ -214,6 +220,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 1, $vgpr4, implicit $exec
     ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 2, killed $vgpr4, implicit $exec
     ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr61, 0, 0, implicit $exec
@@ -226,6 +233,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
@@ -254,6 +262,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 1, $vgpr4, implicit $exec
     ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 2, killed $vgpr4, implicit $exec
     ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr250, 0, 0, implicit $exec
@@ -266,6 +275,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
@@ -295,6 +305,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
@@ -308,6 +319,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
@@ -338,6 +350,7 @@ body:             |
     ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
@@ -351,6 +364,7 @@ body:             |
     ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
     ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0_VmVsrc_0
     ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
     ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
     ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0

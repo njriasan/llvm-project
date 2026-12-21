@@ -19,6 +19,7 @@ define void @flat_load_RF(ptr %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %addr = load ptr, ptr %in
@@ -38,6 +39,7 @@ define void @flat_load_RF_as1(ptr %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %addr = load ptr addrspace(1), ptr %in
@@ -57,6 +59,7 @@ define void @flat_load_RF_as4(ptr %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %addr = load ptr addrspace(4), ptr %in
@@ -77,6 +80,7 @@ define void @flat_load_m_constraint(ptr %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %addr = load ptr, ptr %in
@@ -96,6 +100,7 @@ define void @flat_load_m_constraint_as1(ptr %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %addr = load ptr addrspace(1), ptr %in
@@ -115,6 +120,7 @@ define void @flat_load_m_constraint_as4(ptr %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %addr = load ptr addrspace(4), ptr %in
@@ -137,6 +143,7 @@ define void @flat_store_RF(ptr %in, ptr %in2) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
   %addr = load ptr, ptr %in
   %data = load i32, ptr %in2
@@ -157,6 +164,7 @@ define void @flat_store_RF_as1(ptr %in, ptr %in2) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
   %addr = load ptr addrspace(1), ptr %in
   %data = load i32, ptr %in2
@@ -177,6 +185,7 @@ define void @flat_store_RF_as4(ptr %in, ptr %in2) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
   %addr = load ptr addrspace(4), ptr %in
   %data = load i32, ptr %in2
@@ -197,6 +206,7 @@ define void @flat_store_m_constraint(ptr %in, ptr %in2) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
   %addr = load ptr, ptr %in
   %data = load i32, ptr %in2
@@ -217,6 +227,7 @@ define void @flat_store_m_constraint_as1(ptr %in, ptr %in2) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
   %addr = load ptr addrspace(1), ptr %in
   %data = load i32, ptr %in2
@@ -237,6 +248,7 @@ define void @flat_store_m_constraint_as4(ptr %in, ptr %in2) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
   %addr = load ptr addrspace(4), ptr %in
   %data = load i32, ptr %in2
@@ -273,6 +285,7 @@ define void @flat_load_RF_inreg(ptr inreg %in) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 entry:
   %a = call i32 asm sideeffect "flat_load_dword $0, $1", "=v,*^RF"(ptr elementtype(i32) %in)
