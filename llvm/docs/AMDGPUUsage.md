@@ -2051,19 +2051,31 @@ supported for the `amdgcn` target.
   the offset is a multiple of 4 bytes, and that the stride is a multiple of 4.
 
   The backend lowers a non-atomic `load` or `store` whose pointer the
-  function built itself, from one of the two constructions above. A
+  function built itself, from one of the two constructions above.
+  `llvm.amdgcn.buffer.strided.add.index` adds its `i32` operand to the
+  index component, and an ordinary `getelementptr` adds to the offset, in
+  either order. The access becomes a structured buffer instruction with
+  the index in `vindex` and the whole offset in `voffset`, even when the
+  index is zero, because setting `idxen` changes how the bounds check
+  reads the descriptor. The offset wraps on its own and never carries
+  into the index, so an access that runs past the end of a record is out
+  of bounds for that record rather than landing in the next one, subject
+  to the {ref}`out of bounds handling <amdgpu-fat-buffer-oob-handling>`
+  the module asked for.
+
+  The index addition wraps too, and it makes no promise that either the
+  old or the new index is in bounds. Bounds checking belongs to the
+  access, so asking the intrinsic for a record past the end of the buffer
+  is how a frontend says that the hardware should decide what happens. A
   {ref}`strided buffer marker <amdgpu-types-strided-buffer-marker>`
-  `llvm.structured.gep` with an `i32` index adds to the index component,
-  and an ordinary `getelementptr` adds to the offset, in either order. The
-  access becomes a structured buffer instruction with the index in
-  `vindex` and the whole offset in `voffset`, even when the index is zero,
-  because setting `idxen` changes how the bounds check reads the
-  descriptor. The offset wraps on its own and never carries into the
-  index, so an access that runs past the end of a record is out of bounds
-  for that record rather than landing in the next one, subject to the
-  {ref}`out of bounds handling <amdgpu-fat-buffer-oob-handling>` the module
-  asked for. Note that this doesn't relax what `llvm.structured.gep`
-  itself promises about its index being in bounds.
+  `llvm.structured.gep` also adds to the index, but it isn't a spelling of
+  the same thing: that intrinsic assumes its indices are in bounds, gives
+  poison for an out-of-bounds index into a nonzero-sized array, and only
+  lets the result access the indexed subobject. Those rules are useful
+  when a frontend really does mean a logical object, and they're exactly
+  what a robust buffer access can't promise. Metadata on a structured
+  GEP wouldn't fix this, since a pass may drop the metadata and keep the
+  stronger instruction.
 
   The rest of the address space isn't implemented yet, and a function that
   accesses memory through a strided pointer while also doing one of these
@@ -2903,6 +2915,11 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     This intrinsic has 1 operand:
 
     - Local pointer to the LDS barrier data.
+* - llvm.amdgcn.buffer.strided.add.index
+  - `ptr addrspace(9) (ptr addrspace(9), i32)`. Returns the pointer with
+    the `i32` added to its record index, leaving the descriptor and byte
+    offset unchanged. The addition wraps and neither index has to be in
+    bounds; see the buffer strided pointer description above.
 * - llvm.amdgcn.s.buffer.load
   - Deprecated. Takes its buffer resource as a `<4 x i32>`. Use
     `llvm.amdgcn.ptr.s.buffer.load`, which takes a `ptr addrspace(8)`
