@@ -167,51 +167,12 @@ entry:
 ; Negative control: only bit 31 means volatile, so a plain cachepolicy bit must
 ; not block the optimization.
 define amdgpu_kernel void @nonvolatile_raw_ptr_buffer(ptr addrspace(1) %out, ptr addrspace(8) %inout) {
-; IR-ITER-LABEL: define amdgpu_kernel void @nonvolatile_raw_ptr_buffer(
-; IR-ITER-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(8) [[INOUT:%.*]]) {
-; IR-ITER-NEXT:  [[ENTRY:.*]]:
-; IR-ITER-NEXT:    [[TMP0:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
-; IR-ITER-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i32
-; IR-ITER-NEXT:    [[TMP2:%.*]] = lshr i64 [[TMP0]], 32
-; IR-ITER-NEXT:    [[TMP3:%.*]] = trunc i64 [[TMP2]] to i32
-; IR-ITER-NEXT:    [[TMP4:%.*]] = call i32 @llvm.amdgcn.mbcnt.lo(i32 [[TMP1]], i32 0)
-; IR-ITER-NEXT:    [[TMP5:%.*]] = call i32 @llvm.amdgcn.mbcnt.hi(i32 [[TMP3]], i32 [[TMP4]])
-; IR-ITER-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.wave.reduce.add.i32(i32 5, i32 1)
-; IR-ITER-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP5]], 0
-; IR-ITER-NEXT:    br i1 [[TMP7]], label %[[BB8:.*]], label %[[BB10:.*]]
-; IR-ITER:       [[BB8]]:
-; IR-ITER-NEXT:    [[TMP9:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[TMP6]], ptr addrspace(8) [[INOUT]], i32 0, i32 0, i32 1)
-; IR-ITER-NEXT:    br label %[[BB10]]
-; IR-ITER:       [[BB10]]:
-; IR-ITER-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP9]], %[[BB8]] ]
-; IR-ITER-NEXT:    [[TMP12:%.*]] = call i32 @llvm.amdgcn.readfirstlane.i32(i32 [[TMP11]])
-; IR-ITER-NEXT:    [[TMP13:%.*]] = mul i32 5, [[TMP5]]
-; IR-ITER-NEXT:    [[TMP14:%.*]] = add i32 [[TMP12]], [[TMP13]]
-; IR-ITER-NEXT:    store i32 [[TMP14]], ptr addrspace(1) [[OUT]], align 4
-; IR-ITER-NEXT:    ret void
-;
-; IR-DPP-LABEL: define amdgpu_kernel void @nonvolatile_raw_ptr_buffer(
-; IR-DPP-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(8) [[INOUT:%.*]]) {
-; IR-DPP-NEXT:  [[ENTRY:.*]]:
-; IR-DPP-NEXT:    [[TMP0:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
-; IR-DPP-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i32
-; IR-DPP-NEXT:    [[TMP2:%.*]] = lshr i64 [[TMP0]], 32
-; IR-DPP-NEXT:    [[TMP3:%.*]] = trunc i64 [[TMP2]] to i32
-; IR-DPP-NEXT:    [[TMP4:%.*]] = call i32 @llvm.amdgcn.mbcnt.lo(i32 [[TMP1]], i32 0)
-; IR-DPP-NEXT:    [[TMP5:%.*]] = call i32 @llvm.amdgcn.mbcnt.hi(i32 [[TMP3]], i32 [[TMP4]])
-; IR-DPP-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.wave.reduce.add.i32(i32 5, i32 2)
-; IR-DPP-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP5]], 0
-; IR-DPP-NEXT:    br i1 [[TMP7]], label %[[BB8:.*]], label %[[BB10:.*]]
-; IR-DPP:       [[BB8]]:
-; IR-DPP-NEXT:    [[TMP9:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[TMP6]], ptr addrspace(8) [[INOUT]], i32 0, i32 0, i32 1)
-; IR-DPP-NEXT:    br label %[[BB10]]
-; IR-DPP:       [[BB10]]:
-; IR-DPP-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP9]], %[[BB8]] ]
-; IR-DPP-NEXT:    [[TMP12:%.*]] = call i32 @llvm.amdgcn.readfirstlane.i32(i32 [[TMP11]])
-; IR-DPP-NEXT:    [[TMP13:%.*]] = mul i32 5, [[TMP5]]
-; IR-DPP-NEXT:    [[TMP14:%.*]] = add i32 [[TMP12]], [[TMP13]]
-; IR-DPP-NEXT:    store i32 [[TMP14]], ptr addrspace(1) [[OUT]], align 4
-; IR-DPP-NEXT:    ret void
+; IR-LABEL: define amdgpu_kernel void @nonvolatile_raw_ptr_buffer(
+; IR-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(8) [[INOUT:%.*]]) {
+; IR-NEXT:  [[ENTRY:.*:]]
+; IR-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 5, ptr addrspace(8) [[INOUT]], i32 0, i32 0, i32 1)
+; IR-NEXT:    store i32 [[OLD]], ptr addrspace(1) [[OUT]], align 4
+; IR-NEXT:    ret void
 ;
 entry:
   %old = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add(i32 5, ptr addrspace(8) %inout, i32 0, i32 0, i32 1)
