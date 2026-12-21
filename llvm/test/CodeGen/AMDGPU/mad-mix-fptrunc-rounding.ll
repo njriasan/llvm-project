@@ -995,6 +995,247 @@ define <2 x half> @fptrunc_fma_to_v2f16_clamp_contract_nosnan(<2 x float> %a.arg
   ret <2 x half> %clamp
 }
 
+; A separate fmul and fadd keep the rounding between them. The mix
+; patterns only absorb the fptrunc, so without contract on both operations
+; the multiply stays separate (or becomes a separately rounded fmad on
+; targets with a mad instruction). Reassoc doesn't license the fusion,
+; and contract on only one operation isn't enough either.
+
+define half @fptrunc_fadd_fmul_to_f16(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fadd_fmul_to_f16:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fadd_fmul_to_f16:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-FMAMIX-LABEL: fptrunc_fadd_fmul_to_f16:
+; GFX9-FMAMIX:       ; %bb.0: ; %.entry
+; GFX9-FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-FMAMIX-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX9-FMAMIX-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX9-FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1100-LABEL: fptrunc_fadd_fmul_to_f16:
+; GFX1100:       ; %bb.0: ; %.entry
+; GFX1100-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1100-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1100-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1100-NEXT:    v_fma_mixlo_f16 v0, v0, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX1100-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul float %a, %b
+  %sum = fadd float %mul, %c
+  %cvt = fptrunc float %sum to half
+  ret half %cvt
+}
+
+define half @fptrunc_fadd_fmul_to_f16_reassoc(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fadd_fmul_to_f16_reassoc:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fadd_fmul_to_f16_reassoc:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-FMAMIX-LABEL: fptrunc_fadd_fmul_to_f16_reassoc:
+; GFX9-FMAMIX:       ; %bb.0: ; %.entry
+; GFX9-FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-FMAMIX-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX9-FMAMIX-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX9-FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1100-LABEL: fptrunc_fadd_fmul_to_f16_reassoc:
+; GFX1100:       ; %bb.0: ; %.entry
+; GFX1100-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1100-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1100-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1100-NEXT:    v_fma_mixlo_f16 v0, v0, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX1100-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul reassoc float %a, %b
+  %sum = fadd reassoc float %mul, %c
+  %cvt = fptrunc reassoc float %sum to half
+  ret half %cvt
+}
+
+; Contract on the fmul alone.
+define half @fptrunc_fadd_fmul_to_f16_contract_mul(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fadd_fmul_to_f16_contract_mul:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fadd_fmul_to_f16_contract_mul:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-FMAMIX-LABEL: fptrunc_fadd_fmul_to_f16_contract_mul:
+; GFX9-FMAMIX:       ; %bb.0: ; %.entry
+; GFX9-FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-FMAMIX-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX9-FMAMIX-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX9-FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1100-LABEL: fptrunc_fadd_fmul_to_f16_contract_mul:
+; GFX1100:       ; %bb.0: ; %.entry
+; GFX1100-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1100-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1100-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1100-NEXT:    v_fma_mixlo_f16 v0, v0, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX1100-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul contract float %a, %b
+  %sum = fadd float %mul, %c
+  %cvt = fptrunc float %sum to half
+  ret half %cvt
+}
+
+; Contract on the fadd alone.
+define half @fptrunc_fadd_fmul_to_f16_contract_add(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fadd_fmul_to_f16_contract_add:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fadd_fmul_to_f16_contract_add:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-FMAMIX-LABEL: fptrunc_fadd_fmul_to_f16_contract_add:
+; GFX9-FMAMIX:       ; %bb.0: ; %.entry
+; GFX9-FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-FMAMIX-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX9-FMAMIX-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX9-FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1100-LABEL: fptrunc_fadd_fmul_to_f16_contract_add:
+; GFX1100:       ; %bb.0: ; %.entry
+; GFX1100-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1100-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1100-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1100-NEXT:    v_fma_mixlo_f16 v0, v0, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX1100-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul float %a, %b
+  %sum = fadd contract float %mul, %c
+  %cvt = fptrunc float %sum to half
+  ret half %cvt
+}
+
+; Contract on both operations is what lets the combiners fuse them into
+; an fma before selection where the target prefers that form. The fptrunc
+; itself doesn't need a flag for the mix fold.
+
+define half @fptrunc_fadd_fmul_to_f16_contract(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fadd_fmul_to_f16_contract:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v2
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fadd_fmul_to_f16_contract:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; FMAMIX-LABEL: fptrunc_fadd_fmul_to_f16_contract:
+; FMAMIX:       ; %bb.0: ; %.entry
+; FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; FMAMIX-NEXT:    v_fma_mixlo_f16 v0, v0, v1, v2
+; FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul contract float %a, %b
+  %sum = fadd contract float %mul, %c
+  %cvt = fptrunc float %sum to half
+  ret half %cvt
+}
+
+; The same boundary for an fsub of a separate fmul.
+
+define half @fptrunc_fsub_fmul_to_f16(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fsub_fmul_to_f16:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mad_f32 v0, -v0, v1, v2
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fsub_fmul_to_f16:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, -v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-FMAMIX-LABEL: fptrunc_fsub_fmul_to_f16:
+; GFX9-FMAMIX:       ; %bb.0: ; %.entry
+; GFX9-FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-FMAMIX-NEXT:    v_mad_f32 v0, -v0, v1, v2
+; GFX9-FMAMIX-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; GFX9-FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1100-LABEL: fptrunc_fsub_fmul_to_f16:
+; GFX1100:       ; %bb.0: ; %.entry
+; GFX1100-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1100-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1100-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1100-NEXT:    v_fma_mixlo_f16 v0, -v0, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX1100-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul float %a, %b
+  %sum = fsub float %c, %mul
+  %cvt = fptrunc float %sum to half
+  ret half %cvt
+}
+
+define half @fptrunc_fsub_fmul_to_f16_contract(float %a, float %b, float %c) #0 {
+; GFX803-LABEL: fptrunc_fsub_fmul_to_f16_contract:
+; GFX803:       ; %bb.0: ; %.entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    v_mad_f32 v0, -v0, v1, v2
+; GFX803-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: fptrunc_fsub_fmul_to_f16_contract:
+; GFX900:       ; %bb.0: ; %.entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_mad_mixlo_f16 v0, -v0, v1, v2
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; FMAMIX-LABEL: fptrunc_fsub_fmul_to_f16_contract:
+; FMAMIX:       ; %bb.0: ; %.entry
+; FMAMIX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; FMAMIX-NEXT:    v_fma_mixlo_f16 v0, -v0, v1, v2
+; FMAMIX-NEXT:    s_setpc_b64 s[30:31]
+.entry:
+  %mul = fmul contract float %a, %b
+  %sum = fsub contract float %c, %mul
+  %cvt = fptrunc float %sum to half
+  ret half %cvt
+}
+
 ; The f32 result is kept, so this selects the f32 destination form of the mix
 ; instruction.
 define float @fmul_to_f32_neg_zero_addend(half %a, float %b) #0 {

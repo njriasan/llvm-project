@@ -234,6 +234,126 @@ define <2 x bfloat> @fptrunc_fma_to_bf16_hi_contract(float %a, float %b, float %
   ret <2 x bfloat> %v1
 }
 
+; A separate fmul and fadd keep the rounding between them. The mix
+; patterns only absorb the fptrunc: reassoc doesn't license fusing the
+; multiply into the addition, and contract on only one operation isn't
+; enough either.
+
+define bfloat @fptrunc_fadd_fmul_to_bf16(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fadd_fmul_to_bf16:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, v0, 1.0, v2 op_sel:[0,1,0] op_sel_hi:[0,1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul float %a, %b
+  %sum = fadd float %mul, %c
+  %cvt = fptrunc float %sum to bfloat
+  ret bfloat %cvt
+}
+
+define bfloat @fptrunc_fadd_fmul_to_bf16_reassoc(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fadd_fmul_to_bf16_reassoc:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, v0, 1.0, v2 op_sel:[0,1,0] op_sel_hi:[0,1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul reassoc float %a, %b
+  %sum = fadd reassoc float %mul, %c
+  %cvt = fptrunc reassoc float %sum to bfloat
+  ret bfloat %cvt
+}
+
+; Contract on the fmul alone.
+define bfloat @fptrunc_fadd_fmul_to_bf16_contract_mul(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fadd_fmul_to_bf16_contract_mul:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, v0, 1.0, v2 op_sel:[0,1,0] op_sel_hi:[0,1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul contract float %a, %b
+  %sum = fadd float %mul, %c
+  %cvt = fptrunc float %sum to bfloat
+  ret bfloat %cvt
+}
+
+; Contract on the fadd alone.
+define bfloat @fptrunc_fadd_fmul_to_bf16_contract_add(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fadd_fmul_to_bf16_contract_add:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, v0, 1.0, v2 op_sel:[0,1,0] op_sel_hi:[0,1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul float %a, %b
+  %sum = fadd contract float %mul, %c
+  %cvt = fptrunc float %sum to bfloat
+  ret bfloat %cvt
+}
+
+; Contract on both operations lets the combiners form an fma before
+; selection. The fptrunc itself doesn't need a flag for the mix fold.
+
+define bfloat @fptrunc_fadd_fmul_to_bf16_contract(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fadd_fmul_to_bf16_contract:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, v0, v1, v2
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul contract float %a, %b
+  %sum = fadd contract float %mul, %c
+  %cvt = fptrunc float %sum to bfloat
+  ret bfloat %cvt
+}
+
+; The same boundary for an fsub of a separate fmul.
+
+define bfloat @fptrunc_fsub_fmul_to_bf16(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fsub_fmul_to_bf16:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, -v0, 1.0, v2 op_sel:[0,1,0] op_sel_hi:[0,1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul float %a, %b
+  %sum = fsub float %c, %mul
+  %cvt = fptrunc float %sum to bfloat
+  ret bfloat %cvt
+}
+
+define bfloat @fptrunc_fsub_fmul_to_bf16_contract(float %a, float %b, float %c) #0 {
+; GFX1250-LABEL: fptrunc_fsub_fmul_to_bf16_contract:
+; GFX1250:       ; %bb.0: ; %.entry
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_fma_mixlo_bf16 v0, -v0, v1, v2
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+.entry:
+  %mul = fmul contract float %a, %b
+  %sum = fsub contract float %c, %mul
+  %cvt = fptrunc float %sum to bfloat
+  ret bfloat %cvt
+}
+
 ; The f32 result is kept, so this selects the f32 destination form of the mix
 ; instruction.
 define float @fmul_to_f32_neg_zero_addend(bfloat %a, float %b) #0 {
