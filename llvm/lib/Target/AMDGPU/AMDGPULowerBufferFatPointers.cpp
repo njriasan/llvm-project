@@ -8,7 +8,10 @@
 //
 // This pass lowers operations on buffer fat pointers (addrspace 7) to
 // operations on buffer resources (addrspace 8) and is needed for correct
-// codegen.
+// codegen. It also lowers the non-atomic loads and stores it understands
+// on buffer strided pointers (addrspace 9), which share the contents
+// legalizer but not, yet, the type remapping described below; see the
+// comment where that lowering lives.
 //
 // # Background
 //
@@ -873,6 +876,14 @@ LegalizeBufferContentTypesVisitor::analyzeOobProperties(Value *Ptr, Type *Ty,
   if (ST->hasRelaxedBufferOOBMode())
     return OobProperties(true, true);
 
+  // The analysis below compares a byte offset against num_records. That
+  // field counts records, not bytes, for a strided pointer, and the
+  // relevant bound for the offset is the stride in the descriptor, which
+  // usually isn't known here. Keep the strict splitting.
+  if (Ptr->getType()->getPointerAddressSpace() ==
+      AMDGPUAS::BUFFER_STRIDED_POINTER)
+    return Result;
+
   if (!SE)
     return Result;
   if (!SE->isSCEVable(Ptr->getType()))
@@ -1060,9 +1071,16 @@ void LegalizeBufferContentTypesVisitor::getVecSlices(
     return false;
   };
   while (Index < TotalElems) {
-    TrySlice(ElemsPer4Words, 128) || TrySlice(ElemsPer3Words, 96) ||
+    if (TrySlice(ElemsPer4Words, 128) || TrySlice(ElemsPer3Words, 96) ||
         TrySlice(ElemsPer2Words, 64) || TrySlice(ElemsPerWord, 32) ||
-        TrySlice(ElemsPerShort, 16) || TrySlice(ElemsPerByte, 8);
+        TrySlice(ElemsPerShort, 16) || TrySlice(ElemsPerByte, 8))
+      continue;
+    // A vector of pointers can't be cut below one pointer, however
+    // narrow the alignment wants the accesses to be, and scalars
+    // aren't split for strict bounds checking anyway. Take one at a
+    // time rather than looping here forever.
+    Slices.push_back(VecSlice{/*Index=*/Index, /*Length=*/1});
+    ++Index;
   }
 }
 
@@ -1225,7 +1243,11 @@ bool LegalizeBufferContentTypesVisitor::visitLoadImpl(
 }
 
 bool LegalizeBufferContentTypesVisitor::visitLoadInst(LoadInst &LI) {
-  if (LI.getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER)
+  // Strided atomics aren't lowered yet, so don't split them into pieces
+  // the diagnostic would then have to describe.
+  if (LI.getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER &&
+      !(LI.getPointerAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER &&
+        !LI.isAtomic()))
     return false;
 
   SmallVector<uint32_t> AggIdxs;
@@ -1342,7 +1364,9 @@ std::pair<bool, bool> LegalizeBufferContentTypesVisitor::visitStoreImpl(
 }
 
 bool LegalizeBufferContentTypesVisitor::visitStoreInst(StoreInst &SI) {
-  if (SI.getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER)
+  if (SI.getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER &&
+      !(SI.getPointerAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER &&
+        !SI.isAtomic()))
     return false;
   IRB.SetInsertPoint(&SI);
   SmallVector<uint32_t> AggIdxs;
@@ -1371,6 +1395,10 @@ bool LegalizeBufferContentTypesVisitor::visitAddrSpaceCastInst(
 bool LegalizeBufferContentTypesVisitor::visitIntrinsicInst(IntrinsicInst &II) {
   if (II.getIntrinsicID() != Intrinsic::amdgcn_make_buffer_rsrc)
     return false;
+  // See analyzeOobProperties: num_records isn't a byte extent here.
+  if (II.getType()->getPointerAddressSpace() ==
+      AMDGPUAS::BUFFER_STRIDED_POINTER)
+    return false;
   ZeroBasePointerToNumRecords.insert({&II, II.getOperand(2)});
   return false;
 }
@@ -1385,6 +1413,372 @@ bool LegalizeBufferContentTypesVisitor::processFunction(Function &F,
   }
   ZeroBasePointerToNumRecords.clear();
   this->SE = nullptr;
+  return Changed;
+}
+
+//===----------------------------------------------------------------------===//
+// Buffer strided pointers (address space 9)
+//
+// This is deliberately much narrower than the addrspace(7) lowering
+// below. A strided pointer is a descriptor, a 32-bit byte offset and a
+// 32-bit record index, and we only lower a non-atomic load or store
+// whose pointer the function built itself: an addrspacecast from a
+// buffer resource, or llvm.amdgcn.make.buffer.rsrc returning
+// addrspace(9), followed by ordinary getelementptr instructions for
+// the offset and llvm.structured.gep over an array of
+// amdgpu.stridemark for the index. The access becomes the structured
+// buffer intrinsic, with the index in the vindex argument and the
+// offset in voffset, so the hardware does the record bounds checking
+// and the offset never carries into the index.
+//
+// Everything that would make us commit to more of the address space
+// than that still gets a diagnostic. In particular, we don't remap
+// addrspace(9) in function signatures, aggregates or memory, because
+// the bit order of the three components in an integer or in memory
+// isn't documented yet, and we don't handle phi nodes, selects,
+// atomics or memory intrinsics. Extending the type remapping below to
+// three components is the natural way to get those, once those
+// questions are settled; nothing here should get in its way.
+//===----------------------------------------------------------------------===//
+
+[[noreturn]] static void reportUnsupportedStridedPtr() {
+  reportFatalUsageError(
+      "unsupported buffer strided pointer (address space 9) operation; "
+      "only non-atomic loads and stores through pointers built in the "
+      "function from a buffer resource are supported yet");
+}
+
+static bool isBufferStridedPtr(Type *Ty) {
+  auto *PT = dyn_cast<PointerType>(Ty);
+  return PT && PT->getAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER;
+}
+
+static bool hasBufferStridedMemoryAccess(Function &F) {
+  for (Instruction &I : instructions(F)) {
+    Value *Ptr = nullptr;
+    if (auto *LI = dyn_cast<LoadInst>(&I))
+      Ptr = LI->getPointerOperand();
+    else if (auto *SI = dyn_cast<StoreInst>(&I))
+      Ptr = SI->getPointerOperand();
+    else if (auto *AI = dyn_cast<AtomicRMWInst>(&I))
+      Ptr = AI->getPointerOperand();
+    else if (auto *AI = dyn_cast<AtomicCmpXchgInst>(&I))
+      Ptr = AI->getPointerOperand();
+    else if (auto *MI = dyn_cast<MemIntrinsic>(&I))
+      Ptr = MI->getRawDest();
+    if (Ptr && containsBufferStridedPtr(Ptr->getType()))
+      return true;
+    if (auto *MT = dyn_cast<MemTransferInst>(&I))
+      if (containsBufferStridedPtr(MT->getRawSource()->getType()))
+        return true;
+  }
+  return false;
+}
+
+// The contents legalizer above assumes fixed sizes, as it does for
+// addrspace(7). Say so first rather than asserting inside it.
+static void diagnoseUnlegalizableStridedContents(Function &F) {
+  std::function<bool(Type *)> Bad = [&](Type *Ty) {
+    if (isa<ScalableVectorType, TargetExtType>(Ty) || Ty->isTokenTy() ||
+        Ty->isVoidTy() || Ty->isLabelTy() || Ty->isMetadataTy())
+      return true;
+    return any_of(Ty->subtypes(), Bad);
+  };
+  for (Instruction &I : instructions(F)) {
+    Type *Ty = nullptr;
+    if (auto *LI = dyn_cast<LoadInst>(&I);
+        LI && !LI->isAtomic() &&
+        isBufferStridedPtr(LI->getPointerOperandType()))
+      Ty = LI->getType();
+    else if (auto *SI = dyn_cast<StoreInst>(&I);
+             SI && !SI->isAtomic() &&
+             isBufferStridedPtr(SI->getPointerOperandType()))
+      Ty = SI->getValueOperand()->getType();
+    if (Ty && Bad(Ty))
+      reportUnsupportedStridedPtr();
+  }
+}
+
+namespace {
+struct StridedPtrParts {
+  Value *Rsrc = nullptr;
+  Value *Off = nullptr;
+  Value *Idx = nullptr;
+};
+
+class LowerBufferStridedPointers {
+  IRBuilder<InstSimplifyFolder> IRB;
+  const DataLayout &DL;
+  DenseMap<Value *, StridedPtrParts> Parts;
+
+  static bool isStridemarkGEP(StructuredGEPInst &I);
+  bool isSupportedAccessType(Type *Ty);
+  bool isSupportedInstruction(Instruction &I);
+  std::optional<StridedPtrParts> getParts(Value *V);
+
+public:
+  LowerBufferStridedPointers(Module &M)
+      : IRB(M, InstSimplifyFolder(M.getDataLayout())), DL(M.getDataLayout()) {}
+  bool processFunction(Function &F);
+};
+} // namespace
+
+bool LowerBufferStridedPointers::isStridemarkGEP(StructuredGEPInst &I) {
+  if (!isBufferStridedPtr(I.getType()) ||
+      !isBufferStridedPtr(I.getPointerOperand()->getType()))
+    return false;
+  // No indices at all is the identity, whatever the element type says.
+  if (I.getNumIndices() == 0)
+    return true;
+  if (I.getNumIndices() != 1 ||
+      !I.getIndexOperand(0)->getType()->isIntegerTy(32))
+    return false;
+  auto *AT = dyn_cast<ArrayType>(I.getBaseType());
+  if (!AT)
+    return false;
+  auto *Mark = dyn_cast<TargetExtType>(AT->getElementType());
+  // The optional parameter records the stride when the frontend knows
+  // it. The descriptor carries the same stride and the instruction
+  // reads it from there, so the marker doesn't change the lowering,
+  // and a stride of zero still wants the index field used.
+  return Mark && Mark->getName() == "amdgpu.stridemark";
+}
+
+bool LowerBufferStridedPointers::isSupportedAccessType(Type *Ty) {
+  // This runs after the contents legalizer, so anything it couldn't
+  // turn into a scalar or a fixed vector of at most 128 bits, and
+  // anything carrying a buffer pointer of our own, has no structured
+  // buffer intrinsic to become.
+  if (containsBufferStridedPtr(Ty))
+    return false;
+  TypeSize Size = DL.getTypeSizeInBits(Ty);
+  if (!Size.isFixed() || Size.getFixedValue() == 0 ||
+      Size.getFixedValue() > 128)
+    return false;
+  if (auto *VT = dyn_cast<FixedVectorType>(Ty))
+    Ty = VT->getElementType();
+  if (auto *PT = dyn_cast<PointerType>(Ty))
+    return PT->getAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER;
+  if (Ty->isIntegerTy())
+    return true;
+  // fp128 has no buffer pattern in either selector; the legalizer
+  // turns the other odd floating point types into integers first.
+  return Ty->isFloatingPointTy() && !Ty->isFP128Ty() && !Ty->isPPC_FP128Ty();
+}
+
+bool LowerBufferStridedPointers::isSupportedInstruction(Instruction &I) {
+  if (!containsBufferStridedPtr(I.getType()) &&
+      none_of(I.operands(), [](const Use &U) {
+        return containsBufferStridedPtr(U.get()->getType());
+      }))
+    return true;
+  if (isa<DbgInfoIntrinsic>(I))
+    return true;
+  if (auto *Cast = dyn_cast<AddrSpaceCastInst>(&I))
+    return isBufferStridedPtr(Cast->getType()) &&
+           Cast->getSrcAddressSpace() == AMDGPUAS::BUFFER_RESOURCE &&
+           !isa<VectorType>(Cast->getPointerOperand()->getType());
+  if (auto *GEP = dyn_cast<GetElementPtrInst>(&I))
+    return isBufferStridedPtr(GEP->getType()) &&
+           isBufferStridedPtr(GEP->getPointerOperand()->getType());
+  if (auto *SGEP = dyn_cast<StructuredGEPInst>(&I))
+    return isStridemarkGEP(*SGEP);
+  if (auto *II = dyn_cast<IntrinsicInst>(&I);
+      II && II->getIntrinsicID() == Intrinsic::amdgcn_make_buffer_rsrc) {
+    Type *BaseTy = II->getArgOperand(0)->getType();
+    return isBufferStridedPtr(II->getType()) &&
+           !containsBufferStridedPtr(BaseTy) && !isBufferFatPtrOrVector(BaseTy);
+  }
+  if (auto *LI = dyn_cast<LoadInst>(&I))
+    return isBufferStridedPtr(LI->getPointerOperandType()) && !LI->isAtomic() &&
+           isSupportedAccessType(LI->getType());
+  if (auto *SI = dyn_cast<StoreInst>(&I))
+    return isBufferStridedPtr(SI->getPointerOperandType()) && !SI->isAtomic() &&
+           isSupportedAccessType(SI->getValueOperand()->getType());
+  return false;
+}
+
+std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
+  using namespace llvm::PatternMatch;
+  auto Found = Parts.find(V);
+  if (Found != Parts.end())
+    return Found->second;
+
+  StridedPtrParts Result;
+  if (isa<ConstantPointerNull>(V)) {
+    Result = {ConstantPointerNull::get(IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE)),
+              IRB.getInt32(0), IRB.getInt32(0)};
+    return Parts[V] = Result;
+  }
+  auto *I = dyn_cast<Instruction>(V);
+  if (!I)
+    return std::nullopt;
+
+  // New instructions go at the definition they come from, so a part
+  // computed for one access also dominates every other access through
+  // the same pointer.
+  IRB.SetInsertPoint(I->getParent(), I->getIterator());
+  IRB.SetCurrentDebugLocation(I->getDebugLoc());
+
+  if (auto *Cast = dyn_cast<AddrSpaceCastInst>(I)) {
+    Result = {Cast->getPointerOperand(), IRB.getInt32(0), IRB.getInt32(0)};
+  } else if (auto *II = dyn_cast<IntrinsicInst>(I);
+             II && II->getIntrinsicID() == Intrinsic::amdgcn_make_buffer_rsrc) {
+    Value *Base = II->getArgOperand(0);
+    Value *NumRecords = II->getArgOperand(2);
+    Value *Rsrc = IRB.CreateIntrinsic(
+        Intrinsic::amdgcn_make_buffer_rsrc,
+        {IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE), Base->getType(),
+         NumRecords->getType()},
+        {Base, II->getArgOperand(1), NumRecords, II->getArgOperand(3)}, {},
+        I->getName() + ".rsrc");
+    cast<Instruction>(Rsrc)->copyMetadata(*I);
+    Result = {Rsrc, IRB.getInt32(0), IRB.getInt32(0)};
+  } else if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
+    auto Base = getParts(GEP->getPointerOperand());
+    if (!Base)
+      return std::nullopt;
+    Result = *Base;
+    // getParts moved the insertion point to the base definition.
+    IRB.SetInsertPoint(I->getParent(), I->getIterator());
+    IRB.SetCurrentDebugLocation(I->getDebugLoc());
+    Value *OffAccum = emitGEPOffset(&IRB, DL, GEP);
+    if (!match(OffAccum, m_Zero())) {
+      bool HasNonNegativeOff = false;
+      if (auto *CI = dyn_cast<ConstantInt>(OffAccum))
+        HasNonNegativeOff = !CI->isNegative();
+      // The offset wraps on its own, exactly as it does for
+      // addrspace(7); it doesn't borrow from or carry into the index.
+      if (match(Result.Off, m_Zero())) {
+        Result.Off = OffAccum;
+      } else {
+        Result.Off = IRB.CreateAdd(
+            Result.Off, OffAccum, I->getName() + ".off",
+            /*hasNUW=*/GEP->hasNoUnsignedWrap() ||
+                (GEP->hasNoUnsignedSignedWrap() && HasNonNegativeOff),
+            /*hasNSW=*/false);
+        if (auto *NewOff = dyn_cast<Instruction>(Result.Off))
+          NewOff->copyMetadata(*I);
+      }
+    }
+  } else if (auto *SGEP = dyn_cast<StructuredGEPInst>(I)) {
+    auto Base = getParts(SGEP->getPointerOperand());
+    if (!Base)
+      return std::nullopt;
+    Result = *Base;
+    if (SGEP->getNumIndices() == 0)
+      return Parts[V] = Result;
+    IRB.SetInsertPoint(I->getParent(), I->getIterator());
+    IRB.SetCurrentDebugLocation(I->getDebugLoc());
+    Value *Index = SGEP->getIndexOperand(0);
+    if (!match(Index, m_Zero()))
+      Result.Idx =
+          match(Result.Idx, m_Zero())
+              ? Index
+              : IRB.CreateAdd(Result.Idx, Index, I->getName() + ".idx");
+  } else {
+    return std::nullopt;
+  }
+  return Parts[V] = Result;
+}
+
+bool LowerBufferStridedPointers::processFunction(Function &F) {
+  // emitGEPOffset works in the index type, and the components below
+  // are 32 bits each, so a data layout that says otherwise isn't one
+  // we can lower.
+  if (DL.getIndexSizeInBits(AMDGPUAS::BUFFER_STRIDED_POINTER) != 32)
+    reportUnsupportedStridedPtr();
+
+  // Check the whole function before touching it. Lowering the access
+  // we understand and leaving a comparison or a phi node on the same
+  // pointer behind would trade a clean diagnostic for an assertion in
+  // instruction selection.
+  SmallVector<Instruction *> Originals(
+      llvm::make_pointer_range(instructions(F)));
+  SmallVector<Instruction *> Chain;
+  for (Instruction *I : Originals) {
+    if (!isSupportedInstruction(*I))
+      reportUnsupportedStridedPtr();
+    if (isBufferStridedPtr(I->getType()) ||
+        (isa<DbgInfoIntrinsic>(I) && any_of(I->operands(), [](const Use &U) {
+           return containsBufferStridedPtr(U.get()->getType());
+         })))
+      Chain.push_back(I);
+  }
+
+  bool Changed = false;
+  for (Instruction *I : Originals) {
+    Value *Ptr = nullptr;
+    Value *Data = nullptr;
+    Type *Ty = nullptr;
+    Align Alignment(1);
+    bool IsVolatile = false;
+    if (auto *LI = dyn_cast<LoadInst>(I)) {
+      Ptr = LI->getPointerOperand();
+      Ty = LI->getType();
+      Alignment = LI->getAlign();
+      IsVolatile = LI->isVolatile();
+    } else if (auto *SI = dyn_cast<StoreInst>(I)) {
+      Ptr = SI->getPointerOperand();
+      Data = SI->getValueOperand();
+      Ty = Data->getType();
+      Alignment = SI->getAlign();
+      IsVolatile = SI->isVolatile();
+    } else {
+      continue;
+    }
+    if (!isBufferStridedPtr(Ptr->getType()))
+      continue;
+    auto MaybeParts = getParts(Ptr);
+    if (!MaybeParts)
+      reportUnsupportedStridedPtr();
+
+    IRB.SetInsertPoint(I->getParent(), I->getIterator());
+    IRB.SetCurrentDebugLocation(I->getDebugLoc());
+    SmallVector<Value *, 6> Args;
+    if (Data)
+      Args.push_back(Data);
+    Args.push_back(MaybeParts->Rsrc);
+    Args.push_back(MaybeParts->Idx);
+    Args.push_back(MaybeParts->Off);
+    // soffset stays zero for the same reason it does for
+    // addrspace(7): the whole offset belongs in the bounds check,
+    // and we don't know which part of it is uniform.
+    Args.push_back(IRB.getInt32(0));
+    Args.push_back(IRB.getInt32(IsVolatile ? AMDGPU::CPol::VOLATILE : 0));
+    CallInst *Call = IRB.CreateIntrinsicWithoutFolding(
+        Data ? Intrinsic::amdgcn_struct_ptr_buffer_store
+             : Intrinsic::amdgcn_struct_ptr_buffer_load,
+        Ty, Args);
+    Call->copyMetadata(*I);
+    // Alignment on a strided pointer already constrains the base, the
+    // offset and the stride, which is what the intrinsic wants too.
+    Call->addParamAttr(Data ? 1 : 0,
+                       Attribute::getWithAlignment(F.getContext(), Alignment));
+    Call->takeName(I);
+    I->replaceAllUsesWith(Call);
+    I->eraseFromParent();
+    Changed = true;
+  }
+
+  // The pointers themselves have no users left, and selection can't
+  // cope with even a dead one, so take the chain out from the leaves
+  // inward. Debug intrinsics on a strided pointer go with it; we
+  // don't describe the components as fragments the way addrspace(7)
+  // does.
+  DenseSet<Instruction *> ChainSet(Chain.begin(), Chain.end());
+  SmallVector<Instruction *> Worklist(Chain);
+  while (!Worklist.empty()) {
+    Instruction *I = Worklist.pop_back_val();
+    if (!ChainSet.contains(I) || !I->use_empty())
+      continue;
+    ChainSet.erase(I);
+    for (Value *Op : I->operand_values())
+      if (auto *OpI = dyn_cast<Instruction>(Op); OpI && ChainSet.contains(OpI))
+        Worklist.push_back(OpI);
+    I->eraseFromParent();
+  }
+  Parts.clear();
   return Changed;
 }
 
@@ -1984,7 +2378,7 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
                                          Type *Ty, Align Alignment,
                                          AtomicOrdering Order, bool IsVolatile,
                                          SyncScope::ID SSID) {
-  IRB.SetInsertPoint(I);
+  IRB.SetInsertPoint(I->getParent(), I->getIterator());
 
   auto [Rsrc, Off] = getPtrParts(Ptr);
   SmallVector<Value *, 5> Args;
@@ -2822,17 +3216,17 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
 
   LLVMContext &Ctx = M.getContext();
 
-  // Buffer strided pointers have a documented layout but no lowering.
-  // Say so here, where the fat-pointer lowering would have handled them,
-  // instead of letting instruction selection assert on a 192-bit pointer.
-  // Only a memory access in a function the backend can emit needs the
-  // diagnostic: an ignored parameter, an available_externally body, and a
-  // strided pointer in data all compile today.
+  // Only a strided memory access in a function the backend can emit
+  // needs lowering, or the diagnostic for the forms we don't lower
+  // yet: an ignored parameter, an available_externally body that
+  // nothing calls, and a strided pointer in data all compile today.
+  // An internal function whose address is taken does get emitted, so
+  // direct calls aren't the whole story.
   SmallPtrSet<Function *, 8> Reachable;
   SmallVector<Function *, 8> Worklist;
   for (Function &F : M.functions())
     if (!F.isDeclaration() && !F.hasAvailableExternallyLinkage() &&
-        !F.hasInternalLinkage())
+        (!F.hasInternalLinkage() || F.hasAddressTaken()))
       Worklist.push_back(&F);
   while (!Worklist.empty()) {
     Function *F = Worklist.pop_back_val();
@@ -2843,27 +3237,6 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
         if (Function *Callee = CB->getCalledFunction())
           Worklist.push_back(Callee);
   }
-  for (Function *F : Reachable)
-    for (Instruction &I : instructions(*F)) {
-      Value *Ptr = nullptr;
-      if (auto *LI = dyn_cast<LoadInst>(&I))
-        Ptr = LI->getPointerOperand();
-      else if (auto *SI = dyn_cast<StoreInst>(&I))
-        Ptr = SI->getPointerOperand();
-      else if (auto *AI = dyn_cast<AtomicRMWInst>(&I))
-        Ptr = AI->getPointerOperand();
-      else if (auto *AI = dyn_cast<AtomicCmpXchgInst>(&I))
-        Ptr = AI->getPointerOperand();
-      else if (auto *MI = dyn_cast<MemIntrinsic>(&I))
-        Ptr = MI->getRawDest();
-      if (Ptr && containsBufferStridedPtr(Ptr->getType()))
-        reportFatalUsageError(
-            "buffer strided pointers (address space 9) are not supported yet");
-      if (auto *MT = dyn_cast<MemTransferInst>(&I))
-        if (containsBufferStridedPtr(MT->getRawSource()->getType()))
-          reportFatalUsageError("buffer strided pointers (address space 9) "
-                                "are not supported yet");
-    }
 
   BufferFatPtrToStructTypeMap StructTM(DL);
   BufferFatPtrToIntTypeMap IntTM(DL);
@@ -2923,16 +3296,27 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
 
   StoreFatPtrsAsIntsAndExpandMemcpyVisitor MemOpsRewrite(&IntTM, M);
   LegalizeBufferContentTypesVisitor BufferContentsTypeRewrite(M, &TM);
+  LowerBufferStridedPointers StridedRewrite(M);
   for (Function &F : M.functions()) {
     bool InterfaceChange = hasFatPointerInterface(F, &StructTM);
     bool BodyChanges = containsBufferFatPointers(F, &StructTM);
     const TargetTransformInfo *TTI = GetTTI(F);
     ScalarEvolution *SE = GetSE(F);
     Changed |= MemOpsRewrite.processFunction(F, TTI, SE);
-    if (InterfaceChange || BodyChanges) {
+    // Strided accesses share the contents legalizer, since a
+    // structured buffer intrinsic takes the same data types as a raw
+    // one, and they have to be gone before the addrspace(7) type
+    // remapping starts rewriting the function around them.
+    bool StridedAccess =
+        Reachable.contains(&F) && hasBufferStridedMemoryAccess(F);
+    if (StridedAccess)
+      diagnoseUnlegalizableStridedContents(F);
+    if (InterfaceChange || BodyChanges)
       NeedsRemap.push_back(std::make_pair(&F, InterfaceChange));
+    if (InterfaceChange || BodyChanges || StridedAccess)
       Changed |= BufferContentsTypeRewrite.processFunction(F, SE);
-    }
+    if (StridedAccess)
+      Changed |= StridedRewrite.processFunction(F);
   }
   if (NeedsRemap.empty())
     return Changed;
