@@ -181,7 +181,11 @@ class is_canonicalized_2<SDPatternOperator op> : PatFrag<
     const SITargetLowering *TLI = static_cast<const SITargetLowering *>(
       MF.getSubtarget().getTargetLowering());
 
-    return TLI->isCanonicalized(MI.getOperand(1).getReg(), MF) &&
+    // The only user packs f16, and v_pack_b32_f16 canonicalizes its
+    // inputs as f16. GlobalISel types tell bf16 apart, so say so here
+    // rather than letting a bf16 build_vector match.
+    return MRI.getType(MI.getOperand(0).getReg()).getScalarType().isFloat16() &&
+      TLI->isCanonicalized(MI.getOperand(1).getReg(), MF) &&
       TLI->isCanonicalized(MI.getOperand(2).getReg(), MF);
   }];
 }
