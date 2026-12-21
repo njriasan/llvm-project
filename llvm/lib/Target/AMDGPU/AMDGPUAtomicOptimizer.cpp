@@ -221,8 +221,11 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
   case AtomicRMWInst::Min:
   case AtomicRMWInst::UMax:
   case AtomicRMWInst::UMin:
-  case AtomicRMWInst::FAdd:
-  case AtomicRMWInst::FSub:
+  // Folding fadd or fsub reassociates the additions in registers.
+  // Nondeterministic ordering doesn't allow that: a wave of quarter-ulp
+  // addends can round away one atomic at a time under every serialization,
+  // while the folded sum survives. AtomicRMWInst carries no fast-math
+  // flags, so there's no reassoc permission to check either.
   case AtomicRMWInst::FMax:
   case AtomicRMWInst::FMin:
     break;
