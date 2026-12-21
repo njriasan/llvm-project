@@ -2051,9 +2051,9 @@ supported for the `amdgcn` target.
   a buffer strided pointer, this means that the base pointer is `align(4)`, that
   the offset is a multiple of 4 bytes, and that the stride is a multiple of 4.
 
-  The backend lowers a `load`, `store`, `atomicrmw` or `cmpxchg` whose
-  pointer the function built itself, from one of the two constructions
-  above.
+  The backend lowers a `load`, `store`, `atomicrmw` or `cmpxchg`
+  through a strided pointer, whether the function built it from one of
+  the two constructions above or received it.
   `llvm.amdgcn.buffer.strided.add.index` adds its `i32` operand to the
   index component, and an ordinary `getelementptr` adds to the offset, in
   either order. The access becomes a structured buffer instruction with
@@ -2101,12 +2101,21 @@ supported for the `amdgcn` target.
   so two records of one buffer at the same offset compare equal, as do
   two different buffers. The offset and the record index can't both fit
   in a 32-bit index type, and a frontend that wants to tell records apart
-  has to compare the indices it computed. The rest of the address space
-  isn't implemented yet, and a function that accesses memory through a
-  strided pointer while also doing one of these things gets a diagnostic
-  instead: taking or returning a strided pointer, moving one through
-  memory or an aggregate, memory intrinsics, and wider conversions to or
-  from integers.
+  has to compare the indices it computed.
+
+  In a signature or an aggregate, a strided pointer becomes
+  `{ ptr addrspace(8), i32, i32 }`, holding the descriptor, the offset
+  and then the index. Arguments, returns, direct and indirect calls in
+  the module, and aggregates in registers all use that one shape, so a
+  caller and a callee can't disagree about it. The shape is a register
+  and calling convention choice rather than a byte layout, though, and
+  memory is where the implementation stops: a strided pointer in
+  memory, in an entry point signature (whose arguments arrive in
+  memory), in a `byval` argument or in a vector gets a diagnostic, as
+  do memory intrinsics and wider conversions to or from integers.
+  Deciding where the descriptor and index sit in bytes is what would
+  let those work, and that decision belongs to whoever defines the
+  kernel argument ABI.
 
 **VGPR**
 
