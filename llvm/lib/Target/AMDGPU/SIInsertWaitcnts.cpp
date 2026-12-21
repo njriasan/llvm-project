@@ -315,7 +315,7 @@ protected:
           HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE | HWEvents::SCC_WRITE,
           HWEvents::VMEM_GROUP | HWEvents::SMEM_GROUP,
           HWEvents::ASYNC_WRITE | HWEvents::ASYNC_READ,
-          HWEvents::TENSOR_ACCESS,
+          HWEvents::TENSOR_READ | HWEvents::TENSOR_WRITE,
           HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_DPMACC_READ |
               HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_XDL_READ,
           HWEvents::VGPR_CSMACC_WRITE | HWEvents::VGPR_DPMACC_WRITE |
