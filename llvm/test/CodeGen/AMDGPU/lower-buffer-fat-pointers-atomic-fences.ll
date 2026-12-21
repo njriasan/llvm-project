@@ -38,7 +38,7 @@ define i32 @rmw_acq_rel_av_none(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release, !mmra [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 1, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0), !mmra [[META0]]
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META1]]
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META0]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = atomicrmw add ptr addrspace(7) %p, i32 1 syncscope("agent") acq_rel, align 4, !mmra !0
@@ -52,7 +52,7 @@ define { i32, i1 } @cmpxchg_acq_rel_av_none(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release, !mmra [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 1, i32 0, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0), !mmra [[META0]]
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META1]]
+; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META0]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue { i32, i1 } poison, i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertvalue { i32, i1 } [[TMP1]], i1 [[TMP2]], 1
@@ -142,7 +142,7 @@ define i32 @rmw_seq_cst(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 1, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META2]]
+; CHECK-NEXT:    fence syncscope("agent") acquire
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
   %v = atomicrmw add ptr addrspace(7) %p, i32 1 syncscope("agent") seq_cst, align 4
@@ -156,7 +156,7 @@ define { i32, i1 } @cmpxchg_seq_cst(ptr addrspace(7) inreg %p) {
 ; CHECK-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; CHECK-NEXT:    fence syncscope("agent") release
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.cmpswap.i32(i32 1, i32 0, ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; CHECK-NEXT:    fence syncscope("agent") acquire, !mmra [[META2]]
+; CHECK-NEXT:    fence syncscope("agent") acquire
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertvalue { i32, i1 } poison, i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[V]], 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertvalue { i32, i1 } [[TMP1]], i1 [[TMP2]], 1
