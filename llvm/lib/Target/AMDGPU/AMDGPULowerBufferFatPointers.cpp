@@ -1661,13 +1661,12 @@ static Intrinsic::ID getBufferAtomicRMWIntrinsic(AtomicRMWInst::BinOp Op,
 // the record bounds checking and the offset never carries into the
 // index.
 //
-// Everything else still gets a diagnostic. In particular, we don't
-// remap addrspace(9) in function signatures, aggregates or memory,
-// because the bit order of the descriptor and index in a wide integer
-// or in memory isn't documented yet, and we don't handle phi nodes,
-// selects or memory intrinsics. The offset is the address, though, so
-// a ptrmask or a ptrtoint no wider than it has a meaning already; the
-// partword atomic expansion needs both.
+// Phis, selects and freezes split per component, and comparisons see
+// the offset, which is the address. Everything else still gets a
+// diagnostic: we don't remap addrspace(9) in function signatures,
+// aggregates or memory, because the bit order of the descriptor and
+// index in a wide integer or in memory isn't documented yet, and we
+// don't handle memory intrinsics.
 //===----------------------------------------------------------------------===//
 
 [[noreturn]] static void reportUnsupportedStridedPtr() {
@@ -1721,6 +1720,7 @@ class LowerBufferStridedPointers {
   const TargetMachine *TM;
   const GCNSubtarget *ST = nullptr;
   DenseMap<Value *, StridedPtrParts> Parts;
+  SmallVector<PHINode *> ComponentPhis;
 
   static bool isStridemarkGEP(StructuredGEPInst &I);
   bool isSupportedAccessType(Type *Ty);
@@ -1867,6 +1867,16 @@ bool LowerBufferStridedPointers::isSupportedInstruction(Instruction &I) {
     return isBufferStridedPtr(PI->getPointerOperand()->getType()) &&
            PI->getType()->isIntegerTy() &&
            PI->getType()->getIntegerBitWidth() <= 32;
+  if (auto *PHI = dyn_cast<PHINode>(&I))
+    return isBufferStridedPtr(PHI->getType());
+  if (auto *SI = dyn_cast<SelectInst>(&I))
+    return isBufferStridedPtr(SI->getType());
+  if (auto *FI = dyn_cast<FreezeInst>(&I))
+    return isBufferStridedPtr(FI->getType());
+  if (auto *Cmp = dyn_cast<ICmpInst>(&I))
+    return isBufferStridedPtr(Cmp->getOperand(0)->getType());
+  if (auto *PA = dyn_cast<PtrToAddrInst>(&I))
+    return isBufferStridedPtr(PA->getPointerOperand()->getType());
   if (auto *LI = dyn_cast<LoadInst>(&I))
     return isBufferStridedPtr(LI->getPointerOperandType()) &&
            (LI->isAtomic()
@@ -1904,6 +1914,21 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
               IRB.getInt32(0), IRB.getInt32(0)};
     return Parts[V] = Result;
   }
+  if (isa<PoisonValue, UndefValue>(V)) {
+    // Each component keeps the flavor of the whole pointer.  A phi that
+    // merges poison on one edge has a poison descriptor, offset and
+    // index on that edge, and freezing one component later won't quietly
+    // fix up the others.
+    auto *C = cast<Constant>(V);
+    Type *RsrcTy = IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE);
+    Result = {isa<PoisonValue>(C) ? PoisonValue::get(RsrcTy)
+                                  : UndefValue::get(RsrcTy),
+              isa<PoisonValue>(C) ? PoisonValue::get(IRB.getInt32Ty())
+                                  : UndefValue::get(IRB.getInt32Ty()),
+              isa<PoisonValue>(C) ? PoisonValue::get(IRB.getInt32Ty())
+                                  : UndefValue::get(IRB.getInt32Ty())};
+    return Parts[V] = Result;
+  }
   auto *I = dyn_cast<Instruction>(V);
   if (!I)
     return std::nullopt;
@@ -1931,6 +1956,12 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
     std::optional<StridedPtrParts> Base = getParts(GEP->getPointerOperand());
     if (!Base)
       return std::nullopt;
+    // A cycle through a phi can bring the recursion back to this
+    // value, in which case the inner call already cached its parts.
+    // Building a second set would duplicate a freeze, whose uses have
+    // to agree.
+    if (auto Found = Parts.find(V); Found != Parts.end())
+      return Found->second;
     Result = *Base;
     // getParts moved the insertion point to the base definition.
     IRB.SetInsertPoint(I);
@@ -1970,6 +2001,8 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
     std::optional<StridedPtrParts> Base = getParts(Ptr);
     if (!Base)
       return std::nullopt;
+    if (auto Found = Parts.find(V); Found != Parts.end())
+      return Found->second;
     Result = *Base;
     IRB.SetInsertPoint(I);
     // No wrap flags: add.index promises nothing about bounds, and the
@@ -1979,11 +2012,67 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
           match(Result.Idx, m_Zero())
               ? Index
               : IRB.CreateAdd(Result.Idx, Index, I->getName() + ".idx");
+  } else if (auto *PHI = dyn_cast<PHINode>(I)) {
+    // Put the component phis in the map before asking for any incoming
+    // value.  A loop's incoming pointer is usually built from the phi
+    // itself, and that recursion has to stop somewhere.
+    unsigned NumIncoming = PHI->getNumIncomingValues();
+    auto *RsrcPHI = IRB.CreatePHI(IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE),
+                                  NumIncoming, I->getName() + ".rsrc");
+    auto *OffPHI =
+        IRB.CreatePHI(IRB.getInt32Ty(), NumIncoming, I->getName() + ".off");
+    auto *IdxPHI =
+        IRB.CreatePHI(IRB.getInt32Ty(), NumIncoming, I->getName() + ".idx");
+    Result = {RsrcPHI, OffPHI, IdxPHI};
+    Parts[V] = Result;
+    ComponentPhis.append({RsrcPHI, OffPHI, IdxPHI});
+    for (auto [In, BB] : llvm::zip(PHI->incoming_values(), PHI->blocks())) {
+      std::optional<StridedPtrParts> InParts = getParts(In);
+      if (!InParts)
+        return std::nullopt;
+      RsrcPHI->addIncoming(InParts->Rsrc, BB);
+      OffPHI->addIncoming(InParts->Off, BB);
+      IdxPHI->addIncoming(InParts->Idx, BB);
+    }
+    return Result;
+  } else if (auto *SI = dyn_cast<SelectInst>(I)) {
+    std::optional<StridedPtrParts> True = getParts(SI->getTrueValue());
+    std::optional<StridedPtrParts> False = getParts(SI->getFalseValue());
+    if (!True || !False)
+      return std::nullopt;
+    if (auto Found = Parts.find(V); Found != Parts.end())
+      return Found->second;
+    IRB.SetInsertPoint(I);
+    // Freeze the condition once. Separate uses of an undef condition
+    // needn't agree, and the folder would happily pick a different arm
+    // per component.
+    Value *Cond = IRB.CreateFreeze(SI->getCondition(), I->getName() + ".cond");
+    // The builder folds a select whose arms agree, which is the common
+    // case for the descriptor: both arms came from the same resource and
+    // only the index or offset moved.
+    Result = {IRB.CreateSelect(Cond, True->Rsrc, False->Rsrc,
+                               I->getName() + ".rsrc", I),
+              IRB.CreateSelect(Cond, True->Off, False->Off,
+                               I->getName() + ".off", I),
+              IRB.CreateSelect(Cond, True->Idx, False->Idx,
+                               I->getName() + ".idx", I)};
+  } else if (auto *FI = dyn_cast<FreezeInst>(I)) {
+    std::optional<StridedPtrParts> Base = getParts(FI->getOperand(0));
+    if (!Base)
+      return std::nullopt;
+    if (auto Found = Parts.find(V); Found != Parts.end())
+      return Found->second;
+    IRB.SetInsertPoint(I);
+    Result = {IRB.CreateFreeze(Base->Rsrc, I->getName() + ".rsrc"),
+              IRB.CreateFreeze(Base->Off, I->getName() + ".off"),
+              IRB.CreateFreeze(Base->Idx, I->getName() + ".idx")};
   } else if (auto *II = dyn_cast<IntrinsicInst>(I);
              II && II->getIntrinsicID() == Intrinsic::ptrmask) {
     std::optional<StridedPtrParts> Base = getParts(II->getArgOperand(0));
     if (!Base)
       return std::nullopt;
+    if (auto Found = Parts.find(V); Found != Parts.end())
+      return Found->second;
     Result = *Base;
     IRB.SetInsertPoint(I);
     // ptrmask only reaches the address bits, which are the offset.
@@ -2003,8 +2092,8 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
     reportUnsupportedStridedPtr();
 
   // Check the whole function before touching it. Lowering the access
-  // we understand and leaving a comparison or a phi node on the same
-  // pointer behind would trade a clean diagnostic for an assertion in
+  // we understand and leaving something else on the same pointer
+  // behind would trade a clean diagnostic for an assertion in
   // instruction selection.
   SmallVector<Instruction *> Originals(
       llvm::make_pointer_range(instructions(F)));
@@ -2022,15 +2111,33 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
   ST = &TM->getSubtarget<GCNSubtarget>(F);
   bool Changed = false;
   for (Instruction *I : Originals) {
-    if (auto *PI = dyn_cast<PtrToIntInst>(I);
-        PI && isBufferStridedPtr(PI->getPointerOperand()->getType())) {
+    if (auto *Cmp = dyn_cast<ICmpInst>(I);
+        Cmp && isBufferStridedPtr(Cmp->getOperand(0)->getType())) {
+      std::optional<StridedPtrParts> Lhs = getParts(Cmp->getOperand(0));
+      std::optional<StridedPtrParts> Rhs = getParts(Cmp->getOperand(1));
+      if (!Lhs || !Rhs)
+        reportUnsupportedStridedPtr();
+      IRB.SetInsertPoint(I);
+      // icmp compares the address bits, which are the offset. Two
+      // records at the same offset therefore compare equal.
+      Value *Res = IRB.CreateICmp(Cmp->getPredicate(), Lhs->Off, Rhs->Off,
+                                  Cmp->getName(), Cmp->hasSameSign());
+      // No metadata copy, for the same reason as the cast below: the
+      // folder can hand back an existing instruction.
+      I->replaceAllUsesWith(Res);
+      I->eraseFromParent();
+      Changed = true;
+      continue;
+    }
+    if (isa<PtrToIntInst, PtrToAddrInst>(I) &&
+        isBufferStridedPtr(cast<CastInst>(I)->getOperand(0)->getType())) {
       std::optional<StridedPtrParts> MaybeParts =
-          getParts(PI->getPointerOperand());
+          getParts(cast<CastInst>(I)->getOperand(0));
       if (!MaybeParts)
         reportUnsupportedStridedPtr();
       IRB.SetInsertPoint(I);
-      Value *Res = IRB.CreateIntCast(MaybeParts->Off, PI->getType(),
-                                     /*isSigned=*/false, PI->getName());
+      Value *Res = IRB.CreateIntCast(MaybeParts->Off, I->getType(),
+                                     /*isSigned=*/false, I->getName());
       // No metadata copy: the folder can hand back the offset or an
       // ancestor of it, and that instruction's metadata isn't ours.
       I->replaceAllUsesWith(Res);
@@ -2185,23 +2292,55 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
     Changed = true;
   }
 
-  // The pointers themselves have no users left, and selection can't
-  // cope with even a dead one, so take the chain out from the leaves
-  // inward. Debug intrinsics on a strided pointer go with it; we
-  // don't describe the components as fragments the way addrspace(7)
-  // does.
-  DenseSet<Instruction *> ChainSet(Chain.begin(), Chain.end());
-  SmallVector<Instruction *> Worklist(Chain);
-  while (!Worklist.empty()) {
-    Instruction *I = Worklist.pop_back_val();
-    if (!ChainSet.contains(I) || !I->use_empty())
+  // A descriptor that never changes around a loop still got a phi
+  // above, because the recursion needed somewhere to stop.  Leaving it
+  // would send a descriptor around the loop and can make the access
+  // look non-uniform enough to want a waterfall, so take out the phis
+  // that only merge one value with themselves.  Repeating matters for
+  // nested loops, where the inner phi has to go before the outer one
+  // looks trivial. This isn't the full root analysis addrspace(7)
+  // does: mutually recursive phis that agree on a descriptor without
+  // either one being trivial on its own keep theirs.
+  // Removing a phi can only make the component phis that used it
+  // trivial, so a worklist avoids rescanning every phi per loop level.
+  DenseSet<PHINode *> LivePhis(ComponentPhis.begin(), ComponentPhis.end());
+  SmallVector<PHINode *> PhiWorklist(ComponentPhis);
+  while (!PhiWorklist.empty()) {
+    PHINode *PHI = PhiWorklist.pop_back_val();
+    // hasConstantValue assumes an incoming value; a block with no
+    // predecessors doesn't give it one.
+    if (!LivePhis.contains(PHI) || PHI->getNumIncomingValues() == 0)
       continue;
-    ChainSet.erase(I);
-    for (Value *Op : I->operand_values())
-      if (auto *OpI = dyn_cast<Instruction>(Op); OpI && ChainSet.contains(OpI))
-        Worklist.push_back(OpI);
-    I->eraseFromParent();
+    Value *V = PHI->hasConstantValue();
+    if (!V)
+      continue;
+    for (User *U : PHI->users())
+      if (auto *UserPHI = dyn_cast<PHINode>(U);
+          UserPHI && LivePhis.contains(UserPHI))
+        PhiWorklist.push_back(UserPHI);
+    LivePhis.erase(PHI);
+    PHI->replaceAllUsesWith(V);
+    PHI->eraseFromParent();
   }
+
+  // The pointers themselves have no users left outside the chain, and
+  // selection can't cope with even a dead one.  A loop phi and the
+  // pointer built from it still use each other, though, so there's no
+  // leaf to start from: check that nothing outside the chain is left,
+  // then break the cycles with poison.  Debug intrinsics on a strided
+  // pointer go with it; we don't describe the components as fragments
+  // the way addrspace(7) does.
+  DenseSet<Instruction *> ChainSet(Chain.begin(), Chain.end());
+  for (Instruction *I : Chain)
+    for (User *U : I->users())
+      assert(ChainSet.contains(cast<Instruction>(U)) &&
+             "a strided pointer user survived the lowering");
+  for (Instruction *I : Chain)
+    if (!I->getType()->isVoidTy())
+      I->replaceAllUsesWith(PoisonValue::get(I->getType()));
+  for (Instruction *I : Chain)
+    I->eraseFromParent();
+  ComponentPhis.clear();
   Parts.clear();
   return Changed;
 }
