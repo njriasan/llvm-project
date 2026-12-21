@@ -1497,7 +1497,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX900-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX900-NEXT:    fence release
 ; GFX900-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; GFX900-NEXT:    fence acquire, !mmra [[META0]]
+; GFX900-NEXT:    fence acquire
 ; GFX900-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX90A-LABEL: define i32 @rmw_system_seq_cst(
@@ -1506,7 +1506,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX90A-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX90A-NEXT:    fence release
 ; GFX90A-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; GFX90A-NEXT:    fence acquire, !mmra [[META0]]
+; GFX90A-NEXT:    fence acquire
 ; GFX90A-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX942-LABEL: define i32 @rmw_system_seq_cst(
@@ -1515,7 +1515,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX942-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX942-NEXT:    fence release
 ; GFX942-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 16)
-; GFX942-NEXT:    fence acquire, !mmra [[META0]]
+; GFX942-NEXT:    fence acquire
 ; GFX942-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX1030-LABEL: define i32 @rmw_system_seq_cst(
@@ -1524,7 +1524,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1030-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1030-NEXT:    fence release
 ; GFX1030-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; GFX1030-NEXT:    fence acquire, !mmra [[META0]]
+; GFX1030-NEXT:    fence acquire
 ; GFX1030-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX1100-LABEL: define i32 @rmw_system_seq_cst(
@@ -1533,7 +1533,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1100-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1100-NEXT:    fence release
 ; GFX1100-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 0)
-; GFX1100-NEXT:    fence acquire, !mmra [[META0]]
+; GFX1100-NEXT:    fence acquire
 ; GFX1100-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX1200-LABEL: define i32 @rmw_system_seq_cst(
@@ -1542,7 +1542,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1200-NEXT:    fence release
 ; GFX1200-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 24)
-; GFX1200-NEXT:    fence acquire, !mmra [[META0]]
+; GFX1200-NEXT:    fence acquire
 ; GFX1200-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX1200-CU-LABEL: define i32 @rmw_system_seq_cst(
@@ -1551,7 +1551,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1200-CU-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1200-CU-NEXT:    fence release
 ; GFX1200-CU-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 24)
-; GFX1200-CU-NEXT:    fence acquire, !mmra [[META0]]
+; GFX1200-CU-NEXT:    fence acquire
 ; GFX1200-CU-NEXT:    ret i32 [[OLD]]
 ;
 ; GFX1250-LABEL: define i32 @rmw_system_seq_cst(
@@ -1560,7 +1560,7 @@ define i32 @rmw_system_seq_cst(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1250-NEXT:    [[P_OFF:%.*]] = extractvalue { ptr addrspace(8), i32 } [[P]], 1
 ; GFX1250-NEXT:    fence release
 ; GFX1250-NEXT:    [[OLD:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) align 4 [[P_RSRC]], i32 [[P_OFF]], i32 0, i32 24)
-; GFX1250-NEXT:    fence acquire, !mmra [[META0]]
+; GFX1250-NEXT:    fence acquire
 ; GFX1250-NEXT:    ret i32 [[OLD]]
 ;
   %old = atomicrmw add ptr addrspace(7) %p, i32 %v seq_cst, align 4

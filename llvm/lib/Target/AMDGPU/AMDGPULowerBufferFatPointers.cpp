@@ -1954,12 +1954,17 @@ void SplitPtrStructs::insertPreMemOpFence(Instruction *I,
 void SplitPtrStructs::insertPostMemOpFence(Instruction *I,
                                            AtomicOrdering Order,
                                            SyncScope::ID SSID) {
-  // The fence pairs with this one access. A load or a returning RMW is
-  // tracked by the load counter, and a non-returning RMW by the store
-  // counter, so the fence doesn't need to drain both the way a fence the
-  // source wrote does.
-  StringRef FenceWait =
-      isa<AtomicRMWInst>(I) && I->use_empty() ? "store" : "load";
+  // The fence pairs with this one access, but only some accesses have a
+  // counter that can't change later. A load always returns a value, and an
+  // RMW or cmpxchg whose result is already unused can't become returning.
+  // A used RMW result can still die during selection, though, so that fence
+  // keeps draining both counters.
+  StringRef FenceWait;
+  if (isa<LoadInst>(I))
+    FenceWait = "load";
+  else if ((isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I)) &&
+           I->use_empty())
+    FenceWait = "store";
   switch (Order) {
   case AtomicOrdering::Acquire:
   case AtomicOrdering::AcquireRelease:
@@ -2821,20 +2826,45 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
   // Buffer strided pointers have a documented layout but no lowering.
   // Say so here, where the fat-pointer lowering would have handled them,
   // instead of letting instruction selection assert on a 192-bit pointer.
-  // Globals are fine: a strided pointer in data just has a layout.
-  for (Function &F : M.functions()) {
-    if (F.isDeclaration())
+  // Only a memory access in a function the backend can emit needs the
+  // diagnostic: an ignored parameter, an available_externally body, and a
+  // strided pointer in data all compile today.
+  SmallPtrSet<Function *, 8> Reachable;
+  SmallVector<Function *, 8> Worklist;
+  for (Function &F : M.functions())
+    if (!F.isDeclaration() && !F.hasAvailableExternallyLinkage() &&
+        !F.hasInternalLinkage())
+      Worklist.push_back(&F);
+  while (!Worklist.empty()) {
+    Function *F = Worklist.pop_back_val();
+    if (!Reachable.insert(F).second || F->isDeclaration())
       continue;
-    bool HasStrided = containsBufferStridedPtr(F.getFunctionType());
-    for (Instruction &I : instructions(F))
-      HasStrided |= containsBufferStridedPtr(I.getType()) ||
-                    any_of(I.operands(), [](const Use &U) {
-                      return containsBufferStridedPtr(U.get()->getType());
-                    });
-    if (HasStrided)
-      reportFatalUsageError(
-          "buffer strided pointers (address space 9) are not supported yet");
+    for (Instruction &I : instructions(*F))
+      if (auto *CB = dyn_cast<CallBase>(&I))
+        if (Function *Callee = CB->getCalledFunction())
+          Worklist.push_back(Callee);
   }
+  for (Function *F : Reachable)
+    for (Instruction &I : instructions(*F)) {
+      Value *Ptr = nullptr;
+      if (auto *LI = dyn_cast<LoadInst>(&I))
+        Ptr = LI->getPointerOperand();
+      else if (auto *SI = dyn_cast<StoreInst>(&I))
+        Ptr = SI->getPointerOperand();
+      else if (auto *AI = dyn_cast<AtomicRMWInst>(&I))
+        Ptr = AI->getPointerOperand();
+      else if (auto *AI = dyn_cast<AtomicCmpXchgInst>(&I))
+        Ptr = AI->getPointerOperand();
+      else if (auto *MI = dyn_cast<MemIntrinsic>(&I))
+        Ptr = MI->getRawDest();
+      if (Ptr && containsBufferStridedPtr(Ptr->getType()))
+        reportFatalUsageError(
+            "buffer strided pointers (address space 9) are not supported yet");
+      if (auto *MT = dyn_cast<MemTransferInst>(&I))
+        if (containsBufferStridedPtr(MT->getRawSource()->getType()))
+          reportFatalUsageError("buffer strided pointers (address space 9) "
+                                "are not supported yet");
+    }
 
   BufferFatPtrToStructTypeMap StructTM(DL);
   BufferFatPtrToIntTypeMap IntTM(DL);
