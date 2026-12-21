@@ -1542,7 +1542,8 @@ class SplitPtrStructs : public InstVisitor<SplitPtrStructs, PtrParts> {
   unsigned getAtomicCachePolicy(Instruction *I, AMDGPU::SIAtomicMemOp Op,
                                 AtomicOrdering Order, SyncScope::ID SSID);
   void insertMemOpFence(Instruction *I, AtomicOrdering Order,
-                        SyncScope::ID SSID, bool IsAVNone = false);
+                        SyncScope::ID SSID, bool IsAVNone = false,
+                        StringRef FenceWait = "");
   void insertPreMemOpFence(Instruction *I, AtomicOrdering Order,
                            SyncScope::ID SSID);
   void insertPostMemOpFence(Instruction *I, AtomicOrdering Order,
@@ -1876,7 +1877,8 @@ unsigned SplitPtrStructs::getAtomicCachePolicy(Instruction *I,
 }
 
 void SplitPtrStructs::insertMemOpFence(Instruction *I, AtomicOrdering Order,
-                                       SyncScope::ID SSID, bool IsAVNone) {
+                                       SyncScope::ID SSID, bool IsAVNone,
+                                       StringRef FenceWait) {
   FenceInst *Fence = IRB.CreateFence(Order, SSID);
 
   // The fence stands in for the ordering of the access, so it needs the
@@ -1896,6 +1898,9 @@ void SplitPtrStructs::insertMemOpFence(Instruction *I, AtomicOrdering Order,
     if (!IsCrossAddressSpace)
       Tags.push_back({"amdgpu-synchronize-as", "global"});
   }
+
+  if (!FenceWait.empty())
+    Tags.push_back({"amdgpu-fence-wait", FenceWait});
 
   if (!Tags.empty())
     MMRAMetadata::appendTags(*Fence, Tags);
@@ -1925,16 +1930,22 @@ void SplitPtrStructs::insertPreMemOpFence(Instruction *I,
 void SplitPtrStructs::insertPostMemOpFence(Instruction *I,
                                            AtomicOrdering Order,
                                            SyncScope::ID SSID) {
+  // The fence pairs with this one access. A load or a returning RMW is
+  // tracked by the load counter, and a non-returning RMW by the store
+  // counter, so the fence doesn't need to drain both the way a fence the
+  // source wrote does.
+  StringRef FenceWait =
+      isa<AtomicRMWInst>(I) && I->use_empty() ? "store" : "load";
   switch (Order) {
   case AtomicOrdering::Acquire:
   case AtomicOrdering::AcquireRelease:
-    insertMemOpFence(I, AtomicOrdering::Acquire, SSID);
+    insertMemOpFence(I, AtomicOrdering::Acquire, SSID, false, FenceWait);
     break;
   case AtomicOrdering::SequentiallyConsistent:
     // A seq_cst store releases and then stops. The legalizer inserts no
     // acquire after a direct one, so don't invent one here.
     if (!isa<StoreInst>(I))
-      insertMemOpFence(I, AtomicOrdering::Acquire, SSID);
+      insertMemOpFence(I, AtomicOrdering::Acquire, SSID, false, FenceWait);
     break;
   default:
     break;

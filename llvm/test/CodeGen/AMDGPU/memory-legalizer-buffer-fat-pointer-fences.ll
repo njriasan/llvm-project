@@ -22,7 +22,6 @@ define i32 @fat_load_acquire_av_none(ptr addrspace(7) inreg %p) {
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, s16
 ; GFX1250-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-LABEL: fat_load_acquire_av_none:
@@ -34,7 +33,6 @@ define i32 @fat_load_acquire_av_none(ptr addrspace(7) inreg %p) {
 ; GFX1310-NEXT:    v_mov_b32_e32 v0, s16
 ; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen scope:SCOPE_DEV
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load atomic i32, ptr addrspace(7) %p syncscope("agent") acquire, align 4, !mmra !0
   ret i32 %v
