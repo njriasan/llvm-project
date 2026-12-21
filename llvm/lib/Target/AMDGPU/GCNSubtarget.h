@@ -1034,8 +1034,12 @@ public:
   /// \returns true if the subtarget requires a wait for xcnt before VMEM
   /// accesses that must never be repeated in the event of a page fault/re-try.
   /// Atomic stores/rmw and all volatile accesses fall under this criteria.
+  /// This keys off the wait instruction itself rather than the gfx1250
+  /// instruction feature: gfx1260 and gfx1310 carry the latter without
+  /// s_wait_xcnt or XNACK support, and the wait does nothing with XNACK
+  /// off, which is how SIInsertWaitcnts already gates its own waits.
   bool requiresWaitXCntForSingleAccessInstructions() const {
-    return HasGFX1250Insts;
+    return hasWaitXcnt() && isXNACKEnabled();
   }
 
   /// \returns the number of significant bits in the immediate field of the
