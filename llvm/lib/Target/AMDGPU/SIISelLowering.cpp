@@ -1775,9 +1775,16 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
     Info.memVT = MVT::getVT(CI.getType());
     Info.ptrVal = CI.getOperand(0);
     Info.align.reset();
-    Info.flags =
-        Flags | MachineMemOperand::MOLoad | MachineMemOperand::MOStore |
-        MachineMemOperand::MODereferenceable | MachineMemOperand::MOVolatile;
+    Info.flags = Flags | MachineMemOperand::MOLoad |
+                 MachineMemOperand::MOStore |
+                 MachineMemOperand::MODereferenceable;
+    // These intrinsics have no ordering or scope operand. The weakest
+    // ordered atomic still matters: the memory legalizer only drains
+    // pending traffic before an access it knows is atomic, and an RMW must
+    // never repeat after a page fault. Marking the operand volatile instead
+    // doesn't earn that wait.
+    Info.order = AtomicOrdering::Monotonic;
+    Info.ssid = SyncScope::SingleThread;
     Infos.push_back(Info);
     return;
   }
