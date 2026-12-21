@@ -556,6 +556,7 @@ define void @s_minimum_f16(half inreg %src0, half inreg %src1) {
 ; GFX950-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX950-NEXT:    s_nop 0
 ; GFX950-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX950-NEXT:    s_nop 1
 ; GFX950-NEXT:    ;;#ASMSTART
 ; GFX950-NEXT:    ; use s0
 ; GFX950-NEXT:    ;;#ASMEND
@@ -979,6 +980,7 @@ define void @s_minimum_v2f16(<2 x half> inreg %src0, <2 x half> inreg %src1) {
 ; GFX950-NEXT:    v_pk_minimum3_f16 v0, v0, s1, s1
 ; GFX950-NEXT:    s_nop 0
 ; GFX950-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX950-NEXT:    s_nop 1
 ; GFX950-NEXT:    ;;#ASMSTART
 ; GFX950-NEXT:    ; use s0
 ; GFX950-NEXT:    ;;#ASMEND

@@ -73,6 +73,7 @@ define amdgpu_kernel void @max_12regs_13a_used(i32 %cond, ptr addrspace(1) %arg,
 ; GFX90A-NEXT:    v_mfma_f32_4x4x1f32 a[4:7], v0, v0, a[0:3]
 ; GFX90A-NEXT:    s_cbranch_scc0 .LBB0_2
 ; GFX90A-NEXT:  ; %bb.1: ; %st
+; GFX90A-NEXT:    s_nop 3
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ;;#ASMEND
 ; GFX90A-NEXT:    s_endpgm

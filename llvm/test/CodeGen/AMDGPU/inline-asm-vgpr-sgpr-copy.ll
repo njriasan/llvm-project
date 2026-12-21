@@ -21,6 +21,7 @@ define <4 x float> @test_sgpr_constraint_bug(ptr addrspace(5) %buf_desc_ptr) {
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v6
 ; CHECK-NEXT:    v_readfirstlane_b32 s1, v5
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v4
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    v_cmpx_le_u32_e64 exec, 1, v8
 ; CHECK-NEXT:    buffer_load_dwordx4 v[0:3], v0, s[0:3], 0 offen
@@ -47,10 +48,11 @@ define amdgpu_kernel void @inlineasm_sgpr_constraint_divergent_value(ptr addrspa
 ; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_add_u32 s2, s2, 1
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
@@ -72,10 +74,11 @@ define amdgpu_kernel void @inlineasm_with_salu_to_valu_uses(ptr addrspace(1) %ou
 ; CHECK-NEXT:    v_add_u32_e32 v1, 10, v0
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v1
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_add_u32 s2, s2, 5
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    s_nop 1
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mad_u32_u24 v1, v1, 3, s2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -102,12 +105,13 @@ define amdgpu_kernel void @inlineasm_and_waterfall_same_value(ptr addrspace(1) %
 ; CHECK-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 4, v4
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v4
+; CHECK-NEXT:    s_mov_b64 s[2:3], exec
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_add_u32 s12, s0, 0x64
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    global_load_dwordx4 v[0:3], v0, s[10:11]
-; CHECK-NEXT:    s_mov_b64 s[2:3], exec
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:  .LBB3_1: ; =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    v_readfirstlane_b32 s4, v0
@@ -156,11 +160,13 @@ define amdgpu_kernel void @multiple_divergent_sgpr_inputs(ptr addrspace(1) %out)
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v0
 ; CHECK-NEXT:    v_readfirstlane_b32 s3, v1
 ; CHECK-NEXT:    v_readfirstlane_b32 s4, v2
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_add_u32 s2, s2, s3
 ; CHECK-NEXT:    s_add_u32 s2, s2, s4
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -183,11 +189,13 @@ define amdgpu_kernel void @same_value_repeated_sgpr_inputs(ptr addrspace(1) %out
 ; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_add_u32 s3, s2, s2
 ; CHECK-NEXT:    s_add_u32 s3, s3, s2
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s3
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -209,10 +217,11 @@ define amdgpu_kernel void @physreg_sgpr_constraint_divergent_value(ptr addrspace
 ; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_add_u32 s0, s0, 1
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s0
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
@@ -234,10 +243,11 @@ define amdgpu_kernel void @sgpr_tuple_i64_constraint(ptr addrspace(1) %out) {
 ; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; CHECK-NEXT:    s_mov_b32 s3, 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
@@ -264,10 +274,11 @@ define amdgpu_kernel void @sgpr_tuple_v2i32_constraint(ptr addrspace(1) %out, pt
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_readfirstlane_b32 s3, v1
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v2
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v2
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s2
 ; CHECK-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -291,6 +302,7 @@ define amdgpu_kernel void @untied_sgpr_constraint_uniform_vgpr(float %x) {
 ; CHECK-NEXT:    v_sqrt_f32_e32 v0, s0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v0
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b32 s0, s0
 ; CHECK-NEXT:    ;;#ASMEND
@@ -328,6 +340,7 @@ define amdgpu_kernel void @untied_sgpr_tuple_uniform_vgpr(float %a, float %b, fl
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v1
 ; CHECK-NEXT:    v_readfirstlane_b32 s1, v2
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v3
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:3]
 ; CHECK-NEXT:    ;;#ASMEND
@@ -352,10 +365,11 @@ define amdgpu_kernel void @tied_sgpr_constraint_divergent_value(ptr addrspace(1)
 ; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; in s2 out s2
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
@@ -382,10 +396,11 @@ define amdgpu_kernel void @tied_sgpr_tuple_v4i32_constraint(ptr addrspace(1) %ou
 ; CHECK-NEXT:    v_readfirstlane_b32 s6, v2
 ; CHECK-NEXT:    v_readfirstlane_b32 s5, v1
 ; CHECK-NEXT:    v_readfirstlane_b32 s4, v0
+; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v4
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; in s[4:7] out s[4:7]
 ; CHECK-NEXT:    ;;#ASMEND
-; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 2, v4
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_mov_b32_e32 v1, s4
 ; CHECK-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -414,6 +429,7 @@ define amdgpu_kernel void @tied_sgpr_tuple_uniform_vgpr(float %a, float %b, floa
 ; CHECK-NEXT:    v_readfirstlane_b32 s2, v1
 ; CHECK-NEXT:    v_readfirstlane_b32 s1, v2
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v3
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; in s[0:3] out s[0:3]
 ; CHECK-NEXT:    ;;#ASMEND
