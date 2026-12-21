@@ -701,6 +701,13 @@ std::optional<SIMemOpInfo> SIMemOpAccess::constructFromMIWithMMO(
   }
   SyncScope::ID SSID = MergedSSID.value_or(SyncScope::SingleThread);
 
+  // Instruction selection orders buffer atomics, but MIR can reach this
+  // pass without an ordering. A buffer atomic still needs its single-access
+  // wait on GFX12+, so treat it as the weakest ordered atomic.
+  if ((ST.getGeneration() >= GCNSubtarget::GFX12) && SIInstrInfo::isBUF(*MI) &&
+      SIInstrInfo::isAtomic(*MI) && Ordering == AtomicOrdering::NotAtomic)
+    Ordering = AtomicOrdering::Monotonic;
+
   SIAtomicScope Scope = SIAtomicScope::NONE;
   SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::NONE;
   bool IsCrossAddressSpaceOrdering = false;
