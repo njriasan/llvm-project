@@ -350,8 +350,9 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
   }
 
   // Direct buffer intrinsics have the same bounds checking as fat
-  // pointers, so a used result can't be reconstructed here either.
-  if (!I.use_empty())
+  // pointers, so a used result can only be reconstructed when the
+  // frontend proves the access in bounds.
+  if (!I.use_empty() && !I.getMetadata("amdgpu.in.bounds"))
     return;
 
   const AMDGPU::BufferIntrinsicInfo &BufInfo =
