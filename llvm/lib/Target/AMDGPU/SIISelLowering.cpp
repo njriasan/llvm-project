@@ -21795,6 +21795,21 @@ getPrivateAtomicExpansionKind(const GCNSubtarget &STI) {
 TargetLowering::AtomicExpansionKind
 SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   unsigned AS = RMW->getPointerAddressSpace();
+  // Both buffer pointers become buffer atomics, so they need the same
+  // answers here. Leaving the strided one out would keep an integer
+  // operation at system scope native over an interconnect that can't
+  // do it.
+  bool IsBufferPtr = AS == AMDGPUAS::BUFFER_FAT_POINTER ||
+                     AS == AMDGPUAS::BUFFER_STRIDED_POINTER;
+  // The generic partword expansion masks the address, which here is
+  // only the offset, and then claims an alignment that also constrains
+  // the base and the stride. A record boundary can sit anywhere, so a
+  // widened dword can cross one. Leave it unexpanded for the strided
+  // lowering, which diagnoses a live one and never looks at dead code.
+  if (AS == AMDGPUAS::BUFFER_STRIDED_POINTER &&
+      RMW->getFunction()->getDataLayout().getTypeSizeInBits(RMW->getType()) <
+          32)
+    return AtomicExpansionKind::None;
   if (AS == AMDGPUAS::PRIVATE_ADDRESS)
     return getPrivateAtomicExpansionKind(*getSubtarget());
 
@@ -21870,8 +21885,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
         return AtomicExpansionKind::CmpXChg;
     }
 
-    if (AMDGPU::isFlatGlobalAddrSpace(AS) ||
-        AS == AMDGPUAS::BUFFER_FAT_POINTER) {
+    if (AMDGPU::isFlatGlobalAddrSpace(AS) || IsBufferPtr) {
       if (Subtarget->hasEmulatedSystemScopeAtomics())
         return atomicSupportedIfLegalIntType(RMW);
 
@@ -21997,7 +22011,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
         // gfx942, gfx12
         if (Subtarget->hasAtomicGlobalPkAddBF16Inst() && isV2BF16(Ty))
           return ReportHWInst(AtomicExpansionKind::None);
-      } else if (AS == AMDGPUAS::BUFFER_FAT_POINTER) {
+      } else if (IsBufferPtr) {
         // gfx90a, gfx942, gfx12
         if (Subtarget->hasAtomicBufferGlobalPkAddF16Insts() && isV2F16(Ty))
           return ReportHWInst(AtomicExpansionKind::None);
@@ -22078,8 +22092,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
           return ReportHWInst(AtomicExpansionKind::None);
         if (Subtarget->hasAtomicFMinFMaxF64FlatInsts() && Ty->isDoubleTy())
           return ReportHWInst(AtomicExpansionKind::None);
-      } else if (AMDGPU::isExtendedGlobalAddrSpace(AS) ||
-                 AS == AMDGPUAS::BUFFER_FAT_POINTER) {
+      } else if (AMDGPU::isExtendedGlobalAddrSpace(AS) || IsBufferPtr) {
         if (Subtarget->hasAtomicFMinFMaxF32GlobalInsts() && Ty->isFloatTy())
           return ReportHWInst(AtomicExpansionKind::None);
         if (Subtarget->hasAtomicFMinFMaxF64GlobalInsts() && Ty->isDoubleTy())
@@ -22125,6 +22138,13 @@ SITargetLowering::shouldExpandAtomicCmpXchgInIR(
 
   if (AddrSpace == AMDGPUAS::VGPR)
     return AtomicExpansionKind::NotAtomic;
+
+  // None would still widen this in AtomicExpand, so claim the custom
+  // expansion and do nothing there; see shouldExpandAtomicRMWInIR.
+  if (AddrSpace == AMDGPUAS::BUFFER_STRIDED_POINTER &&
+      CmpX->getDataLayout().getTypeSizeInBits(
+          CmpX->getNewValOperand()->getType()) < 32)
+    return AtomicExpansionKind::CustomExpand;
 
   if (AddrSpace != AMDGPUAS::FLAT_ADDRESS || !flatInstrMayAccessPrivate(CmpX))
     return AtomicExpansionKind::None;
@@ -22523,6 +22543,8 @@ void SITargetLowering::emitExpandAtomicRMW(AtomicRMWInst *AI) const {
 }
 
 void SITargetLowering::emitExpandAtomicCmpXchg(AtomicCmpXchgInst *CI) const {
+  if (CI->getPointerAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER)
+    return;
   if (CI->getPointerAddressSpace() == AMDGPUAS::PRIVATE_ADDRESS)
     return convertScratchAtomicToFlatAtomic(CI, CI->getPointerOperandIndex());
 

@@ -1864,9 +1864,10 @@ supported for the `amdgcn` target.
 : The buffer index pointer is an experimental address space. It represents
   a 128-bit buffer descriptor and a 32-bit offset, like the **Buffer Fat
   Pointer**. Additionally, it contains an index into the buffer, which
-  allows the direct addressing of structured elements. These components appear
-  in that order, i.e., the descriptor comes first, then the 32-bit offset
-  followed by the 32-bit index.
+  allows the direct addressing of structured elements. The offset is the
+  address of the pointer, in the low 32 bits of its representation, and the
+  descriptor and index are non-address bits. Where those other components
+  sit in a wider integer or in memory isn't defined yet.
 
   The bits in the buffer descriptor must meet the following requirements:
   the stride is the size of a structured element, the "add tid" flag must be 0,
@@ -1884,8 +1885,9 @@ supported for the `amdgcn` target.
   a buffer strided pointer, this means that the base pointer is `align(4)`, that
   the offset is a multiple of 4 bytes, and that the stride is a multiple of 4.
 
-  The backend lowers a non-atomic `load` or `store` whose pointer the
-  function built itself, from one of the two constructions above.
+  The backend lowers a `load`, `store`, `atomicrmw` or `cmpxchg` whose
+  pointer the function built itself, from one of the two constructions
+  above.
   `llvm.amdgcn.buffer.strided.add.index` adds its `i32` operand to the
   index component, and an ordinary `getelementptr` adds to the offset, in
   either order. The access becomes a structured buffer instruction with
@@ -1911,13 +1913,30 @@ supported for the `amdgcn` target.
   GEP wouldn't fix this, since a pass may drop the metadata and keep the
   stronger instruction.
 
-  The rest of the address space isn't implemented yet. A live use the
-  backend can't lower gets a diagnostic instead: accessing memory through
-  a strided pointer the function was passed, returning one, moving one
-  through memory or an aggregate, joining pointers with a `phi` or
-  `select`, atomics and memory intrinsics, comparisons, and conversions
-  to or from integers. A parameter nothing uses and a strided pointer in
-  data keep compiling, because neither reaches instruction selection.
+  Atomics keep the ordering and scope handling of a buffer fat pointer,
+  except that a volatile atomic load or store keeps its volatile bit and
+  therefore gets system scope and a following wait:
+  the cache policy on the structured buffer instruction scopes the access,
+  and fences around it carry the ordering. Which operations stay native
+  and which become a `cmpxchg` loop is also the same question, including
+  at system scope. Partword atomics aren't supported yet, because
+  widening one could cross a record boundary, and GlobalISel can't yet
+  select a native conditional or clamped subtraction for either buffer
+  address space. An atomic stays one access, so
+  strict out-of-bounds handling doesn't split it into per-byte pieces the
+  way it can split an ordinary load; the hardware bounds check on the
+  index and offset decides what an out-of-bounds atomic does.
+
+  Because the offset is the address, `llvm.ptrmask` masks the offset and
+  leaves the descriptor and index alone, and a `ptrtoint` no wider than
+  32 bits gives the offset. The rest of the address space isn't
+  implemented yet. A live use the backend can't lower gets a diagnostic
+  instead: accessing memory through a strided pointer the function was
+  passed, returning one, moving one through memory or an aggregate,
+  joining pointers with a `phi` or `select`, memory intrinsics,
+  comparisons, and wider conversions to or from integers. A parameter
+  nothing uses and a strided pointer in data keep compiling, because
+  neither reaches instruction selection.
 
 **VGPR**
 

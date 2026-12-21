@@ -458,6 +458,14 @@ static void copyMemoryMetadata(CallInst *Call, Instruction &I) {
                         LLVMContext::MD_dereferenceable_or_null,
                         LLVMContext::MD_invariant_group})
     Call->setMetadata(Kind, nullptr);
+  // !invariant.load may only sit on a load or a readonly intrinsic,
+  // and the atomic buffer load isn't readonly.
+  if (!Call->onlyReadsMemory())
+    Call->setMetadata(LLVMContext::MD_invariant_load, nullptr);
+  // !range bounds are typed for the access, so they can't follow a
+  // vector load that's become an integer call.
+  if (Call->getType() != I.getType())
+    Call->setMetadata(LLVMContext::MD_range, nullptr);
   if (I.hasMetadata(LLVMContext::MD_noundef) && !Call->getType()->isVoidTy())
     Call->addRetAttr(Attribute::NoUndef);
 }
@@ -1303,8 +1311,10 @@ bool LegalizeBufferContentTypesVisitor::visitLoadImpl(
 }
 
 bool LegalizeBufferContentTypesVisitor::visitLoadInst(LoadInst &LI) {
-  // Strided atomics aren't lowered yet, so don't split them into pieces
-  // the diagnostic would then have to describe.
+  // An atomic has to stay one access.  Splitting an underaligned or
+  // subword vector the way a plain load is split would keep the
+  // bounds-check behavior and lose the atomicity, so the strided
+  // lowering bitcasts those to an integer instead.
   if (LI.getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER &&
       !(LI.getPointerAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER &&
         !LI.isAtomic()))
@@ -1476,11 +1486,170 @@ bool LegalizeBufferContentTypesVisitor::processFunction(Function &F,
   return Changed;
 }
 
+// Ordering for an atomic that becomes a buffer intrinsic, shared by
+// both buffer address spaces: the cache policy scopes the access, and
+// fences around it carry the ordering.
+
+static unsigned getBufferAtomicCachePolicy(const GCNSubtarget *ST,
+                                           Instruction *I,
+                                           AMDGPU::SIAtomicMemOp Op,
+                                           AtomicOrdering Order,
+                                           SyncScope::ID SSID) {
+  if (!isStrongerThanUnordered(Order))
+    return 0;
+
+  Function *F = I->getFunction();
+  auto Scope = AMDGPU::getSIAtomicScope(F->getContext(), SSID);
+  if (!Scope) {
+    F->getContext().diagnose(DiagnosticInfoUnsupported(
+        *F, "unsupported atomic synchronization scope", I->getDebugLoc()));
+    return 0;
+  }
+  bool CanDemote = ST->isSingleWavefrontWorkgroup(*F) &&
+                   F->hasFnAttribute("amdgpu-no-lds-dma");
+  AMDGPU::SIAtomicScope Normalized = AMDGPU::normalizeAtomicScope(
+      *ST, std::get<0>(*Scope), AMDGPU::SIAtomicAddrSpace::GLOBAL, CanDemote);
+  bool TgSplit = ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(*F);
+  return AMDGPU::applyAtomicCachePolicy(0, *ST, TgSplit, Op, Normalized,
+                                        AMDGPU::SIAtomicAddrSpace::GLOBAL);
+}
+
+static void insertBufferMemOpFence(IRBuilder<InstSimplifyFolder> &IRB,
+                                   Instruction *I, AtomicOrdering Order,
+                                   SyncScope::ID SSID, bool IsAVNone = false,
+                                   StringRef FenceWait = "") {
+  FenceInst *Fence = IRB.CreateFence(Order, SSID);
+
+  // The fence stands in for the ordering of the access, so it needs the
+  // access's availability/visibility relaxation. It doesn't get the rest of
+  // the access's MMRA tags: the memory legalizer ignores
+  // amdgpu-synchronize-as on a direct access, and copying it here would
+  // narrow the fence beyond what the source asked for.
+  SmallVector<MMRAMetadata::TagT, 2> Tags;
+  if (IsAVNone || MMRAMetadata(*I).hasTag("amdgcn-av", "none"))
+    Tags.push_back({"amdgcn-av", "none"});
+
+  // A one-as access only synchronizes the address space it accesses, which
+  // for a buffer pointer is global. The fence has no pointer of its own, so
+  // name that address space explicitly.
+  if (auto Scope = AMDGPU::getSIAtomicScope(I->getContext(), SSID)) {
+    auto [_, IsCrossAddressSpace] = *Scope;
+    if (!IsCrossAddressSpace)
+      Tags.push_back({"amdgpu-synchronize-as", "global"});
+  }
+
+  if (!FenceWait.empty())
+    Tags.push_back({"amdgpu-fence-wait", FenceWait});
+
+  if (!Tags.empty())
+    MMRAMetadata::appendTags(*Fence, Tags);
+}
+
+static void insertPreBufferMemOpFence(IRBuilder<InstSimplifyFolder> &IRB,
+                                      Instruction *I, AtomicOrdering Order,
+                                      SyncScope::ID SSID) {
+  switch (Order) {
+  case AtomicOrdering::Release:
+  case AtomicOrdering::AcquireRelease:
+    insertBufferMemOpFence(IRB, I, AtomicOrdering::Release, SSID);
+    break;
+  case AtomicOrdering::SequentiallyConsistent:
+    // A seq_cst load only needs earlier accesses to complete before it
+    // reads. It doesn't make anything available, so its release fence
+    // carries the AV-none relaxation even when the load doesn't. That
+    // matches the wait SIMemoryLegalizer inserts before a direct load.
+    insertBufferMemOpFence(IRB, I, AtomicOrdering::Release, SSID,
+                           /*IsAVNone=*/isa<LoadInst>(I));
+    break;
+  default:
+    break;
+  }
+}
+
+static void insertPostBufferMemOpFence(IRBuilder<InstSimplifyFolder> &IRB,
+                                       Instruction *I, AtomicOrdering Order,
+                                       SyncScope::ID SSID) {
+  // The fence pairs with this one access, but only some accesses have a
+  // counter that can't change later. A load always returns a value, and an
+  // RMW or cmpxchg whose result is already unused can't become returning.
+  // A used RMW result can still die during selection, though, so that fence
+  // asks the legalizer to resolve the counter from the selected access.
+  StringRef FenceWait;
+  if (isa<LoadInst>(I))
+    FenceWait = "load";
+  else if (isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I))
+    FenceWait = I->use_empty() ? "store" : "paired";
+  switch (Order) {
+  case AtomicOrdering::Acquire:
+  case AtomicOrdering::AcquireRelease:
+    insertBufferMemOpFence(IRB, I, AtomicOrdering::Acquire, SSID, false,
+                           FenceWait);
+    break;
+  case AtomicOrdering::SequentiallyConsistent:
+    // A seq_cst store releases and then stops. The legalizer inserts no
+    // acquire after a direct one, so don't invent one here.
+    if (!isa<StoreInst>(I))
+      insertBufferMemOpFence(IRB, I, AtomicOrdering::Acquire, SSID, false,
+                             FenceWait);
+    break;
+  default:
+    break;
+  }
+}
+
+// The buffer atomic for an atomicrmw, or not_intrinsic when AtomicExpand
+// should have turned the operation into something else first.
+static Intrinsic::ID getBufferAtomicRMWIntrinsic(AtomicRMWInst::BinOp Op,
+                                                 bool IsStruct) {
+#define BUFFER_RMW(Name)                                                       \
+  (IsStruct ? Intrinsic::amdgcn_struct_ptr_buffer_atomic_##Name                \
+            : Intrinsic::amdgcn_raw_ptr_buffer_atomic_##Name)
+  switch (Op) {
+  case AtomicRMWInst::Xchg:
+    return BUFFER_RMW(swap);
+  case AtomicRMWInst::Add:
+    return BUFFER_RMW(add);
+  case AtomicRMWInst::Sub:
+    return BUFFER_RMW(sub);
+  case AtomicRMWInst::And:
+    return BUFFER_RMW(and);
+  case AtomicRMWInst::Or:
+    return BUFFER_RMW(or);
+  case AtomicRMWInst::Xor:
+    return BUFFER_RMW(xor);
+  case AtomicRMWInst::Max:
+    return BUFFER_RMW(smax);
+  case AtomicRMWInst::Min:
+    return BUFFER_RMW(smin);
+  case AtomicRMWInst::UMax:
+    return BUFFER_RMW(umax);
+  case AtomicRMWInst::UMin:
+    return BUFFER_RMW(umin);
+  case AtomicRMWInst::UIncWrap:
+    return BUFFER_RMW(inc);
+  case AtomicRMWInst::UDecWrap:
+    return BUFFER_RMW(dec);
+  case AtomicRMWInst::FAdd:
+    return BUFFER_RMW(fadd);
+  case AtomicRMWInst::FMax:
+    return BUFFER_RMW(fmax);
+  case AtomicRMWInst::FMin:
+    return BUFFER_RMW(fmin);
+  case AtomicRMWInst::USubCond:
+    return BUFFER_RMW(cond_sub_u32);
+  case AtomicRMWInst::USubSat:
+    return BUFFER_RMW(sub_clamp_u32);
+  default:
+    return Intrinsic::not_intrinsic;
+  }
+#undef BUFFER_RMW
+}
+
 //===----------------------------------------------------------------------===//
 // Buffer strided pointers (address space 9)
 //
 // A strided pointer is a descriptor, a 32-bit byte offset and a 32-bit
-// record index, and we only lower a non-atomic load or store
+// record index, and we only lower a load, store or atomic
 // whose pointer the function built itself: an addrspacecast from a
 // buffer resource, or llvm.amdgcn.make.buffer.rsrc returning
 // addrspace(9), followed by ordinary getelementptr instructions for
@@ -1494,15 +1663,17 @@ bool LegalizeBufferContentTypesVisitor::processFunction(Function &F,
 //
 // Everything else still gets a diagnostic. In particular, we don't
 // remap addrspace(9) in function signatures, aggregates or memory,
-// because the bit order of the three components in an integer or in
-// memory isn't documented yet, and we don't handle phi nodes, selects,
-// atomics or memory intrinsics.
+// because the bit order of the descriptor and index in a wide integer
+// or in memory isn't documented yet, and we don't handle phi nodes,
+// selects or memory intrinsics. The offset is the address, though, so
+// a ptrmask or a ptrtoint no wider than it has a meaning already; the
+// partword atomic expansion needs both.
 //===----------------------------------------------------------------------===//
 
 [[noreturn]] static void reportUnsupportedStridedPtr() {
   reportFatalUsageError(
       "unsupported buffer strided pointer (address space 9) operation; "
-      "only non-atomic loads and stores through pointers built in the "
+      "only loads, stores and atomics through pointers built in the "
       "function from a buffer resource are supported yet");
 }
 
@@ -1547,16 +1718,21 @@ struct StridedPtrParts {
 class LowerBufferStridedPointers {
   IRBuilder<InstSimplifyFolder> IRB;
   const DataLayout &DL;
+  const TargetMachine *TM;
+  const GCNSubtarget *ST = nullptr;
   DenseMap<Value *, StridedPtrParts> Parts;
 
   static bool isStridemarkGEP(StructuredGEPInst &I);
   bool isSupportedAccessType(Type *Ty);
+  bool isSupportedAtomicType(Type *Ty, Align Alignment);
+  bool isSupportedAtomicRMW(AtomicRMWInst &I);
   bool isSupportedInstruction(Instruction &I);
   std::optional<StridedPtrParts> getParts(Value *V);
 
 public:
-  LowerBufferStridedPointers(Module &M)
-      : IRB(M, InstSimplifyFolder(M.getDataLayout())), DL(M.getDataLayout()) {}
+  LowerBufferStridedPointers(Module &M, const TargetMachine *TM)
+      : IRB(M, InstSimplifyFolder(M.getDataLayout())), DL(M.getDataLayout()),
+        TM(TM) {}
   bool processFunction(Function &F);
 };
 } // namespace
@@ -1604,6 +1780,60 @@ bool LowerBufferStridedPointers::isSupportedAccessType(Type *Ty) {
   return Ty->isFloatingPointTy() && !Ty->isFP128Ty() && !Ty->isPPC_FP128Ty();
 }
 
+bool LowerBufferStridedPointers::isSupportedAtomicType(Type *Ty,
+                                                       Align Alignment) {
+  // AtomicExpand has already had its say by the time this runs in a real
+  // pipeline: it widens partword operations and turns the operations the
+  // hardware can't do at a given scope into cmpxchg loops. This check
+  // only covers the shape a buffer intrinsic can take, so a direct run
+  // of this pass can still emit a form AtomicExpand would have expanded
+  // for the subtarget.
+  if (!Ty->isSingleValueType() || containsBufferStridedPtr(Ty))
+    return false;
+  if (auto *VT = dyn_cast<VectorType>(Ty);
+      VT &&
+      (!isa<FixedVectorType>(VT) || isa<PointerType>(VT->getElementType())))
+    return false;
+  TypeSize Size = DL.getTypeSizeInBits(Ty);
+  if (!Size.isFixed())
+    return false;
+  uint64_t Bits = Size.getFixedValue();
+  return (Bits == 8 || Bits == 16 || Bits == 32 || Bits == 64) &&
+         Alignment.value() >= Bits / 8;
+}
+
+bool LowerBufferStridedPointers::isSupportedAtomicRMW(AtomicRMWInst &I) {
+  Type *Ty = I.getType();
+  if (!isSupportedAtomicType(Ty, I.getAlign()) ||
+      getBufferAtomicRMWIntrinsic(I.getOperation(), /*IsStruct=*/true) ==
+          Intrinsic::not_intrinsic)
+    return false;
+  auto IsInt = [&](unsigned Bits) { return Ty->isIntegerTy(Bits); };
+  auto IsV2F16 = [&] {
+    auto *VT = dyn_cast<FixedVectorType>(Ty);
+    return VT && VT->getNumElements() == 2 &&
+           (VT->getElementType()->isHalfTy() ||
+            VT->getElementType()->isBFloatTy());
+  };
+  switch (I.getOperation()) {
+  case AtomicRMWInst::Xchg:
+    // A swap only moves bits, so every 32- or 64-bit type fits,
+    // vectors included. AtomicExpand keeps legal vector xchgs native
+    // here, unlike addrspace(7), where it expands them.
+    return DL.getTypeSizeInBits(Ty) == 32 || DL.getTypeSizeInBits(Ty) == 64;
+  case AtomicRMWInst::FAdd:
+    return Ty->isFloatTy() || Ty->isDoubleTy() || IsV2F16();
+  case AtomicRMWInst::FMax:
+  case AtomicRMWInst::FMin:
+    return Ty->isFloatTy() || Ty->isDoubleTy();
+  case AtomicRMWInst::USubCond:
+  case AtomicRMWInst::USubSat:
+    return IsInt(32);
+  default:
+    return IsInt(32) || IsInt(64);
+  }
+}
+
 bool LowerBufferStridedPointers::isSupportedInstruction(Instruction &I) {
   if (!mentionsBufferStridedPtr(I))
     return true;
@@ -1628,12 +1858,37 @@ bool LowerBufferStridedPointers::isSupportedInstruction(Instruction &I) {
     return isBufferStridedPtr(II->getType()) &&
            !containsBufferStridedPtr(BaseTy) && !isBufferFatPtrOrVector(BaseTy);
   }
+  if (auto *II = dyn_cast<IntrinsicInst>(&I);
+      II && II->getIntrinsicID() == Intrinsic::ptrmask)
+    return isBufferStridedPtr(II->getType());
+  if (auto *PI = dyn_cast<PtrToIntInst>(&I))
+    // Anything wider would have to say where the descriptor and the
+    // index sit.
+    return isBufferStridedPtr(PI->getPointerOperand()->getType()) &&
+           PI->getType()->isIntegerTy() &&
+           PI->getType()->getIntegerBitWidth() <= 32;
   if (auto *LI = dyn_cast<LoadInst>(&I))
-    return isBufferStridedPtr(LI->getPointerOperandType()) && !LI->isAtomic() &&
-           isSupportedAccessType(LI->getType());
-  if (auto *SI = dyn_cast<StoreInst>(&I))
-    return isBufferStridedPtr(SI->getPointerOperandType()) && !SI->isAtomic() &&
-           isSupportedAccessType(SI->getValueOperand()->getType());
+    return isBufferStridedPtr(LI->getPointerOperandType()) &&
+           (LI->isAtomic()
+                ? isSupportedAtomicType(LI->getType(), LI->getAlign())
+                : isSupportedAccessType(LI->getType()));
+  if (auto *SI = dyn_cast<StoreInst>(&I)) {
+    Type *Ty = SI->getValueOperand()->getType();
+    return isBufferStridedPtr(SI->getPointerOperandType()) &&
+           (SI->isAtomic() ? isSupportedAtomicType(Ty, SI->getAlign())
+                           : isSupportedAccessType(Ty));
+  }
+  if (auto *AI = dyn_cast<AtomicRMWInst>(&I))
+    return isBufferStridedPtr(AI->getPointerOperand()->getType()) &&
+           isSupportedAtomicRMW(*AI);
+  if (auto *AI = dyn_cast<AtomicCmpXchgInst>(&I)) {
+    Type *Ty = AI->getNewValOperand()->getType();
+    TypeSize Size = DL.getTypeSizeInBits(Ty);
+    return isBufferStridedPtr(AI->getPointerOperand()->getType()) &&
+           isSupportedAtomicType(Ty, AI->getAlign()) &&
+           (Ty->isIntegerTy() || isa<PointerType>(Ty)) && Size.isFixed() &&
+           (Size.getFixedValue() == 32 || Size.getFixedValue() == 64);
+  }
   return false;
 }
 
@@ -1724,6 +1979,16 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
           match(Result.Idx, m_Zero())
               ? Index
               : IRB.CreateAdd(Result.Idx, Index, I->getName() + ".idx");
+  } else if (auto *II = dyn_cast<IntrinsicInst>(I);
+             II && II->getIntrinsicID() == Intrinsic::ptrmask) {
+    std::optional<StridedPtrParts> Base = getParts(II->getArgOperand(0));
+    if (!Base)
+      return std::nullopt;
+    Result = *Base;
+    IRB.SetInsertPoint(I);
+    // ptrmask only reaches the address bits, which are the offset.
+    Result.Off =
+        IRB.CreateAnd(Result.Off, II->getArgOperand(1), I->getName() + ".off");
   } else {
     return std::nullopt;
   }
@@ -1754,24 +2019,78 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
       Chain.push_back(I);
   }
 
+  ST = &TM->getSubtarget<GCNSubtarget>(F);
   bool Changed = false;
   for (Instruction *I : Originals) {
+    if (auto *PI = dyn_cast<PtrToIntInst>(I);
+        PI && isBufferStridedPtr(PI->getPointerOperand()->getType())) {
+      std::optional<StridedPtrParts> MaybeParts =
+          getParts(PI->getPointerOperand());
+      if (!MaybeParts)
+        reportUnsupportedStridedPtr();
+      IRB.SetInsertPoint(I);
+      Value *Res = IRB.CreateIntCast(MaybeParts->Off, PI->getType(),
+                                     /*isSigned=*/false, PI->getName());
+      // No metadata copy: the folder can hand back the offset or an
+      // ancestor of it, and that instruction's metadata isn't ours.
+      I->replaceAllUsesWith(Res);
+      I->eraseFromParent();
+      Changed = true;
+      continue;
+    }
+
     Value *Ptr = nullptr;
     Value *Data = nullptr;
+    Value *Cmp = nullptr;
     Type *Ty = nullptr;
     Align Alignment(1);
     bool IsVolatile = false;
+    AtomicOrdering Order = AtomicOrdering::NotAtomic;
+    SyncScope::ID SSID = SyncScope::SingleThread;
+    Intrinsic::ID IID = Intrinsic::not_intrinsic;
+    AMDGPU::SIAtomicMemOp MemOp = AMDGPU::SIAtomicMemOp::LOAD;
     if (auto *LI = dyn_cast<LoadInst>(I)) {
       Ptr = LI->getPointerOperand();
       Ty = LI->getType();
       Alignment = LI->getAlign();
       IsVolatile = LI->isVolatile();
+      Order = LI->getOrdering();
+      SSID = LI->getSyncScopeID();
+      MemOp = AMDGPU::SIAtomicMemOp::LOAD;
+      IID = LI->isAtomic() ? Intrinsic::amdgcn_struct_ptr_atomic_buffer_load
+                           : Intrinsic::amdgcn_struct_ptr_buffer_load;
     } else if (auto *SI = dyn_cast<StoreInst>(I)) {
       Ptr = SI->getPointerOperand();
       Data = SI->getValueOperand();
       Ty = Data->getType();
       Alignment = SI->getAlign();
       IsVolatile = SI->isVolatile();
+      Order = SI->getOrdering();
+      SSID = SI->getSyncScopeID();
+      MemOp = AMDGPU::SIAtomicMemOp::STORE;
+      IID = SI->isAtomic() ? Intrinsic::amdgcn_struct_ptr_atomic_buffer_store
+                           : Intrinsic::amdgcn_struct_ptr_buffer_store;
+    } else if (auto *AI = dyn_cast<AtomicRMWInst>(I)) {
+      Ptr = AI->getPointerOperand();
+      Data = AI->getValOperand();
+      Ty = Data->getType();
+      Alignment = AI->getAlign();
+      IsVolatile = AI->isVolatile();
+      Order = AI->getOrdering();
+      SSID = AI->getSyncScopeID();
+      MemOp = AMDGPU::SIAtomicMemOp::RMW;
+      IID = getBufferAtomicRMWIntrinsic(AI->getOperation(), /*IsStruct=*/true);
+    } else if (auto *AI = dyn_cast<AtomicCmpXchgInst>(I)) {
+      Ptr = AI->getPointerOperand();
+      Data = AI->getNewValOperand();
+      Cmp = AI->getCompareOperand();
+      Ty = Data->getType();
+      Alignment = AI->getAlign();
+      IsVolatile = AI->isVolatile();
+      Order = AI->getMergedOrdering();
+      SSID = AI->getSyncScopeID();
+      MemOp = AMDGPU::SIAtomicMemOp::RMW;
+      IID = Intrinsic::amdgcn_struct_ptr_buffer_atomic_cmpswap;
     } else {
       continue;
     }
@@ -1782,9 +2101,46 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
       reportUnsupportedStridedPtr();
 
     IRB.SetInsertPoint(I);
-    SmallVector<Value *, 6> Args;
+
+    // The contents legalizer never saw an atomic, so its type may not
+    // be one a buffer intrinsic takes. Vectors and pointers go through
+    // as an integer of the same width.
+    Type *IntrTy = Ty;
+    if (Order != AtomicOrdering::NotAtomic) {
+      auto *RMW = dyn_cast<AtomicRMWInst>(I);
+      // A swap only moves bits, and neither selector has a 64-bit
+      // floating-point buffer swap.
+      bool KeepFP = RMW ? AtomicRMWInst::isFPOperation(RMW->getOperation())
+                        : Ty->isFloatingPointTy();
+      if (!Ty->isIntegerTy() && !KeepFP)
+        IntrTy = IRB.getIntNTy(DL.getTypeSizeInBits(Ty).getFixedValue());
+      if (Cmp)
+        IntrTy = IRB.getIntNTy(DL.getTypeSizeInBits(Ty).getFixedValue());
+    }
+    auto ToIntr = [&](Value *V) -> Value * {
+      if (!V || V->getType() == IntrTy)
+        return V;
+      if (isa<PointerType>(V->getType()))
+        return IRB.CreatePtrToInt(V, IntrTy, V->getName() + ".int");
+      return IRB.CreateBitCast(V, IntrTy, V->getName() + ".int");
+    };
+    auto FromIntr = [&](Value *V) -> Value * {
+      if (Ty == IntrTy)
+        return V;
+      if (isa<PointerType>(Ty))
+        return IRB.CreateIntToPtr(V, Ty, I->getName());
+      return IRB.CreateBitCast(V, Ty, I->getName());
+    };
+
+    SmallVector<Value *, 7> Args;
     if (Data)
-      Args.push_back(Data);
+      Args.push_back(ToIntr(Data));
+    Value *CmpIntr = nullptr;
+    if (Cmp) {
+      CmpIntr = ToIntr(Cmp);
+      Args.push_back(CmpIntr);
+    }
+    unsigned RsrcArg = Args.size();
     Args.push_back(MaybeParts->Rsrc);
     Args.push_back(MaybeParts->Idx);
     Args.push_back(MaybeParts->Off);
@@ -1792,18 +2148,39 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
     // addrspace(7): the whole offset belongs in the bounds check,
     // and we don't know which part of it is uniform.
     Args.push_back(IRB.getInt32(0));
-    Args.push_back(IRB.getInt32(IsVolatile ? AMDGPU::CPol::VOLATILE : 0));
-    CallInst *Call = IRB.CreateIntrinsicWithoutFolding(
-        Data ? Intrinsic::amdgcn_struct_ptr_buffer_store
-             : Intrinsic::amdgcn_struct_ptr_buffer_load,
-        Ty, Args);
+    uint32_t Aux = getBufferAtomicCachePolicy(ST, I, MemOp, Order, SSID);
+    if (Cmp && I->getMetadata(LLVMContext::MD_nontemporal))
+      Aux |= AMDGPU::CPol::SLC;
+    if (IsVolatile)
+      Aux |= AMDGPU::CPol::VOLATILE;
+    Args.push_back(IRB.getInt32(Aux));
+
+    insertPreBufferMemOpFence(IRB, I, Order, SSID);
+    CallInst *Call = IRB.CreateIntrinsicWithoutFolding(IID, IntrTy, Args);
     copyMemoryMetadata(Call, *I);
     // Alignment on a strided pointer already constrains the base, the
     // offset and the stride, which is what the intrinsic wants too.
-    Call->addParamAttr(Data ? 1 : 0,
+    Call->addParamAttr(RsrcArg,
                        Attribute::getWithAlignment(F.getContext(), Alignment));
-    Call->takeName(I);
-    I->replaceAllUsesWith(Call);
+    insertPostBufferMemOpFence(IRB, I, Order, SSID);
+
+    if (isa<StoreInst>(I)) {
+      Call->takeName(I);
+    } else if (Cmp) {
+      // A weak cmpxchg may use the strong instruction; it just fails
+      // less often than it was allowed to.
+      Value *Res = PoisonValue::get(I->getType());
+      Res = IRB.CreateInsertValue(Res, FromIntr(Call), 0);
+      Value *Succeeded = IRB.CreateICmpEQ(Call, CmpIntr);
+      Res = IRB.CreateInsertValue(Res, Succeeded, 1);
+      Res->takeName(I);
+      I->replaceAllUsesWith(Res);
+    } else {
+      Value *Res = FromIntr(Call);
+      if (Res == Call)
+        Call->takeName(I);
+      I->replaceAllUsesWith(Res);
+    }
     I->eraseFromParent();
     Changed = true;
   }
@@ -1986,15 +2363,6 @@ class SplitPtrStructs : public InstVisitor<SplitPtrStructs, PtrParts> {
   void killAndReplaceSplitInstructions(SmallVectorImpl<Instruction *> &Origs);
 
   void setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx);
-  unsigned getAtomicCachePolicy(Instruction *I, AMDGPU::SIAtomicMemOp Op,
-                                AtomicOrdering Order, SyncScope::ID SSID);
-  void insertMemOpFence(Instruction *I, AtomicOrdering Order,
-                        SyncScope::ID SSID, bool IsAVNone = false,
-                        StringRef FenceWait = "");
-  void insertPreMemOpFence(Instruction *I, AtomicOrdering Order,
-                           SyncScope::ID SSID);
-  void insertPostMemOpFence(Instruction *I, AtomicOrdering Order,
-                            SyncScope::ID SSID);
   Value *handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr, Type *Ty,
                           Align Alignment, AtomicOrdering Order,
                           bool IsVolatile, SyncScope::ID SSID);
@@ -2303,109 +2671,6 @@ void SplitPtrStructs::setAlign(CallInst *Intr, Align A, unsigned RsrcArgIdx) {
   Intr->addParamAttr(RsrcArgIdx, Attribute::getWithAlignment(Ctx, A));
 }
 
-unsigned SplitPtrStructs::getAtomicCachePolicy(Instruction *I,
-                                               AMDGPU::SIAtomicMemOp Op,
-                                               AtomicOrdering Order,
-                                               SyncScope::ID SSID) {
-  if (!isStrongerThanUnordered(Order))
-    return 0;
-
-  Function *F = I->getFunction();
-  auto Scope = AMDGPU::getSIAtomicScope(F->getContext(), SSID);
-  if (!Scope) {
-    F->getContext().diagnose(DiagnosticInfoUnsupported(
-        *F, "unsupported atomic synchronization scope", I->getDebugLoc()));
-    return 0;
-  }
-  bool CanDemote = ST->isSingleWavefrontWorkgroup(*F) &&
-                   F->hasFnAttribute("amdgpu-no-lds-dma");
-  AMDGPU::SIAtomicScope Normalized = AMDGPU::normalizeAtomicScope(
-      *ST, std::get<0>(*Scope), AMDGPU::SIAtomicAddrSpace::GLOBAL, CanDemote);
-  bool TgSplit = ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(*F);
-  return AMDGPU::applyAtomicCachePolicy(0, *ST, TgSplit, Op, Normalized,
-                                        AMDGPU::SIAtomicAddrSpace::GLOBAL);
-}
-
-void SplitPtrStructs::insertMemOpFence(Instruction *I, AtomicOrdering Order,
-                                       SyncScope::ID SSID, bool IsAVNone,
-                                       StringRef FenceWait) {
-  FenceInst *Fence = IRB.CreateFence(Order, SSID);
-
-  // The fence stands in for the ordering of the access, so it needs the
-  // access's availability/visibility relaxation. It doesn't get the rest of
-  // the access's MMRA tags: the memory legalizer ignores
-  // amdgpu-synchronize-as on a direct access, and copying it here would
-  // narrow the fence beyond what the source asked for.
-  SmallVector<MMRAMetadata::TagT, 2> Tags;
-  if (IsAVNone || MMRAMetadata(*I).hasTag("amdgcn-av", "none"))
-    Tags.push_back({"amdgcn-av", "none"});
-
-  // A one-as access only synchronizes the address space it accesses, which
-  // for a buffer fat pointer is global. The fence has no pointer of its own,
-  // so name that address space explicitly.
-  if (auto Scope = AMDGPU::getSIAtomicScope(I->getContext(), SSID)) {
-    auto [_, IsCrossAddressSpace] = *Scope;
-    if (!IsCrossAddressSpace)
-      Tags.push_back({"amdgpu-synchronize-as", "global"});
-  }
-
-  if (!FenceWait.empty())
-    Tags.push_back({"amdgpu-fence-wait", FenceWait});
-
-  if (!Tags.empty())
-    MMRAMetadata::appendTags(*Fence, Tags);
-}
-
-void SplitPtrStructs::insertPreMemOpFence(Instruction *I,
-                                          AtomicOrdering Order,
-                                          SyncScope::ID SSID) {
-  switch (Order) {
-  case AtomicOrdering::Release:
-  case AtomicOrdering::AcquireRelease:
-    insertMemOpFence(I, AtomicOrdering::Release, SSID);
-    break;
-  case AtomicOrdering::SequentiallyConsistent:
-    // A seq_cst load only needs earlier accesses to complete before it
-    // reads. It doesn't make anything available, so its release fence
-    // carries the AV-none relaxation even when the load doesn't. That
-    // matches the wait SIMemoryLegalizer inserts before a direct load.
-    insertMemOpFence(I, AtomicOrdering::Release, SSID,
-                     /*IsAVNone=*/isa<LoadInst>(I));
-    break;
-  default:
-    break;
-  }
-}
-
-void SplitPtrStructs::insertPostMemOpFence(Instruction *I,
-                                           AtomicOrdering Order,
-                                           SyncScope::ID SSID) {
-  // The fence pairs with this one access, but only some accesses have a
-  // counter that can't change later. A load always returns a value, and an
-  // RMW or cmpxchg whose result is already unused can't become returning.
-  // A used RMW result can still die during selection, though, so that fence
-  // asks the legalizer to resolve the counter from the selected access.
-  StringRef FenceWait;
-  if (isa<LoadInst>(I))
-    FenceWait = "load";
-  else if (isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I))
-    FenceWait = I->use_empty() ? "store" : "paired";
-  switch (Order) {
-  case AtomicOrdering::Acquire:
-  case AtomicOrdering::AcquireRelease:
-    insertMemOpFence(I, AtomicOrdering::Acquire, SSID, false, FenceWait);
-    break;
-  case AtomicOrdering::SequentiallyConsistent:
-    // A seq_cst store releases and then stops. The legalizer inserts no
-    // acquire after a direct one, so don't invent one here.
-    if (!isa<StoreInst>(I))
-      insertMemOpFence(I, AtomicOrdering::Acquire, SSID, false, FenceWait);
-    break;
-  default:
-    break;
-  }
-}
-
 Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
                                          Type *Ty, Align Alignment,
                                          AtomicOrdering Order, bool IsVolatile,
@@ -2418,7 +2683,7 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
     Args.push_back(Arg);
   Args.push_back(Rsrc);
   Args.push_back(Off);
-  insertPreMemOpFence(I, Order, SSID);
+  insertPreBufferMemOpFence(IRB, I, Order, SSID);
   // soffset is always 0 for these cases, where we always want any offset to be
   // part of bounds checking and we don't know which parts of the GEPs is
   // uniform.
@@ -2426,11 +2691,14 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
 
   uint32_t Aux = 0;
   if (isa<LoadInst>(I))
-    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::LOAD, Order, SSID);
+    Aux |= getBufferAtomicCachePolicy(ST, I, AMDGPU::SIAtomicMemOp::LOAD, Order,
+                                      SSID);
   else if (isa<StoreInst>(I))
-    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::STORE, Order, SSID);
+    Aux |= getBufferAtomicCachePolicy(ST, I, AMDGPU::SIAtomicMemOp::STORE,
+                                      Order, SSID);
   else if (isa<AtomicRMWInst>(I))
-    Aux |= getAtomicCachePolicy(I, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
+    Aux |= getBufferAtomicCachePolicy(ST, I, AMDGPU::SIAtomicMemOp::RMW, Order,
+                                      SSID);
   // The memory legalizer gives a volatile atomic the atomic treatment, not
   // the plain-volatile one: the access keeps its own scope and hints
   // instead of being promoted to system scope with a following wait. The
@@ -2450,104 +2718,18 @@ Value *SplitPtrStructs::handleMemoryInst(Instruction *I, Value *Arg, Value *Ptr,
               ? Intrinsic::amdgcn_raw_ptr_buffer_store
               : Intrinsic::amdgcn_raw_ptr_atomic_buffer_store;
   else if (auto *RMW = dyn_cast<AtomicRMWInst>(I)) {
-    switch (RMW->getOperation()) {
-    case AtomicRMWInst::Xchg:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_swap;
-      break;
-    case AtomicRMWInst::Add:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_add;
-      break;
-    case AtomicRMWInst::Sub:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_sub;
-      break;
-    case AtomicRMWInst::And:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_and;
-      break;
-    case AtomicRMWInst::Or:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_or;
-      break;
-    case AtomicRMWInst::Xor:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_xor;
-      break;
-    case AtomicRMWInst::Max:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_smax;
-      break;
-    case AtomicRMWInst::Min:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_smin;
-      break;
-    case AtomicRMWInst::UMax:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_umax;
-      break;
-    case AtomicRMWInst::UMin:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_umin;
-      break;
-    case AtomicRMWInst::FAdd:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_fadd;
-      break;
-    case AtomicRMWInst::FMax:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_fmax;
-      break;
-    case AtomicRMWInst::FMin:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_fmin;
-      break;
-    case AtomicRMWInst::USubCond:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_cond_sub_u32;
-      break;
-    case AtomicRMWInst::USubSat:
-      IID = Intrinsic::amdgcn_raw_ptr_buffer_atomic_sub_clamp_u32;
-      break;
-    case AtomicRMWInst::FSub: {
-      reportFatalUsageError(
-          "atomic floating point subtraction not supported for "
-          "buffer resources and should've been expanded away");
-      break;
-    }
-    case AtomicRMWInst::FMaximum: {
-      reportFatalUsageError(
-          "atomic floating point fmaximum not supported for "
-          "buffer resources and should've been expanded away");
-      break;
-    }
-    case AtomicRMWInst::FMinimum: {
-      reportFatalUsageError(
-          "atomic floating point fminimum not supported for "
-          "buffer resources and should've been expanded away");
-      break;
-    }
-    case AtomicRMWInst::FMaximumNum: {
-      reportFatalUsageError(
-          "atomic floating point fmaximumnum not supported for "
-          "buffer resources and should've been expanded away");
-      break;
-    }
-    case AtomicRMWInst::FMinimumNum: {
-      reportFatalUsageError(
-          "atomic floating point fminimumnum not supported for "
-          "buffer resources and should've been expanded away");
-      break;
-    }
-    case AtomicRMWInst::Nand:
-      reportFatalUsageError(
-          "atomic nand not supported for buffer resources and "
-          "should've been expanded away");
-      break;
-    case AtomicRMWInst::UIncWrap:
-    case AtomicRMWInst::UDecWrap:
-      reportFatalUsageError(
-          "wrapping increment/decrement not supported for "
-          "buffer resources and should've been expanded away");
-      break;
-    case AtomicRMWInst::BAD_BINOP:
-      llvm_unreachable("Not sure how we got a bad binop");
-    }
+    IID = getBufferAtomicRMWIntrinsic(RMW->getOperation(),
+                                      /*IsStruct=*/false);
+    if (IID == Intrinsic::not_intrinsic)
+      reportFatalUsageError("atomic operation not supported for buffer "
+                            "resources and should've been expanded away");
   }
-
   CallInst *Call = IRB.CreateIntrinsicWithoutFolding(IID, Ty, Args);
   copyMetadata(Call, I);
   setAlign(Call, Alignment, Arg ? 1 : 0);
   Call->takeName(I);
 
-  insertPostMemOpFence(I, Order, SSID);
+  insertPostBufferMemOpFence(IRB, I, Order, SSID);
   // The "no moving p7 directly" rewrites ensure that this load or store won't
   // itself need to be split into parts.
   SplitUsers.insert(I);
@@ -2602,10 +2784,10 @@ PtrParts SplitPtrStructs::visitAtomicCmpXchgInst(AtomicCmpXchgInst &AI) {
   bool IsNonTemporal = AI.getMetadata(LLVMContext::MD_nontemporal);
 
   auto [Rsrc, Off] = getPtrParts(Ptr);
-  insertPreMemOpFence(&AI, Order, SSID);
+  insertPreBufferMemOpFence(IRB, &AI, Order, SSID);
 
-  uint32_t Aux =
-      getAtomicCachePolicy(&AI, AMDGPU::SIAtomicMemOp::RMW, Order, SSID);
+  uint32_t Aux = getBufferAtomicCachePolicy(ST, &AI, AMDGPU::SIAtomicMemOp::RMW,
+                                            Order, SSID);
   if (IsNonTemporal)
     Aux |= AMDGPU::CPol::SLC;
   CallInst *Call = IRB.CreateIntrinsicWithoutFolding(
@@ -2615,7 +2797,7 @@ PtrParts SplitPtrStructs::visitAtomicCmpXchgInst(AtomicCmpXchgInst &AI) {
   copyMetadata(Call, &AI);
   setAlign(Call, AI.getAlign(), 2);
   Call->takeName(&AI);
-  insertPostMemOpFence(&AI, Order, SSID);
+  insertPostBufferMemOpFence(IRB, &AI, Order, SSID);
 
   Value *Res = PoisonValue::get(AI.getType());
   Res = IRB.CreateInsertValue(Res, Call, 0);
@@ -3331,7 +3513,7 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
 
   StoreFatPtrsAsIntsAndExpandMemcpyVisitor MemOpsRewrite(&IntTM, M);
   LegalizeBufferContentTypesVisitor BufferContentsTypeRewrite(M, &TM);
-  LowerBufferStridedPointers StridedRewrite(M);
+  LowerBufferStridedPointers StridedRewrite(M, &TM);
   for (Function &F : M.functions()) {
     bool InterfaceChange = hasFatPointerInterface(F, &StructTM);
     bool BodyChanges = containsBufferFatPointers(F, &StructTM);

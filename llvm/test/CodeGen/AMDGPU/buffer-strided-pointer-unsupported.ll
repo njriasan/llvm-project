@@ -1,7 +1,7 @@
 ; RUN: split-file %s %t
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/argument.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/argument.ll 2>&1 | FileCheck %s
-; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/atomic.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-ptrtoint.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/phi.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/memcpy.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/mixed-use.ll 2>&1 | FileCheck %s
@@ -9,14 +9,17 @@
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-index.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/compare.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/cast-out.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/partword-atomic.ll 2>&1 | FileCheck %s --check-prefix=PARTWORD
+; RUN: llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/dead-partword.ll
 ; RUN: llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/unemitted.ll
 
-; Non-atomic loads and stores through locally built strided
-; pointers get lowered; the rest should keep saying so instead of
+; Loads, stores and atomics through locally built strided pointers
+; get lowered; the rest should keep saying so instead of
 ; asserting in instruction selection. The mixed case matters as
 ; much as the plain ones, since lowering the load and leaving the
 ; comparison behind would crash just the same.
 
+; PARTWORD: unsupported buffer strided pointer (address space 9) operation
 ; CHECK: unsupported buffer strided pointer (address space 9) operation
 
 ;--- argument.ll
@@ -25,14 +28,17 @@ define i32 @load_strided(ptr addrspace(9) inreg %p) {
   ret i32 %v
 }
 
-;--- atomic.ll
-define i32 @atomic_strided(ptr addrspace(8) inreg %rsrc, i32 %index) {
+;--- wide-ptrtoint.ll
+define i64 @wide_ptrtoint(ptr addrspace(8) inreg %rsrc, i32 %index) {
   %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
-  %q = call ptr addrspace(9) (ptr addrspace(9), ...) @llvm.structured.gep.p9(ptr addrspace(9) elementtype([0 x target("amdgpu.stridemark")]) %p, i32 %index)
-  %v = atomicrmw add ptr addrspace(9) %q, i32 1 monotonic, align 4
-  ret i32 %v
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
+  %v = load i32, ptr addrspace(9) %q, align 4
+  %n = ptrtoint ptr addrspace(9) %q to i64
+  %e = zext i32 %v to i64
+  %s = add i64 %n, %e
+  ret i64 %s
 }
-declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
 ;--- phi.ll
 define i32 @phi_strided(ptr addrspace(8) inreg %rsrc, i32 %index, i1 %c) {
@@ -123,4 +129,26 @@ define i32 @ignored_and_dead(ptr addrspace(9) %p, ptr addrspace(8) inreg %r) {
   %q = addrspacecast ptr addrspace(8) %r to ptr addrspace(9)
   %s = getelementptr i8, ptr addrspace(9) %q, i32 4
   ret i32 0
+}
+
+;--- partword-atomic.ll
+; Widening this to a dword could cross a record boundary, and masking
+; the offset doesn't align the base or the stride.
+define i8 @partword(ptr addrspace(8) inreg %rsrc, i32 %index, i8 %v) {
+  %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
+  %x = atomicrmw add ptr addrspace(9) %q, i8 %v syncscope("agent") monotonic, align 1
+  ret i8 %x
+}
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
+
+;--- dead-partword.ll
+define i32 @f(ptr addrspace(8) inreg %r) {
+entry:
+  ret i32 0
+dead:
+  %p = addrspacecast ptr addrspace(8) %r to ptr addrspace(9)
+  %x = atomicrmw add ptr addrspace(9) %p, i8 1 syncscope("agent") monotonic, align 1
+  %y = zext i8 %x to i32
+  ret i32 %y
 }
