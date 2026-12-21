@@ -516,6 +516,7 @@ define void @s_maximum_f64(double inreg %src0, double inreg %src1) #0 {
 ; GFX950-NEXT:    v_cndmask_b32_e32 v1, v3, v1, vcc
 ; GFX950-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX950-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX950-NEXT:    s_nop 1
 ; GFX950-NEXT:    ;;#ASMSTART
 ; GFX950-NEXT:    ; use s[0:1]
 ; GFX950-NEXT:    ;;#ASMEND
@@ -1006,6 +1007,7 @@ define void @s_maximum_v2f64(<2 x double> inreg %src0, <2 x double> inreg %src1)
 ; GFX950-NEXT:    v_cndmask_b32_e32 v1, v3, v5, vcc
 ; GFX950-NEXT:    v_readfirstlane_b32 s2, v0
 ; GFX950-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX950-NEXT:    s_nop 1
 ; GFX950-NEXT:    ;;#ASMSTART
 ; GFX950-NEXT:    ; use s[0:3]
 ; GFX950-NEXT:    ;;#ASMEND

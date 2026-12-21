@@ -19,6 +19,7 @@ define amdgpu_kernel void @volatile_invariant_load() {
 ; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    v_readlane_b32 s0, v0, 0
 ; GCN-NEXT:    v_readlane_b32 s1, v0, 1
+; GCN-NEXT:    s_nop 1
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; after: use s[4:5] s[0:1]
 ; GCN-NEXT:    ;;#ASMEND
@@ -48,6 +49,7 @@ define amdgpu_kernel void @volatile_constant_load() {
 ; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    v_readlane_b32 s0, v0, 0
 ; GCN-NEXT:    v_readlane_b32 s1, v0, 1
+; GCN-NEXT:    s_nop 1
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; after: use s[4:5] s[0:1]
 ; GCN-NEXT:    ;;#ASMEND

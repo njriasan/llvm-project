@@ -132,6 +132,7 @@ define void @sgpr_constraint_vgpr_i64(i64 %x) {
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v0
 ; CHECK-NEXT:    ; kill: def $sgpr0 killed $sgpr0 def $sgpr0_sgpr1
 ; CHECK-NEXT:    s_mov_b32 s1, s2
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[0:1]
 ; CHECK-NEXT:    ;;#ASMEND
@@ -212,6 +213,7 @@ define void @tied_sgpr_constraint_inreg_dynamic_extract(<4 x i32> inreg %v, i32 
 ; CHECK-NEXT:    v_accvgpr_read_b32 v0, a6 ; Reload Reuse
 ; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    v_readfirstlane_b32 s0, v0
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; in s0 out s0
 ; CHECK-NEXT:    ;;#ASMEND
