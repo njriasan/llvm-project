@@ -2760,6 +2760,11 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     replaced by the variants with `ptr` inserted after the `raw` or
     `struct` component of the name, which take a `ptr addrspace(8)`
     produced by `llvm.amdgcn.make.buffer.rsrc`.
+* - llvm.amdgcn.opaque.copy
+  - Returns its operand unchanged, but optimizers must not delete the copy, common it with another copy, move it out of a loop, or look through it.
+    This is the supported spelling of an empty inline-assembly pin such as `asm volatile("" : "+v"(x))`.
+    It does not synchronize memory, and a loop-invariant producer of the operand may still be hoisted above it.
+    Only 16, 32 or 64 bit scalars, 32 or 64 bit pointers, and fixed vectors of those elements with a power-of-two or three element count totalling 32, 64, 96, 128, 256 or 512 bits are accepted.
 :::
 
 :::{todo}

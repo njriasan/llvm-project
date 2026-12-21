@@ -8562,6 +8562,45 @@ static SDValue lowerWaveShuffle(const SITargetLowering &TLI, SDNode *N,
   return DAG.getBitcast(VT, Result);
 }
 
+static bool isOpaqueCopyIntrinsic(unsigned IntrID) {
+  return IntrID == Intrinsic::amdgcn_opaque_copy;
+}
+
+/// Legalize an opaque copy whose type has no register class on this
+/// subtarget, or return an empty value when the type is already legal.
+///
+/// The verifier cannot see the subtarget, so it accepts one-element vectors
+/// (illegal everywhere) and 16-bit scalars and vectors (illegal without
+/// 16-bit instructions), and generic type legalization has no rule for the
+/// chained intrinsic. The copy itself needs no particular type: bitcast it
+/// to the equivalent integer register type, extend a sub-dword value to a
+/// whole register, copy that, and convert back. The conversions sit outside
+/// the intrinsic, so nothing can look through the copy, and the chain comes
+/// from the new intrinsic.
+SDValue SITargetLowering::lowerOpaqueCopy(SDValue Op, SelectionDAG &DAG) const {
+  EVT VT = Op.getValueType();
+  if (isTypeLegal(VT))
+    return SDValue();
+
+  SDLoc DL(Op);
+  EVT IntVT = getEquivalentMemType(*DAG.getContext(), VT);
+  SDValue Src = DAG.getBitcast(IntVT, Op.getOperand(2));
+  EVT CopyVT = IntVT;
+  if (IntVT.bitsLT(MVT::i32)) {
+    Src = DAG.getNode(ISD::ANY_EXTEND, DL, MVT::i32, Src);
+    CopyVT = MVT::i32;
+  }
+  assert(isTypeLegal(CopyVT) && "opaque copy type has no register");
+  SDValue Copy =
+      DAG.getNode(ISD::INTRINSIC_W_CHAIN, DL, DAG.getVTList(CopyVT, MVT::Other),
+                  Op.getOperand(0), Op.getOperand(1), Src);
+  SDValue Result = Copy;
+  if (CopyVT != IntVT)
+    Result = DAG.getNode(ISD::TRUNCATE, DL, IntVT, Result);
+  Result = DAG.getBitcast(VT, Result);
+  return DAG.getMergeValues({Result, Copy.getValue(1)}, DL);
+}
+
 void SITargetLowering::ReplaceNodeResults(SDNode *N,
                                           SmallVectorImpl<SDValue> &Results,
                                           SelectionDAG &DAG) const {
@@ -8664,7 +8703,10 @@ void SITargetLowering::ReplaceNodeResults(SDNode *N,
     break;
   }
   case ISD::INTRINSIC_W_CHAIN: {
+    // An opaque copy also reaches types that loop marked Custom only for
+    // the s_buffer_load diagnostic, and it legalizes them itself.
     if (N->getConstantOperandVal(1) != Intrinsic::amdgcn_ptr_s_buffer_load &&
+        !isOpaqueCopyIntrinsic(N->getConstantOperandVal(1)) &&
         N->getValueType(0).isSimple() &&
         SBufferLoadDiagnosticVTs[N->getSimpleValueType(0).SimpleTy])
       break;
@@ -12204,6 +12246,8 @@ SDValue SITargetLowering::LowerINTRINSIC_W_CHAIN(SDValue Op,
     return lowerBufferIntrinsicWithChain(Op, *BufInfo, DAG);
 
   switch (IntrID) {
+  case Intrinsic::amdgcn_opaque_copy:
+    return lowerOpaqueCopy(Op, DAG);
   case Intrinsic::amdgcn_cluster_load_b32:
   case Intrinsic::amdgcn_cluster_load_b64:
   case Intrinsic::amdgcn_cluster_load_b128: {
