@@ -19,6 +19,7 @@
 #include "AMDGPUTargetMachine.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIModeRegisterDefaults.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -29,6 +30,7 @@
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Support/KnownBits.h"
+#include <limits>
 #include <optional>
 
 using namespace llvm;
@@ -256,6 +258,23 @@ unsigned GCNTTIImpl::getNumberOfRegisters(unsigned RCID) const {
   // This is really the number of registers to fill when vectorizing /
   // interleaving loops, so we lie to avoid trying to use all registers.
   return 4;
+}
+
+std::optional<unsigned>
+GCNTTIImpl::getLICMRegisterPressureLimit(const Function &F) const {
+  // Neither getNumberOfRegisters() nor the occupancy attributes convert
+  // honestly to LICM's IR estimate. Parse here rather than with
+  // getFnAttributeAsParsedInteger(), which errors on a malformed value; a
+  // malformed or zero limit just means no limit. APInt keeps a limit too
+  // large to represent from looking malformed, since someone who wrote a
+  // huge number asked for a huge limit rather than for none at all, and
+  // clamping it says as much.
+  Attribute A = F.getFnAttribute("amdgpu-licm-register-pressure-limit");
+  APInt Limit;
+  if (!A.isStringAttribute() || A.getValueAsString().getAsInteger(0, Limit) ||
+      Limit.isZero())
+    return std::nullopt;
+  return unsigned(Limit.getLimitedValue(std::numeric_limits<unsigned>::max()));
 }
 
 TypeSize

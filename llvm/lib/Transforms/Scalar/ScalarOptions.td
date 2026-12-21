@@ -206,6 +206,14 @@ defm : ValueField<"licm-max-num-int-reassociations", "unsigned", "5U",
   "Set upper limit for the number of transformations performed during a single round of hoisting the reassociated expressions">;
 defm : ValueField<"licm-max-num-uses-traversed", "uint32_t", "8",
   "Max num uses visited for identifying load invariance in loop using invariant start">;
+// A loop's block count times the values that can be live across one of its
+// block boundaries bounds the liveness entries estimating it can create.
+// LICM estimates containing loops separately, so without a bound like this a
+// deep nest costs far more than its size suggests. A loop past the cap gets
+// no register pressure budget, and a remark saying so.
+defm : ValueField<"licm-register-pressure-max-block-values", "unsigned",
+  "1048576",
+  "Skip LICM's register pressure limit for a loop whose blocks times values live across a block boundary exceed this, or never skip it when this is zero">;
 // Experimentally, memory promotion carries less importance than sinking and
 // hoisting. Limit when we do promotion when using MemorySSA, in order to save
 // compile time.

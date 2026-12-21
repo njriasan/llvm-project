@@ -17,7 +17,9 @@
 // Rematerialization of hoisted instructions to reduce register pressure is the
 // responsibility of the back-end, which has more accurate information about
 // register pressure and also handles other optimizations than LICM that
-// increase live-ranges.
+// increase live-ranges.  A target may opt a function into a limit through
+// TargetTransformInfo::getLICMRegisterPressureLimit(); LICM does none of
+// the liveness work unless one does.
 //
 // This pass uses alias analysis for two purposes:
 //
@@ -39,7 +41,10 @@
 #include "llvm/Transforms/Scalar/LICM.h"
 #include "ScalarOptions.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PriorityWorklist.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AliasSetTracker.h"
@@ -78,6 +83,7 @@
 #include "llvm/IR/PredIteratorCache.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
@@ -155,7 +161,8 @@ static bool hoistArithmetics(const ScalarOptions &Opts, Instruction &I, Loop &L,
                              const LICMDependencies &Deps);
 static bool hoistInsertPastInsert(InsertElementInst *Ins,
                                   const LICMDependencies &Deps, Loop *CurLoop,
-                                  BasicBlock *HoistDest);
+                                  BasicBlock *HoistDest,
+                                  bool CheckOnly = false);
 static Instruction *cloneInstructionInExitBlock(
     Instruction &I, BasicBlock &ExitBlock, PHINode &PN, const LoopInfo *LI,
     const LoopSafetyInfo *SafetyInfo, MemorySSAUpdater &MSSAU);
@@ -600,6 +607,389 @@ bool llvm::sinkRegionForLoopNest(DomTreeNode *N, const LICMDependencies &Deps,
   return Changed;
 }
 
+namespace {
+
+/// A budget on hoisting out of one loop, used only when the target asks for
+/// one through TargetTransformInfo::getLICMRegisterPressureLimit().
+///
+/// Hoisting charges the baseline peak for each value that ends up live
+/// outside the preheader, and refunds a value when its last such use hoists
+/// as well, so a chain costs only what the loop still uses. The estimate is
+/// crude in ways worth stating:
+///
+///  - It counts every register class together, measuring each value in
+///    scalar register widths, before legalization and address-space
+///    lowering, and it knows nothing about scheduling,
+///    rematerialization, coalescing or spilling. The limit is a budget on an
+///    estimate, not a count of allocated registers of any class.
+///  - Liveness covers the loop's blocks, exit-block phis included as uses on
+///    the exiting edges, so a value live through the loop without being used
+///    in it is not counted. Constants are not counted either, while operands
+///    of dead instructions and of assumes are.
+///  - Charges go on top of the peak measured before hoisting. Hoisting a
+///    value whose old live range already covered the peak, or one that lets
+///    an operand die, therefore costs the budget more than the true peak
+///    grows. Nothing credits the baseline back.
+///  - A hoisted value is charged as though it were live at the peak, wherever
+///    in the loop its uses are. Nested loops are estimated separately, each
+///    including its subloops, so an outer loop's peak may sit in an inner loop
+///    that the value never reaches.
+///
+/// A cap on blocks times values that can cross a block boundary turns down
+/// a loop whose estimate would cost more than a heuristic should, since a
+/// nest would otherwise pay for its depth as well as for its size. Such a
+/// loop gets no budget at all, and a remark saying so.
+///
+/// Sinking and scalar promotion are out of scope. Sinking has already run by
+/// the time this estimate is taken, and promotion runs after it and can still
+/// raise pressure past the limit.
+class LICMRegisterPressureBudget {
+public:
+  LICMRegisterPressureBudget(Loop &L, BasicBlock *Preheader,
+                             TargetTransformInfo &TTI, unsigned Limit,
+                             unsigned MaxBlockValues)
+      : Preheader(Preheader), DL(L.getHeader()->getDataLayout()), TTI(TTI),
+        Limit(Limit), MaxBlockValues(MaxBlockValues),
+        ScalarRegisterBits(
+            TTI.getRegisterBitWidth(TargetTransformInfo::RGK_Scalar)
+                .getKnownMinValue()) {
+    Baseline = estimatePeakLiveRegisters(L);
+    if (Baseline)
+      LLVM_DEBUG(dbgs() << "LICM register pressure for loop "
+                        << L.getHeader()->getNameOrAsOperand() << ": baseline "
+                        << *Baseline << ", limit " << Limit << "\n");
+  }
+
+  /// Whether the loop was too large to estimate, in which case there is no
+  /// budget to apply to it.
+  bool isTooLarge() const { return !Baseline; }
+  unsigned getLimit() const { return Limit; }
+  unsigned getEstimate() const { return SaturatingAdd(*Baseline, Charged); }
+
+  /// Whether \p I may hoist. Memory operations, calls and division or
+  /// remainder always may, and so may anything whose net charge is not
+  /// positive, since that cannot raise the estimate.
+  bool shouldHoist(Instruction &I) {
+    if (hoistsRegardlessOfPressure(I))
+      return true;
+    int64_t Net = getNetCharge(I);
+    return Net <= 0 || int64_t(getEstimate()) + Net <= int64_t(Limit);
+  }
+
+  /// Whether a new value of type \p Ty, live through the loop, fits.
+  bool hasHeadroomFor(Type *Ty) {
+    return int64_t(getEstimate()) + getRegUsage(Ty) <= int64_t(Limit);
+  }
+
+  /// Account for \p I having moved to the preheader, whether or not pressure
+  /// was what let it go: an instruction that hoists regardless still consumes
+  /// headroom that later cheap instructions cannot have.
+  void recordHoist(Instruction &I) {
+    // Operands whose last use outside the preheader was \p I are dead by the
+    // time the loop starts, so they stop costing anything.
+    for (Value *V : I.operand_values()) {
+      auto It = ChargedValues.find(V);
+      if (It == ChargedValues.end() || hasUseOutsidePreheader(*V))
+        continue;
+      Charged -= It->second;
+      ChargedValues.erase(It);
+    }
+    if (unsigned Usage = getRegUsage(I.getType());
+        Usage && hasUseOutsidePreheader(I)) {
+      ChargedValues[&I] = Usage;
+      Charged = SaturatingAdd(Charged, Usage);
+    }
+  }
+
+private:
+  /// Whether the budget may refuse \p I at all. Instruction costs do not
+  /// separate a scalar division from a wide vector add on every target, so
+  /// this is a short explicit list. Intrinsics count as calls, which is
+  /// coarse; recordHoist() still charges them.
+  static bool hoistsRegardlessOfPressure(Instruction &I) {
+    if (I.mayReadOrWriteMemory() || isa<CallInst>(I))
+      return true;
+    switch (I.getOpcode()) {
+    case Instruction::UDiv:
+    case Instruction::SDiv:
+    case Instruction::URem:
+    case Instruction::SRem:
+    case Instruction::FDiv:
+    case Instruction::FRem:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  /// Registers to charge for a value of type \p Ty.
+  unsigned getRegUsage(Type *Ty) {
+    if (auto It = RegUsageCache.find(Ty); It != RegUsageCache.end())
+      return It->second;
+
+    unsigned Usage = 0;
+    if (Ty->isVoidTy() || Ty->isTokenLikeTy() || Ty->isMetadataTy() ||
+        Ty->isLabelTy()) {
+      // A token-like target extension type (amdgpu.stridemark, for example)
+      // is a marker with a void layout rather than a value in a register.
+      Usage = 0;
+    } else if (auto *STy = dyn_cast<StructType>(Ty)) {
+      // getRegUsageForType() asserts on aggregates, which have no EVT.
+      Usage = STy->isOpaque() ? 1 : 0;
+      for (Type *EltTy : STy->elements())
+        Usage = SaturatingAdd(Usage, getRegUsage(EltTy));
+    } else if (auto *ATy = dyn_cast<ArrayType>(Ty)) {
+      uint64_t Total = SaturatingMultiply<uint64_t>(
+          ATy->getNumElements(), getRegUsage(ATy->getElementType()));
+      Usage = unsigned(
+          std::min<uint64_t>(Total, std::numeric_limits<unsigned>::max()));
+    } else if (!Ty->isSized()) {
+      // What is left unsized here is not an aggregate, which the cases above
+      // have already taken apart, and it has no layout to measure: an
+      // unknown target extension type, say. getTypeSizeInBits() requires a
+      // sized type, so such a value costs the estimate nothing rather than
+      // aborting it.
+      Usage = 0;
+    } else {
+      // Measure in scalar register widths, with the target's own count as a
+      // floor. getRegUsageForType() counts registers, and a target with wide
+      // register classes reports a wide vector, a double and a 64-bit pointer
+      // as one register apiece, the same as an i32. That is the right answer
+      // to the question it asks and a useless weight here, where classes are
+      // already being counted together. A zero from the target means it
+      // cannot legalize the type rather than that the value is free, and the
+      // size term covers that case. Scalable vectors use their known minimum
+      // size, so they are undercounted whenever the runtime width is larger.
+      uint64_t Bits = DL.getTypeSizeInBits(Ty).getKnownMinValue();
+      unsigned Widths = ScalarRegisterBits
+                            ? unsigned(std::min<uint64_t>(
+                                  divideCeil(Bits, ScalarRegisterBits),
+                                  std::numeric_limits<unsigned>::max()))
+                            : 1;
+      Usage = std::max(Widths, 1u);
+      // A target extension type has no EVT in general, so asking the target
+      // about one reaches llvm_unreachable in MVT::getVT(). Its layout size
+      // is the only measure available. Checking the scalar type covers a
+      // vector of target extension elements too, and the aggregate cases
+      // above recurse to here, so a struct or array holding one is covered
+      // as well.
+      if (!Ty->getScalarType()->isTargetExtTy())
+        Usage = std::max(Usage, TTI.getRegUsageForType(Ty));
+    }
+    RegUsageCache[Ty] = Usage;
+    return Usage;
+  }
+
+  /// Whether \p V is used somewhere other than the preheader, ignoring a use
+  /// by \p Ignoring. Such a use keeps a hoisted value live into the loop,
+  /// including a use by an exit-block phi; uses only in the preheader do not.
+  bool hasUseOutsidePreheader(const Value &V,
+                              const Instruction *Ignoring = nullptr) const {
+    return any_of(V.users(), [&](const User *U) {
+      const auto *UI = dyn_cast<Instruction>(U);
+      return !UI || (UI != Ignoring && UI->getParent() != Preheader);
+    });
+  }
+
+  /// What hoisting \p I would add to the estimate: its own registers if the
+  /// loop still uses it, less any charged operand for which \p I is the last
+  /// use outside the preheader. Predicting the refund matters as much as
+  /// applying it later, since otherwise a chain that fits exactly would be
+  /// refused halfway along.
+  int64_t getNetCharge(Instruction &I) {
+    int64_t Net =
+        hasUseOutsidePreheader(I) ? int64_t(getRegUsage(I.getType())) : 0;
+    SmallPtrSet<const Value *, 8> Seen;
+    for (Value *V : I.operand_values()) {
+      if (!Seen.insert(V).second)
+        continue;
+      auto It = ChargedValues.find(V);
+      if (It != ChargedValues.end() && !hasUseOutsidePreheader(*V, &I))
+        Net -= It->second;
+    }
+    return Net;
+  }
+
+  /// SSA liveness over the loop's blocks, then a backward scan of each block
+  /// for the peak, or std::nullopt for a loop past the work cap. There is no
+  /// reusable IR liveness analysis to call instead: the SLP vectorizer scans
+  /// one block for one scalar type, and the loop vectorizer linearizes VPlan
+  /// recipes.
+  std::optional<unsigned> estimatePeakLiveRegisters(Loop &L) {
+    struct BlockLiveness {
+      explicit BlockLiveness(BasicBlock *BB) : BB(BB) {}
+      BasicBlock *BB;
+      // Values defined here, phis included, and non-phi operands this block
+      // does not define. There is no live-in set to go with the live-out
+      // one: live-in is UpwardExposed together with whatever is live out and
+      // not defined here. Keeping the large set alone matters when a block
+      // carries hundreds of values from the loops around it.
+      SmallPtrSet<const Value *, 8> Defs;
+      SmallPtrSet<const Value *, 8> UpwardExposed;
+      DenseSet<const Value *> LiveOut;
+      // Live-in values that have not been propagated to the predecessors
+      // yet. Only additions travel, so a block and value pair is handled
+      // once for each predecessor, however the CFG is shaped.
+      SmallVector<const Value *> Pending;
+      // Indices of the predecessors that are in the loop, each once.
+      SmallVector<unsigned> Preds;
+      unsigned LiveOutRegs = 0;
+    };
+
+    auto IsTracked = [this](const Value *V) {
+      return isa<Instruction, Argument>(V) && getRegUsage(V->getType());
+    };
+    auto AddLiveOut = [this](BlockLiveness &Info, const Value *V) {
+      if (!Info.LiveOut.insert(V).second)
+        return false;
+      Info.LiveOutRegs =
+          SaturatingAdd(Info.LiveOutRegs, getRegUsage(V->getType()));
+      return true;
+    };
+
+    // Values that can be live across a block boundary, which is every value
+    // the dataflow can put in a live-out set. Blocks times these bounds its
+    // entries before it runs, so a loop that is turned down costs only the
+    // scan below, however many containing loops ask about it.
+    DenseSet<const Value *> BoundaryValues;
+    SmallVector<BlockLiveness, 0> Blocks;
+    DenseMap<BasicBlock *, unsigned> Index;
+    Blocks.reserve(L.getNumBlocks());
+    for (BasicBlock *BB : L.getBlocks()) {
+      Index[BB] = Blocks.size();
+      Blocks.emplace_back(BB);
+    }
+
+    for (auto [I, Info] : enumerate(Blocks)) {
+      // A terminator may name the same successor more than once. This block
+      // is the only one being added to a successor's list right now, so a
+      // repeat shows up as the last entry.
+      for (BasicBlock *Succ : successors(Info.BB))
+        if (auto It = Index.find(Succ); It != Index.end()) {
+          SmallVector<unsigned> &Preds = Blocks[It->second].Preds;
+          if (Preds.empty() || Preds.back() != I)
+            Preds.push_back(I);
+        }
+
+      for (Instruction &Inst : *Info.BB)
+        if (IsTracked(&Inst))
+          Info.Defs.insert(&Inst);
+      // Non-phi operands this block does not define are live in. SSA puts a
+      // definition in the same block before its non-phi uses, so subtracting
+      // Defs is enough and no ordering within the block is needed here.
+      for (Instruction &Inst : *Info.BB) {
+        if (isa<PHINode>(Inst))
+          continue;
+        for (Value *V : Inst.operand_values())
+          if (IsTracked(V) && !Info.Defs.contains(V) &&
+              Info.UpwardExposed.insert(V).second) {
+            BoundaryValues.insert(V);
+            Info.Pending.push_back(V);
+          }
+      }
+      // Incoming values of successor phis are uses on the edge out of this
+      // block, which covers loop phis and LCSSA phis in exit blocks. They are
+      // live out from the start, and live in as well unless this block
+      // defines them.
+      for (BasicBlock *Succ : successors(Info.BB))
+        for (PHINode &Phi : Succ->phis()) {
+          Value *V = Phi.getIncomingValueForBlock(Info.BB);
+          if (!IsTracked(V))
+            continue;
+          BoundaryValues.insert(V);
+          if (AddLiveOut(Info, V) && !Info.Defs.contains(V) &&
+              !Info.UpwardExposed.contains(V))
+            Info.Pending.push_back(V);
+        }
+    }
+
+    if (MaxBlockValues &&
+        uint64_t(Blocks.size()) * BoundaryValues.size() > MaxBlockValues)
+      return std::nullopt;
+
+    // Backward dataflow, by additions rather than by recomputing sets.
+    // Live-in is the state before the phis, so a successor contributes its
+    // live-in set to each predecessor in the loop, on top of the phi values
+    // already live out of that predecessor, and a block's own phi results are
+    // defined there rather than live in. Copying and comparing whole sets on
+    // every visit would make the cost depend on how many waves the block
+    // order happened to produce, and each loop includes its subloops, so the
+    // work per loop has to stay proportional to the live values its blocks
+    // actually carry.
+    SmallVector<unsigned> Worklist;
+    SmallBitVector InWorklist(Blocks.size());
+    for (auto [I, Info] : enumerate(Blocks))
+      if (!Info.Pending.empty()) {
+        InWorklist.set(I);
+        Worklist.push_back(I);
+      }
+    while (!Worklist.empty()) {
+      unsigned I = Worklist.pop_back_val();
+      InWorklist.reset(I);
+      SmallVector<const Value *> Pending = std::move(Blocks[I].Pending);
+      Blocks[I].Pending.clear();
+
+      for (unsigned Pred : Blocks[I].Preds) {
+        BlockLiveness &PredInfo = Blocks[Pred];
+        bool Changed = false;
+        for (const Value *V : Pending) {
+          if (!AddLiveOut(PredInfo, V) || PredInfo.Defs.contains(V) ||
+              PredInfo.UpwardExposed.contains(V))
+            continue;
+          // A value that was upward exposed was live in before it was live
+          // out, so it is already pending or has already gone further. Only
+          // a value this block learns about here continues.
+          PredInfo.Pending.push_back(V);
+          Changed = true;
+        }
+        if (Changed && !InWorklist.test(Pred)) {
+          InWorklist.set(Pred);
+          Worklist.push_back(Pred);
+        }
+      }
+    }
+
+    unsigned Peak = 0;
+    for (BlockLiveness &Info : Blocks) {
+      // Nothing needs the live-out set after this, so scan in it directly
+      // rather than in a copy, and take its weight from the running total
+      // instead of summing the set again.
+      DenseSet<const Value *> Live = std::move(Info.LiveOut);
+      unsigned LiveRegs = Info.LiveOutRegs;
+      Peak = std::max(Peak, LiveRegs);
+      for (Instruction &I : reverse(*Info.BB)) {
+        // Stopping at the phis leaves Live as the state just after them,
+        // which the last update below has already measured. Phi operands
+        // belong to the predecessor edges, not to this block.
+        if (isa<PHINode>(I))
+          break;
+        // Measure before and after each instruction rather than during it:
+        // a result can usually reuse a register an operand is vacating.
+        if (Live.erase(&I))
+          LiveRegs -= getRegUsage(I.getType());
+        for (Value *V : I.operand_values())
+          if (IsTracked(V) && Live.insert(V).second)
+            LiveRegs = SaturatingAdd(LiveRegs, getRegUsage(V->getType()));
+        Peak = std::max(Peak, LiveRegs);
+      }
+    }
+    return Peak;
+  }
+
+  BasicBlock *Preheader;
+  const DataLayout &DL;
+  TargetTransformInfo &TTI;
+  unsigned Limit;
+  unsigned MaxBlockValues;
+  uint64_t ScalarRegisterBits;
+  std::optional<unsigned> Baseline;
+  unsigned Charged = 0;
+  DenseMap<const Value *, unsigned> ChargedValues;
+  DenseMap<Type *, unsigned> RegUsageCache;
+};
+
+} // namespace
+
 /// Walk the specified region of the CFG (defined by all blocks dominated by
 /// the specified block, and that are in the current loop) in depth first
 /// order w.r.t the DominatorTree.  This allows us to visit definitions before
@@ -617,6 +1007,46 @@ bool llvm::hoistRegion(DomTreeNode *N, const LICMDependencies &Deps,
   Worklist.perform(&Deps.LI);
   bool Changed = false;
   BasicBlock *Preheader = CurLoop->getLoopPreheader();
+
+  // One query per loop, and no liveness work at all unless the target asked
+  // for a limit on this function. The budget covers the whole loop, subloops
+  // included, even though the blocks below are only this loop's own outside
+  // loop-nest mode: a value hoisted from here is live across a subloop too.
+  std::optional<LICMRegisterPressureBudget> Budget;
+  if (std::optional<unsigned> Limit = Deps.TTI.getLICMRegisterPressureLimit(
+          *CurLoop->getHeader()->getParent())) {
+    Budget.emplace(*CurLoop, Preheader, Deps.TTI, *Limit,
+                   Opts.licm_register_pressure_max_block_values);
+    if (Budget->isTooLarge()) {
+      // No estimate, so no budget: this loop hoists, and reassociates, just
+      // as it would without a limit. Say so rather than leaving the user to
+      // wonder why the limit they asked for did nothing here.
+      Deps.ORE->emit([&]() {
+        return OptimizationRemarkMissed(
+                   DEBUG_TYPE, "RegisterPressureLimitTooLarge",
+                   CurLoop->getStartLoc(), CurLoop->getHeader())
+               << "not applying the register pressure limit "
+               << ore::NV("Limit", *Limit)
+               << " to this loop: it has too many blocks and live values to "
+                  "estimate within the work cap "
+               << ore::NV("WorkCap",
+                          Opts.licm_register_pressure_max_block_values);
+      });
+      Budget.reset();
+    }
+  }
+  auto EmitRegisterPressureRemark = [&](Instruction &I, StringRef Action) {
+    Deps.ORE->emit([&]() {
+      return OptimizationRemarkMissed(DEBUG_TYPE, "RegisterPressureLimit", &I)
+             << Action << ore::NV("Inst", &I)
+             << ": it would take the estimate of live registers past the "
+                "limit "
+             << ore::NV("Limit", Budget->getLimit()) << " (estimate "
+             << ore::NV("Estimate", Budget->getEstimate())
+             << " before hoisting)";
+    });
+  };
+
   for (BasicBlock *BB : Worklist) {
     // Only need to process the contents of this block if it is not part of a
     // subloop (which would already have been processed).
@@ -632,41 +1062,66 @@ bool llvm::hoistRegion(DomTreeNode *N, const LICMDependencies &Deps,
           isSafeToExecuteUnconditionally(
               I, &Deps.DT, &Deps.TLI, CurLoop, &Deps.SafetyInfo, Deps.ORE,
               Preheader->getTerminator(), &Deps.AC, AllowSpeculation)) {
+        if (Budget && !Budget->shouldHoist(I)) {
+          EmitRegisterPressureRemark(I, "not hoisting ");
+          // A refused instruction must not fall through to the transforms
+          // below, which might move it out of the loop some other way.
+          continue;
+        }
         hoist(I, Deps, CurLoop, Preheader);
+        if (Budget)
+          Budget->recordHoist(I);
         Changed = true;
         continue;
       }
 
-      if (auto *Ins = dyn_cast<InsertElementInst>(&I))
-        if (hoistInsertPastInsert(Ins, Deps, CurLoop, Preheader)) {
+      // An insertelement and a reciprocal each put one known value in the
+      // preheader, so both answer to the same budget.
+      if (auto *Ins = dyn_cast<InsertElementInst>(&I)) {
+        bool Fits = !Budget || Budget->shouldHoist(I);
+        if (Fits && hoistInsertPastInsert(Ins, Deps, CurLoop, Preheader)) {
+          if (Budget)
+            Budget->recordHoist(I);
           Changed = true;
           continue;
         }
+        // Only an insertelement the transform would have taken has been
+        // refused by anything, so ask it before remarking on one.
+        if (!Fits && hoistInsertPastInsert(Ins, Deps, CurLoop, Preheader,
+                                           /*CheckOnly=*/true))
+          EmitRegisterPressureRemark(I, "not hoisting ");
+      }
 
       // Attempt to remove floating point division out of the loop by
       // converting it to a reciprocal multiplication.
       if (I.getOpcode() == Instruction::FDiv && I.hasAllowReciprocal() &&
           CurLoop->isLoopInvariant(I.getOperand(1))) {
-        auto Divisor = I.getOperand(1);
-        auto One = llvm::ConstantFP::get(Divisor->getType(), 1.0);
-        auto ReciprocalDivisor = BinaryOperator::CreateFDiv(One, Divisor);
-        ReciprocalDivisor->setFastMathFlags(I.getFastMathFlags());
-        Deps.SafetyInfo.insertInstructionTo(ReciprocalDivisor, I.getParent());
-        ReciprocalDivisor->insertBefore(I.getIterator());
-        ReciprocalDivisor->setDebugLoc(I.getDebugLoc());
+        if (Budget && !Budget->hasHeadroomFor(I.getType())) {
+          EmitRegisterPressureRemark(I, "not hoisting a reciprocal for ");
+        } else {
+          auto Divisor = I.getOperand(1);
+          auto One = llvm::ConstantFP::get(Divisor->getType(), 1.0);
+          auto ReciprocalDivisor = BinaryOperator::CreateFDiv(One, Divisor);
+          ReciprocalDivisor->setFastMathFlags(I.getFastMathFlags());
+          Deps.SafetyInfo.insertInstructionTo(ReciprocalDivisor, I.getParent());
+          ReciprocalDivisor->insertBefore(I.getIterator());
+          ReciprocalDivisor->setDebugLoc(I.getDebugLoc());
 
-        auto Product =
-            BinaryOperator::CreateFMul(I.getOperand(0), ReciprocalDivisor);
-        Product->setFastMathFlags(I.getFastMathFlags());
-        Deps.SafetyInfo.insertInstructionTo(Product, I.getParent());
-        Product->insertAfter(I.getIterator());
-        Product->setDebugLoc(I.getDebugLoc());
-        I.replaceAllUsesWith(Product);
-        eraseInstruction(I, Deps);
+          auto Product =
+              BinaryOperator::CreateFMul(I.getOperand(0), ReciprocalDivisor);
+          Product->setFastMathFlags(I.getFastMathFlags());
+          Deps.SafetyInfo.insertInstructionTo(Product, I.getParent());
+          Product->insertAfter(I.getIterator());
+          Product->setDebugLoc(I.getDebugLoc());
+          I.replaceAllUsesWith(Product);
+          eraseInstruction(I, Deps);
 
-        hoist(*ReciprocalDivisor, Deps, CurLoop, Preheader);
-        Changed = true;
-        continue;
+          hoist(*ReciprocalDivisor, Deps, CurLoop, Preheader);
+          if (Budget)
+            Budget->recordHoist(*ReciprocalDivisor);
+          Changed = true;
+          continue;
+        }
       }
 
       auto IsInvariantStart = [&](Instruction &I) {
@@ -681,14 +1136,19 @@ bool llvm::hoistRegion(DomTreeNode *N, const LICMDependencies &Deps,
       if ((IsInvariantStart(I) || isGuard(&I)) &&
           CurLoop->hasLoopInvariantOperands(&I) &&
           MustExecuteWithoutWritesBefore(I)) {
+        // No result stays live, so there is nothing to refuse here, but
+        // hoisting may still be an operand's last use outside the preheader.
         hoist(I, Deps, CurLoop, Preheader);
+        if (Budget)
+          Budget->recordHoist(I);
         Changed = true;
         continue;
       }
 
       // Try to reassociate instructions so that part of computations can be
-      // done out of loop.
-      if (hoistArithmetics(Opts, I, *CurLoop, Deps)) {
+      // done out of loop. Skipped under a limit: what a pattern creates in
+      // the preheader isn't known until it has started rewriting.
+      if (!Budget && hoistArithmetics(Opts, I, *CurLoop, Deps)) {
         Changed = true;
         continue;
       }
@@ -729,7 +1189,7 @@ getConstantInsertionIndex(InsertElementInst *Ins) {
 
 static bool hoistInsertPastInsert(InsertElementInst *Ins,
                                   const LICMDependencies &Deps, Loop *CurLoop,
-                                  BasicBlock *HoistDest) {
+                                  BasicBlock *HoistDest, bool CheckOnly) {
   // Canonicalize:
   //   %inner = insertelement %base, %variant, C1
   //   %outer = insertelement %inner, %invariant, C2
@@ -771,6 +1231,11 @@ static bool hoistInsertPastInsert(InsertElementInst *Ins,
   // base LICM logic
   if (Inner == Ins)
     return false;
+
+  // The pattern matched, which is all a caller deciding whether it may hoist
+  // this insertelement needs to know.
+  if (CheckOnly)
+    return true;
 
   Ins->replaceAllUsesWith(Ins->getOperand(0));
   Ins->moveBefore(Inner->getIterator());
