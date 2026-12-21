@@ -1640,7 +1640,7 @@ static bool isBufferStridedPtr(Type *Ty) {
   return PT && PT->getAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER;
 }
 
-static bool hasBufferStridedMemoryAccess(Function &F) {
+static bool hasBufferStridedOperation(Function &F) {
   for (Instruction &I : instructions(F)) {
     Value *Ptr = nullptr;
     if (auto *LI = dyn_cast<LoadInst>(&I))
@@ -1654,6 +1654,15 @@ static bool hasBufferStridedMemoryAccess(Function &F) {
     else if (auto *MI = dyn_cast<MemIntrinsic>(&I))
       Ptr = MI->getRawDest();
     if (Ptr && containsBufferStridedPtr(Ptr->getType()))
+      return true;
+    // A comparison or an address conversion is work too, even when
+    // nothing dereferences the pointer.  A dead pointer chain isn't:
+    // selection never sees it, and diagnosing it would reject code that
+    // compiles today.
+    if (isa<ICmpInst, PtrToIntInst, PtrToAddrInst>(I) &&
+        any_of(I.operands(), [](const Use &U) {
+          return containsBufferStridedPtr(U.get()->getType());
+        }))
       return true;
     if (auto *MT = dyn_cast<MemTransferInst>(&I))
       if (containsBufferStridedPtr(MT->getRawSource()->getType()))
@@ -1699,6 +1708,7 @@ class LowerBufferStridedPointers {
   const TargetMachine *TM;
   const GCNSubtarget *ST = nullptr;
   DenseMap<Value *, StridedPtrParts> Parts;
+  SmallVector<PHINode *> ComponentPhis;
 
   static bool isStridemarkGEP(StructuredGEPInst &I);
   bool isSupportedAccessType(Type *Ty);
@@ -1855,6 +1865,16 @@ bool LowerBufferStridedPointers::isSupportedInstruction(Instruction &I) {
     return isBufferStridedPtr(PI->getPointerOperand()->getType()) &&
            PI->getType()->isIntegerTy() &&
            PI->getType()->getIntegerBitWidth() <= 32;
+  if (auto *PHI = dyn_cast<PHINode>(&I))
+    return isBufferStridedPtr(PHI->getType());
+  if (auto *SI = dyn_cast<SelectInst>(&I))
+    return isBufferStridedPtr(SI->getType());
+  if (auto *FI = dyn_cast<FreezeInst>(&I))
+    return isBufferStridedPtr(FI->getType());
+  if (auto *Cmp = dyn_cast<ICmpInst>(&I))
+    return isBufferStridedPtr(Cmp->getOperand(0)->getType());
+  if (auto *PA = dyn_cast<PtrToAddrInst>(&I))
+    return isBufferStridedPtr(PA->getPointerOperand()->getType());
   if (auto *LI = dyn_cast<LoadInst>(&I))
     return isBufferStridedPtr(LI->getPointerOperandType()) &&
            (LI->isAtomic()
@@ -1890,6 +1910,21 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
   if (isa<ConstantPointerNull>(V)) {
     Result = {ConstantPointerNull::get(IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE)),
               IRB.getInt32(0), IRB.getInt32(0)};
+    return Parts[V] = Result;
+  }
+  if (isa<PoisonValue, UndefValue>(V)) {
+    // Each component keeps the flavor of the whole pointer.  A phi that
+    // merges poison on one edge has a poison descriptor, offset and
+    // index on that edge, and freezing one component later won't quietly
+    // fix up the others.
+    auto *C = cast<Constant>(V);
+    Type *RsrcTy = IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE);
+    Result = {isa<PoisonValue>(C) ? PoisonValue::get(RsrcTy)
+                                  : UndefValue::get(RsrcTy),
+              isa<PoisonValue>(C) ? PoisonValue::get(IRB.getInt32Ty())
+                                  : UndefValue::get(IRB.getInt32Ty()),
+              isa<PoisonValue>(C) ? PoisonValue::get(IRB.getInt32Ty())
+                                  : UndefValue::get(IRB.getInt32Ty())};
     return Parts[V] = Result;
   }
   auto *I = dyn_cast<Instruction>(V);
@@ -1972,6 +2007,54 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
           match(Result.Idx, m_Zero())
               ? Index
               : IRB.CreateAdd(Result.Idx, Index, I->getName() + ".idx");
+  } else if (auto *PHI = dyn_cast<PHINode>(I)) {
+    // Put the component phis in the map before asking for any incoming
+    // value.  A loop's incoming pointer is usually built from the phi
+    // itself, and that recursion has to stop somewhere.
+    unsigned NumIncoming = PHI->getNumIncomingValues();
+    auto *RsrcPHI = IRB.CreatePHI(IRB.getPtrTy(AMDGPUAS::BUFFER_RESOURCE),
+                                  NumIncoming, I->getName() + ".rsrc");
+    auto *OffPHI = IRB.CreatePHI(IRB.getInt32Ty(), NumIncoming,
+                                 I->getName() + ".off");
+    auto *IdxPHI = IRB.CreatePHI(IRB.getInt32Ty(), NumIncoming,
+                                 I->getName() + ".idx");
+    Result = {RsrcPHI, OffPHI, IdxPHI};
+    Parts[V] = Result;
+    ComponentPhis.append({RsrcPHI, OffPHI, IdxPHI});
+    for (auto [In, BB] : llvm::zip(PHI->incoming_values(), PHI->blocks())) {
+      auto InParts = getParts(In);
+      if (!InParts)
+        return std::nullopt;
+      RsrcPHI->addIncoming(InParts->Rsrc, BB);
+      OffPHI->addIncoming(InParts->Off, BB);
+      IdxPHI->addIncoming(InParts->Idx, BB);
+    }
+    return Result;
+  } else if (auto *SI = dyn_cast<SelectInst>(I)) {
+    auto True = getParts(SI->getTrueValue());
+    auto False = getParts(SI->getFalseValue());
+    if (!True || !False)
+      return std::nullopt;
+    IRB.SetInsertPoint(I->getParent(), I->getIterator());
+    IRB.SetCurrentDebugLocation(I->getDebugLoc());
+    // The builder folds a select whose arms agree, which is the common
+    // case for the descriptor: both arms came from the same resource and
+    // only the index or offset moved.
+    Result = {IRB.CreateSelect(SI->getCondition(), True->Rsrc, False->Rsrc,
+                               I->getName() + ".rsrc", I),
+              IRB.CreateSelect(SI->getCondition(), True->Off, False->Off,
+                               I->getName() + ".off", I),
+              IRB.CreateSelect(SI->getCondition(), True->Idx, False->Idx,
+                               I->getName() + ".idx", I)};
+  } else if (auto *FI = dyn_cast<FreezeInst>(I)) {
+    auto Base = getParts(FI->getOperand(0));
+    if (!Base)
+      return std::nullopt;
+    IRB.SetInsertPoint(I->getParent(), I->getIterator());
+    IRB.SetCurrentDebugLocation(I->getDebugLoc());
+    Result = {IRB.CreateFreeze(Base->Rsrc, I->getName() + ".rsrc"),
+              IRB.CreateFreeze(Base->Off, I->getName() + ".off"),
+              IRB.CreateFreeze(Base->Idx, I->getName() + ".idx")};
   } else if (auto *II = dyn_cast<IntrinsicInst>(I);
              II && II->getIntrinsicID() == Intrinsic::ptrmask) {
     auto Base = getParts(II->getArgOperand(0));
@@ -2000,8 +2083,8 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
     reportUnsupportedStridedPtr();
 
   // Check the whole function before touching it. Lowering the access
-  // we understand and leaving a comparison or a phi node on the same
-  // pointer behind would trade a clean diagnostic for an assertion in
+  // we understand and leaving something else on the same pointer
+  // behind would trade a clean diagnostic for an assertion in
   // instruction selection.
   SmallVector<Instruction *> Originals(
       llvm::make_pointer_range(instructions(F)));
@@ -2019,15 +2102,38 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
   ST = &TM->getSubtarget<GCNSubtarget>(F);
   bool Changed = false;
   for (Instruction *I : Originals) {
-    if (auto *PI = dyn_cast<PtrToIntInst>(I);
-        PI && isBufferStridedPtr(PI->getPointerOperand()->getType())) {
-      auto MaybeParts = getParts(PI->getPointerOperand());
+    if (auto *Cmp = dyn_cast<ICmpInst>(I);
+        Cmp && isBufferStridedPtr(Cmp->getOperand(0)->getType())) {
+      auto Lhs = getParts(Cmp->getOperand(0));
+      auto Rhs = getParts(Cmp->getOperand(1));
+      if (!Lhs || !Rhs)
+        reportUnsupportedStridedPtr();
+      IRB.SetInsertPoint(I->getParent(), I->getIterator());
+      IRB.SetCurrentDebugLocation(I->getDebugLoc());
+      // icmp on pointers compares the address bits, and the address of
+      // a strided pointer is its offset.  Two records of one buffer at
+      // the same offset therefore compare equal, and so do two buffers.
+      // That's the same bargain addrspace(7) makes with its descriptor,
+      // and it's the only one available while the index width is 32
+      // bits: the offset and the record index can't both fit in it.
+      Value *Res = IRB.CreateICmp(Cmp->getPredicate(), Lhs->Off, Rhs->Off,
+                                  Cmp->getName(), Cmp->hasSameSign());
+      if (auto *ResI = dyn_cast<Instruction>(Res))
+        ResI->copyMetadata(*I);
+      I->replaceAllUsesWith(Res);
+      I->eraseFromParent();
+      Changed = true;
+      continue;
+    }
+    if (isa<PtrToIntInst, PtrToAddrInst>(I) &&
+        isBufferStridedPtr(cast<CastInst>(I)->getOperand(0)->getType())) {
+      auto MaybeParts = getParts(cast<CastInst>(I)->getOperand(0));
       if (!MaybeParts)
         reportUnsupportedStridedPtr();
       IRB.SetInsertPoint(I->getParent(), I->getIterator());
       IRB.SetCurrentDebugLocation(I->getDebugLoc());
-      Value *Res = IRB.CreateIntCast(MaybeParts->Off, PI->getType(),
-                                     /*isSigned=*/false, PI->getName());
+      Value *Res = IRB.CreateIntCast(MaybeParts->Off, I->getType(),
+                                     /*isSigned=*/false, I->getName());
       if (auto *ResI = dyn_cast<Instruction>(Res))
         ResI->copyMetadata(*I);
       I->replaceAllUsesWith(Res);
@@ -2185,23 +2291,47 @@ bool LowerBufferStridedPointers::processFunction(Function &F) {
     Changed = true;
   }
 
-  // The pointers themselves have no users left, and selection can't
-  // cope with even a dead one, so take the chain out from the leaves
-  // inward. Debug intrinsics on a strided pointer go with it; we
-  // don't describe the components as fragments the way addrspace(7)
-  // does.
-  DenseSet<Instruction *> ChainSet(Chain.begin(), Chain.end());
-  SmallVector<Instruction *> Worklist(Chain);
-  while (!Worklist.empty()) {
-    Instruction *I = Worklist.pop_back_val();
-    if (!ChainSet.contains(I) || !I->use_empty())
-      continue;
-    ChainSet.erase(I);
-    for (Value *Op : I->operand_values())
-      if (auto *OpI = dyn_cast<Instruction>(Op); OpI && ChainSet.contains(OpI))
-        Worklist.push_back(OpI);
-    I->eraseFromParent();
+  // A descriptor that never changes around a loop still got a phi
+  // above, because the recursion needed somewhere to stop.  Leaving it
+  // would send a descriptor around the loop and can make the access
+  // look non-uniform enough to want a waterfall, so take out the phis
+  // that only merge one value with themselves.  Repeating matters for
+  // nested loops, where the inner phi has to go before the outer one
+  // looks trivial.  This isn't the full root analysis addrspace(7)
+  // does: mutually recursive phis that agree on a descriptor without
+  // either one being trivial on its own keep theirs.
+  for (bool Any = true; Any;) {
+    Any = false;
+    for (PHINode *&PHI : ComponentPhis) {
+      if (!PHI)
+        continue;
+      if (Value *V = PHI->hasConstantValue()) {
+        PHI->replaceAllUsesWith(V);
+        PHI->eraseFromParent();
+        PHI = nullptr;
+        Any = true;
+      }
+    }
   }
+
+  // The pointers themselves have no users left outside the chain, and
+  // selection can't cope with even a dead one.  A loop phi and the
+  // pointer built from it still use each other, though, so there's no
+  // leaf to start from: check that nothing outside the chain is left,
+  // then break the cycles with poison.  Debug intrinsics on a strided
+  // pointer go with it; we don't describe the components as fragments
+  // the way addrspace(7) does.
+  DenseSet<Instruction *> ChainSet(Chain.begin(), Chain.end());
+  for (Instruction *I : Chain)
+    for (User *U : I->users())
+      assert(ChainSet.contains(cast<Instruction>(U)) &&
+             "a strided pointer user survived the lowering");
+  for (Instruction *I : Chain)
+    if (!I->getType()->isVoidTy())
+      I->replaceAllUsesWith(PoisonValue::get(I->getType()));
+  for (Instruction *I : Chain)
+    I->eraseFromParent();
+  ComponentPhis.clear();
   Parts.clear();
   return Changed;
 }
@@ -3519,7 +3649,7 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
     // one, and they have to be gone before the addrspace(7) type
     // remapping starts rewriting the function around them.
     bool StridedAccess =
-        Reachable.contains(&F) && hasBufferStridedMemoryAccess(F);
+        Reachable.contains(&F) && hasBufferStridedOperation(F);
     if (StridedAccess)
       diagnoseUnlegalizableStridedContents(F);
     if (InterfaceChange || BodyChanges)

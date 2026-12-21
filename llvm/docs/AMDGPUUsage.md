@@ -2088,14 +2088,25 @@ supported for the `amdgcn` target.
   way it can split an ordinary load; the hardware bounds check on the
   index and offset decides what an out-of-bounds atomic does.
 
+  A `phi`, `select` or `freeze` of strided pointers becomes one of each
+  per component. A loop that only moves the index therefore doesn't send
+  a descriptor around with it, while a phi that really does change
+  buffers keeps a descriptor phi and the access reads whichever resource
+  arrived.
+
   Because the offset is the address, `llvm.ptrmask` masks the offset and
-  leaves the descriptor and index alone, and a `ptrtoint` no wider than
-  32 bits gives the offset. The rest of the address space isn't
-  implemented yet, and a function that accesses memory through a strided
-  pointer while also doing one of these things gets a diagnostic instead:
-  taking or returning a strided pointer, moving one through memory or an
-  aggregate, joining pointers with a `phi` or `select`, memory
-  intrinsics, comparisons, and wider conversions to or from integers.
+  leaves the descriptor and index alone, and `ptrtoaddr` or a `ptrtoint`
+  no wider than 32 bits gives the offset. Comparisons follow from that,
+  and the consequence is worth stating plainly: `icmp` compares offsets,
+  so two records of one buffer at the same offset compare equal, as do
+  two different buffers. The offset and the record index can't both fit
+  in a 32-bit index type, and a frontend that wants to tell records apart
+  has to compare the indices it computed. The rest of the address space
+  isn't implemented yet, and a function that accesses memory through a
+  strided pointer while also doing one of these things gets a diagnostic
+  instead: taking or returning a strided pointer, moving one through
+  memory or an aggregate, memory intrinsics, and wider conversions to or
+  from integers.
 
 **VGPR**
 
