@@ -674,10 +674,25 @@ public:
     }
   }
 
+  /// Record tensor traffic that this pass cannot see, so that a soft
+  /// tensor wait is not simplified away. The blanket waits at function
+  /// entry and around calls deliberately skip TENSOR_CNT, and inline
+  /// assembly is opaque, so without this the bracket would claim that
+  /// the counter is drained when it merely has not seen a transfer.
+  /// One placeholder score is enough because the only soft tensor wait
+  /// that exists asks for zero, and a hard wait for zero still clears it.
+  void setUnknownTensorTraffic() {
+    if (!Context->ST.hasTDMInsts())
+      return;
+    setScoreUB(AMDGPU::TENSOR_CNT, getScoreUB(AMDGPU::TENSOR_CNT) + 1);
+    PendingEvents |= Context->getWaitEvents(AMDGPU::TENSOR_CNT);
+  }
+
   void setStateOnFunctionEntryOrReturn() {
     setScoreUB(AMDGPU::STORE_CNT,
                getScoreUB(AMDGPU::STORE_CNT) + getLimit(AMDGPU::STORE_CNT));
     PendingEvents |= Context->getWaitEvents(AMDGPU::STORE_CNT);
+    setUnknownTensorTraffic();
   }
 
   ArrayRef<const MachineInstr *> getLDSDMAStores() const {
@@ -2877,6 +2892,8 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
       // pointers so that both VM and LGKM counters are flushed.
       ScoreBrackets->setPendingFlat();
     }
+  } else if (Inst.isInlineAsm()) {
+    ScoreBrackets->setUnknownTensorTraffic();
   } else if (Inst.isCall()) {
     // Act as a wait on everything, but AsyncCnt and TensorCnt are never
     // included in such blanket waits.

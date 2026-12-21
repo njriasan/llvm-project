@@ -1698,8 +1698,11 @@ def S_WAITCNT : SOPP_Pseudo <"s_waitcnt" , (ins SWaitCnt:$simm16), "$simm16",
 // "_soft" waitcnts are waitcnts that are either relaxed into their non-soft
 // counterpart, or completely removed.
 //
-// These are inserted by SIMemoryLegalizer to resolve memory dependencies
-// and later optimized by SIInsertWaitcnts
+// SIMemoryLegalizer inserts nearly all of these to resolve memory
+// dependencies, and SIInsertWaitcnts later optimizes them. The exception is
+// S_WAIT_TENSORCNT_soft, which instruction selection produces for
+// llvm.amdgcn.tensor.release, so that one travels through scheduling and
+// register allocation.
 // For example, a S_WAITCNT_soft 0 can be completely removed in a function
 // that doesn't access memory.
 def S_WAITCNT_soft : SOPP_Pseudo <"s_soft_waitcnt" , (ins SWaitCnt:$simm16), "$simm16">;
@@ -2008,6 +2011,15 @@ def : GCNPat<
 
 let SubtargetPredicate = isGFX11Plus in
   def : GCNPat <(int_amdgcn_s_wait_event_export_ready), (S_WAIT_EVENT (i16 2))>;
+
+// A soft wait, not S_WAIT_TENSORCNT: SIInsertWaitcnts drops it when no
+// tensor transfer can still be in flight. The pseudo carries the hard
+// wait's memory flags, unmodeled side effects and TENSORcnt operands, so
+// scheduling cannot move it across a transfer, an ordinary access or the
+// ATOMIC_FENCE that SIMemoryLegalizer later expands after it.
+let SubtargetPredicate = isGFX1250Plus in
+  def : GCNPat <(int_amdgcn_tensor_release),
+                (S_WAIT_TENSORCNT_soft (i16 0))>;
 
 // The first 10 bits of the mode register are the core FP mode on all
 // subtargets.
