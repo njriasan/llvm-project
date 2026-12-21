@@ -7,9 +7,9 @@
 
 define i64 @ordered_add(ptr addrspace(1) %p, i64 %v) {
   ; SDAG-LABEL: name: ordered_add
-  ; SDAG: GLOBAL_ATOMIC_ORDERED_ADD_B64_RTN {{.*}} :: (volatile dereferenceable load store (s64) on %ir.p, addrspace 1)
+  ; SDAG: GLOBAL_ATOMIC_ORDERED_ADD_B64_RTN {{.*}} :: (dereferenceable load store syncscope("singlethread") monotonic (s64) on %ir.p, addrspace 1)
   ; GISEL-LABEL: name: ordered_add
-  ; GISEL: GLOBAL_ATOMIC_ORDERED_ADD_B64_RTN {{.*}} :: (volatile dereferenceable load store (i64) on %ir.p, addrspace 1)
+  ; GISEL: GLOBAL_ATOMIC_ORDERED_ADD_B64_RTN {{.*}} :: (dereferenceable load store syncscope("singlethread") monotonic (i64) on %ir.p, addrspace 1)
   %x = call i64 @llvm.amdgcn.global.atomic.ordered.add.b64(ptr addrspace(1) %p, i64 %v)
   ret i64 %x
 }
