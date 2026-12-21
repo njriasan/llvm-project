@@ -1634,13 +1634,11 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         // argument gives the cache policy directly. Use the weakest ordered
         // atomic so machine passes don't hoist, CSE, or merge the load, while
         // singlethread scope keeps SIMemoryLegalizer from deriving a cache
-        // policy the intrinsic didn't ask for. A volatile load is already
-        // ordered, and the legalizer only applies its volatile cache policy
-        // and waits on the non-atomic path, so leave that case alone.
-        if (!(Flags & MachineMemOperand::MOVolatile)) {
-          Info.order = AtomicOrdering::Monotonic;
-          Info.ssid = SyncScope::SingleThread;
-        }
+        // policy the intrinsic didn't ask for. A volatile load stays atomic
+        // as well: the legalizer gives a volatile atomic the atomic
+        // treatment, plus the single-access wait its volatility earns.
+        Info.order = AtomicOrdering::Monotonic;
+        Info.ssid = SyncScope::SingleThread;
         Infos.push_back(Info);
         return;
       }
@@ -1653,11 +1651,9 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         // auxiliary argument. The weakest ordered atomic keeps machine
         // passes from merging or moving the store without asking the
         // memory legalizer to derive a policy, and a volatile store stays
-        // on the path that applies its volatile policy and waits.
-        if (!(Flags & MachineMemOperand::MOVolatile)) {
-          Info.order = AtomicOrdering::Monotonic;
-          Info.ssid = SyncScope::SingleThread;
-        }
+        // atomic for the same reason a volatile load does.
+        Info.order = AtomicOrdering::Monotonic;
+        Info.ssid = SyncScope::SingleThread;
         Infos.push_back(Info);
         return;
       }
