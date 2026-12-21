@@ -1094,3 +1094,87 @@ This builtin is not a memory fence and must not be used to establish
 synchronization or memory ordering.
 }];
 }
+
+def DocSWaitLoadcnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding load operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}
+
+def DocSWaitStorecnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding store operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}
+
+def DocSWaitDscnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding data-share (LDS) operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}
+
+def DocSWaitKmcnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding scalar-memory and constant operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}
+
+def DocSWaitSamplecnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding image sample operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}
+
+def DocSWaitBvhcnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding BVH operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}
+
+def DocSWaitExpcnt : Documentation {
+  let Category = DocCatAMDGPUWait;
+  let Content = [{
+Waits until at most ``count`` outstanding export operations remain, using the
+GFX12 counter for that class. ``count`` must be a compile-time constant.
+
+This builtin is not a memory fence. The compiler does not guarantee how many
+counts any other instruction causes, so a nonzero count is not a stable way to
+name a particular operation.
+}];
+}

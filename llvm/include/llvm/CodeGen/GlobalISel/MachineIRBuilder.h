@@ -148,10 +148,11 @@ class SrcOp {
     Register Reg;
     CmpInst::Predicate Pred;
     int64_t Imm;
+    Intrinsic::ID IntrinsicID;
   };
 
 public:
-  enum class SrcType { Ty_Reg, Ty_MIB, Ty_Predicate, Ty_Imm };
+  enum class SrcType { Ty_Reg, Ty_MIB, Ty_Predicate, Ty_Imm, Ty_IntrinsicID };
   SrcOp(Register R) : Reg(R), Ty(SrcType::Ty_Reg) {}
   SrcOp(const MachineOperand &Op) : Reg(Op.getReg()), Ty(SrcType::Ty_Reg) {}
   SrcOp(const MachineInstrBuilder &MIB) : SrcMIB(MIB), Ty(SrcType::Ty_MIB) {}
@@ -163,6 +164,11 @@ public:
   SrcOp(int) = delete;
   SrcOp(uint64_t V) : Imm(V), Ty(SrcType::Ty_Imm) {}
   SrcOp(int64_t V) : Imm(V), Ty(SrcType::Ty_Imm) {}
+  // Intrinsic::ID is an unsigned alias, so it cannot have a constructor of
+  // its own next to the deleted unsigned one.
+  static SrcOp intrinsicID(Intrinsic::ID ID) {
+    return SrcOp(ID, IntrinsicIDTag());
+  }
 
   void addSrcToMIB(MachineInstrBuilder &MIB) const {
     switch (Ty) {
@@ -178,6 +184,9 @@ public:
     case SrcType::Ty_Imm:
       MIB.addImm(Imm);
       break;
+    case SrcType::Ty_IntrinsicID:
+      MIB.addIntrinsicID(IntrinsicID);
+      break;
     }
   }
 
@@ -185,6 +194,7 @@ public:
     switch (Ty) {
     case SrcType::Ty_Predicate:
     case SrcType::Ty_Imm:
+    case SrcType::Ty_IntrinsicID:
       llvm_unreachable("Not a register operand");
     case SrcType::Ty_Reg:
       return MRI.getType(Reg);
@@ -198,6 +208,7 @@ public:
     switch (Ty) {
     case SrcType::Ty_Predicate:
     case SrcType::Ty_Imm:
+    case SrcType::Ty_IntrinsicID:
       llvm_unreachable("Not a register operand");
     case SrcType::Ty_Reg:
       return Reg;
@@ -225,9 +236,18 @@ public:
     }
   }
 
+  Intrinsic::ID getIntrinsicID() const {
+    assert(Ty == SrcType::Ty_IntrinsicID && "Not an intrinsic ID");
+    return IntrinsicID;
+  }
+
   SrcType getSrcOpKind() const { return Ty; }
 
 private:
+  struct IntrinsicIDTag {};
+  SrcOp(Intrinsic::ID ID, IntrinsicIDTag)
+      : IntrinsicID(ID), Ty(SrcType::Ty_IntrinsicID) {}
+
   SrcType Ty;
 };
 

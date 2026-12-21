@@ -8647,6 +8647,52 @@ bool AMDGPULegalizerInfo::legalizeSetFPEnv(MachineInstr &MI,
   return true;
 }
 
+bool AMDGPULegalizerInfo::legalizeArithmeticFence(LegalizerHelper &Helper,
+                                                  MachineInstr &MI) const {
+  MachineRegisterInfo &MRI = *Helper.MIRBuilder.getMRI();
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (!Ty.isVector())
+    return true;
+  if (Ty.isScalable() ||
+      !llvm::is_contained({16u, 32u, 64u}, Ty.getElementType().getSizeInBits()))
+    return false;
+  if (isRegisterClassType(ST, Ty))
+    return true;
+
+  // G_INTRINSIC is always legal, so without this the fence kept whatever
+  // vector type the source wrote while the arithmetic around it legalized.
+  // Rebuilding an odd or oversized vector for the fence then cycled in the
+  // legalizer or failed outright. Give the fence the treatment G_FREEZE
+  // gets from its rules: pad to the next register class when one is close,
+  // and otherwise split into register-sized pieces. A leftover piece is a
+  // new intrinsic, so the legalizer visits it again.
+  unsigned NumElts = Ty.getNumElements();
+  if (NumElts > 1 && Ty.getSizeInBits() <= 512) {
+    for (unsigned Padded = NumElts + 1;
+         Padded * Ty.getElementType().getSizeInBits() <= 512; ++Padded) {
+      LLT PaddedTy = LLT::fixed_vector(Padded, Ty.getElementType());
+      if (!isRegisterClassType(ST, PaddedTy))
+        continue;
+      Helper.Observer.changingInstr(MI);
+      Helper.moreElementsVectorSrc(MI, PaddedTy, 2);
+      Helper.moreElementsVectorDst(MI, PaddedTy, 0);
+      Helper.Observer.changedInstr(MI);
+      return true;
+    }
+  }
+
+  // The widest piece with a register class, which for 16-bit elements is
+  // narrower than a 512-bit register.
+  unsigned ChunkElts = 1;
+  for (unsigned Elts = 2; Elts * Ty.getElementType().getSizeInBits() <= 512;
+       ++Elts)
+    if (isRegisterClassType(ST, LLT::fixed_vector(Elts, Ty.getElementType())))
+      ChunkElts = Elts;
+  return Helper.fewerElementsVectorMultiEltType(
+             cast<GenericMachineInstr>(MI), std::min(ChunkElts, NumElts),
+             {1 /*intrinsic ID*/}) == LegalizerHelper::Legalized;
+}
+
 bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
                                             MachineInstr &MI) const {
   MachineIRBuilder &B = Helper.MIRBuilder;
@@ -8697,6 +8743,8 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
       MI.eraseFromParent();
     }
     return true;
+  case Intrinsic::arithmetic_fence:
+    return legalizeArithmeticFence(Helper, MI);
   case Intrinsic::amdgcn_if:
   case Intrinsic::amdgcn_else: {
     MachineInstr *Br = nullptr;
