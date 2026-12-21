@@ -225,12 +225,15 @@ def STRICT_WQM : PseudoInstSI <(outs unknown:$vdst), (ins unknown:$src0)>;
 // for an empty asm pin, which is what keeps the copy free.
 // SIInstrInfo::expandPostRAPseudo turns it into a COPY once allocation is
 // done.
-let Uses = [EXEC], Constraints = "$src0 = $vdst" in
-def OPAQUE_COPY : PseudoInstSI <(outs unknown:$vdst), (ins unknown:$src0)> {
-  let hasSideEffects = 1;
-  let mayLoad = 0;
-  let mayStore = 0;
-  let isReMaterializable = 0;
+let Uses = [EXEC], Constraints = "$src0 = $vdst", hasSideEffects = 1,
+    mayLoad = 0, mayStore = 0, isReMaterializable = 0 in {
+// The anchored form differs only in what machine LICM may do with the
+// instructions feeding it, which is why it needs an opcode of its own
+// rather than a flag on the plain copy. Everything that expands, copies or
+// allocates one treats the two alike.
+def OPAQUE_COPY : PseudoInstSI <(outs unknown:$vdst), (ins unknown:$src0)>;
+def OPAQUE_ANCHORED_COPY : PseudoInstSI <(outs unknown:$vdst),
+                                        (ins unknown:$src0)>;
 }
 
 def WWM_COPY : SPseudoInstSI <

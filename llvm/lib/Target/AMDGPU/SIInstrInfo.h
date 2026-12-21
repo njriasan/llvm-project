@@ -390,6 +390,11 @@ public:
 
   bool expandPostRAPseudo(MachineInstr &MI) const override;
 
+  bool hasLoopAnchors() const override { return true; }
+  bool anchorsOperandsInLoop(const MachineInstr &MI) const override {
+    return MI.getOpcode() == AMDGPU::OPAQUE_ANCHORED_COPY;
+  }
+
   void
   reMaterialize(MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
                 Register DestReg, unsigned SubIdx, const MachineInstr &Orig,

@@ -20,6 +20,7 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
@@ -158,6 +159,15 @@ namespace {
     // which is checked against both the outermost loop and its subloops.
     SmallDenseMap<MachineLoop *, bool> GuaranteedToExecute;
 
+    // Whether the target has anchors at all, asked once for the function.
+    bool HasLoopAnchors = false;
+
+    // For each loop we have looked at, the instructions an anchor in that
+    // loop keeps there. An empty set means the loop has no anchor, which
+    // also settles the question for its subloops.
+    DenseMap<MachineLoop *, SmallPtrSet<const MachineInstr *, 8>>
+        AnchoredByLoop;
+
   public:
     MachineLICMImpl(const CodeGenOptions &Opts, bool PreRegAlloc,
                     Pass *LegacyPass, MachineFunctionAnalysisManager *MFAM)
@@ -177,6 +187,7 @@ namespace {
       BackTrace.clear();
       CSEMap.clear();
       ExitBlockMap.clear();
+      AnchoredByLoop.clear();
     }
 
   private:
@@ -202,6 +213,8 @@ namespace {
     void AddToLiveIns(MCRegister Reg, MachineLoop *CurLoop);
 
     bool IsLICMCandidate(MachineInstr &I, MachineLoop *CurLoop);
+
+    bool IsAnchored(const MachineInstr &I, MachineLoop *CurLoop);
 
     bool IsLoopInvariantInst(MachineInstr &I, MachineLoop *CurLoop);
 
@@ -352,6 +365,7 @@ bool MachineLICMImpl::run(MachineFunction &MF) {
   Changed = FirstInLoop = false;
   const TargetSubtargetInfo &ST = MF.getSubtarget();
   TII = ST.getInstrInfo();
+  HasLoopAnchors = TII->hasLoopAnchors();
   TRI = ST.getRegisterInfo();
   MFI = &MF.getFrameInfo();
   MRI = &MF.getRegInfo();
@@ -561,8 +575,12 @@ void MachineLICMImpl::ProcessMI(MachineInstr *MI, BitVector &RUDefs,
   // operands. FIXME: Consider unfold load folding instructions.
   if (Def && !RuledOut) {
     int FI = std::numeric_limits<int>::min();
-    if ((!HasNonInvariantUse && IsLICMCandidate(*MI, CurLoop)) ||
-        (TII->isLoadFromStackSlot(*MI, FI) && MFI->isSpillSlotObjectIndex(FI)))
+    // A stack reload reaches the candidate list without going through
+    // IsLICMCandidate, so ask about anchors for both paths.
+    if (!IsAnchored(*MI, CurLoop) &&
+        ((!HasNonInvariantUse && IsLICMCandidate(*MI, CurLoop)) ||
+         (TII->isLoadFromStackSlot(*MI, FI) &&
+          MFI->isSpillSlotObjectIndex(FI))))
       Candidates.push_back(CandidateInfo(MI, Def, FI));
   }
 }
@@ -1067,6 +1085,117 @@ static bool isCopyFeedingInvariantStore(const MachineInstr &MI,
   return false;
 }
 
+/// Return true if an anchor in \p CurLoop keeps \p I there, computing that
+/// loop's anchored set the first time it is asked for.
+///
+/// The set holds the anchors themselves and every instruction in the loop
+/// that produces one of their operands, directly or transitively. It stops
+/// at PHI nodes, which this pass cannot hoist anyway and which would
+/// otherwise pull a whole recurrence in, and at values defined outside the
+/// loop. An anchor in a subloop counts for the loop around it, so a producer
+/// in an outer loop stays there even though the inner loop's own closure
+/// stops at it.
+///
+/// Before register allocation the code is in SSA form and the closure is
+/// exact. Afterwards a physical register has as many definitions as the
+/// allocator gave it, and there is no reaching-definition information here,
+/// so the walk takes every in-loop definition of a register unit it reaches
+/// through an explicit operand. Implicit operands stay out: an execution
+/// mask is implicit on most instructions, and following it would anchor
+/// nearly the whole loop. The result can be larger than the true chain,
+/// which only costs a missed reload or remat hoist in a loop that asked for
+/// an anchor. Guessing the other way would move an anchored producer.
+bool MachineLICMImpl::IsAnchored(const MachineInstr &I, MachineLoop *CurLoop) {
+  if (!HasLoopAnchors)
+    return false;
+
+  auto [It, Inserted] = AnchoredByLoop.try_emplace(CurLoop);
+  SmallPtrSet<const MachineInstr *, 8> &Anchored = It->second;
+  if (!Inserted)
+    return Anchored.contains(&I);
+
+  // A loop we already know has no anchor cannot contain one.
+  for (MachineLoop *Parent = CurLoop->getParentLoop(); Parent;
+       Parent = Parent->getParentLoop()) {
+    auto ParentIt = AnchoredByLoop.find(Parent);
+    if (ParentIt != AnchoredByLoop.end()) {
+      if (ParentIt->second.empty())
+        return false;
+      break;
+    }
+  }
+
+  SmallVector<MachineInstr *, 8> Anchors;
+  for (MachineBasicBlock *BB : CurLoop->getBlocks())
+    for (MachineInstr &MI : *BB)
+      if (TII->anchorsOperandsInLoop(MI)) {
+        Anchors.push_back(&MI);
+        Anchored.insert(&MI);
+      }
+  if (Anchors.empty())
+    return false;
+
+  if (MRI->isSSA()) {
+    SmallVector<MachineInstr *, 8> Worklist(Anchors);
+    while (!Worklist.empty()) {
+      MachineInstr *MI = Worklist.pop_back_val();
+      for (const MachineOperand &MO : MI->operands()) {
+        if (!MO.isReg() || !MO.readsReg() || !MO.getReg().isVirtual())
+          continue;
+        MachineInstr *Def = MRI->getVRegDef(MO.getReg());
+        if (!Def || Def->isPHI() || !CurLoop->contains(Def))
+          continue;
+        if (Anchored.insert(Def).second)
+          Worklist.push_back(Def);
+      }
+    }
+    return Anchored.contains(&I);
+  }
+
+  // Index the in-loop definitions by register unit, then walk units rather
+  // than rescanning the loop until nothing changes.
+  DenseMap<unsigned, SmallVector<MachineInstr *, 2>> DefsByUnit;
+  for (MachineBasicBlock *BB : CurLoop->getBlocks())
+    for (MachineInstr &MI : *BB) {
+      if (MI.isDebugInstr())
+        continue;
+      for (const MachineOperand &MO : MI.operands()) {
+        if (!MO.isReg() || !MO.isDef() || MO.isImplicit() || !MO.getReg())
+          continue;
+        for (MCRegUnit Unit : TRI->regunits(MO.getReg())) {
+          auto &Defs = DefsByUnit[static_cast<unsigned>(Unit)];
+          if (Defs.empty() || Defs.back() != &MI)
+            Defs.push_back(&MI);
+        }
+      }
+    }
+
+  BitVector SeenUnits(TRI->getNumRegUnits());
+  SmallVector<unsigned, 8> Worklist;
+  auto AddUses = [&](const MachineInstr &MI) {
+    for (const MachineOperand &MO : MI.operands()) {
+      if (!MO.isReg() || !MO.readsReg() || MO.isImplicit() || !MO.getReg())
+        continue;
+      for (MCRegUnit Unit : TRI->regunits(MO.getReg()))
+        if (!SeenUnits.test(static_cast<unsigned>(Unit))) {
+          SeenUnits.set(static_cast<unsigned>(Unit));
+          Worklist.push_back(static_cast<unsigned>(Unit));
+        }
+    }
+  };
+  for (MachineInstr *Anchor : Anchors)
+    AddUses(*Anchor);
+  while (!Worklist.empty()) {
+    auto DefsIt = DefsByUnit.find(Worklist.pop_back_val());
+    if (DefsIt == DefsByUnit.end())
+      continue;
+    for (MachineInstr *Def : DefsIt->second)
+      if (Anchored.insert(Def).second)
+        AddUses(*Def);
+  }
+  return Anchored.contains(&I);
+}
+
 /// Returns true if the instruction may be a suitable candidate for LICM.
 /// e.g. If the instruction is a call, then it's obviously not safe to hoist it.
 bool MachineLICMImpl::IsLICMCandidate(MachineInstr &I, MachineLoop *CurLoop) {
@@ -1100,6 +1229,9 @@ bool MachineLICMImpl::IsLICMCandidate(MachineInstr &I, MachineLoop *CurLoop) {
     return false;
 
   if (!TII->shouldHoist(I, CurLoop))
+    return false;
+
+  if (IsAnchored(I, CurLoop))
     return false;
 
   return true;
@@ -1608,6 +1740,12 @@ unsigned MachineLICMImpl::Hoist(MachineInstr *MI, MachineBasicBlock *Preheader,
     ++NumNotHoistedDueToHotness;
     return HoistResult::NotHoisted;
   }
+  // An anchored instruction is not a candidate, and it must not reach the
+  // load-unfolding fallback either: that path would delete it and hoist the
+  // load it unfolded.
+  if (IsAnchored(*MI, CurLoop))
+    return HoistResult::NotHoisted;
+
   // First check whether we should hoist this instruction.
   bool HasExtractHoistableLoad = false;
   if (!IsLoopInvariantInst(*MI, CurLoop) ||
