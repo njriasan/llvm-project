@@ -1683,9 +1683,19 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         // Fake memory access type for no return sampler intrinsics
         Info.memVT = MVT::i32;
       } else {
-        // XXX - Should this be volatile without known ordering?
-        Info.flags |= MachineMemOperand::MOVolatile;
         Info.memVT = MVT::getVT(CI.getArgOperand(0)->getType());
+        if (BaseOpcode && BaseOpcode->Atomic) {
+          // Image atomics have no ordering operand either, so they get the
+          // same weakest ordered atomic as buffer RMWs. No target with
+          // image instructions needs a single-access wait today, but the
+          // ordered operand is what machine passes should key off, and a
+          // fake volatile operand blocks scheduling and CSE around it.
+          Info.order = AtomicOrdering::Monotonic;
+          Info.ssid = SyncScope::SingleThread;
+        } else {
+          // XXX - Should this be volatile without known ordering?
+          Info.flags |= MachineMemOperand::MOVolatile;
+        }
       }
     }
     Infos.push_back(Info);
