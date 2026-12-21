@@ -1659,8 +1659,8 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
 
       if (BufInfo && (BufInfo->Kind == AMDGPU::BufferKindAtomicRMW ||
                       BufInfo->Kind == AMDGPU::BufferKindAtomicCmpSwap)) {
-        Info.flags =
-            Flags | MachineMemOperand::MOLoad | MachineMemOperand::MOStore;
+        Info.flags = Flags | MachineMemOperand::MOLoad |
+                     MachineMemOperand::MOStore;
         Info.memVT = MVT::getVT(CI.getArgOperand(0)->getType());
         // The auxiliary argument gives the cache policy directly, and
         // the weakest ordered atomic keeps machine passes honest. Unlike
@@ -1684,9 +1684,9 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         Info.memVT = MVT::getVT(CI.getArgOperand(0)->getType());
         if (BaseOpcode && BaseOpcode->Atomic) {
           // Image atomics have no ordering operand either, so they get the
-          // same weakest ordered atomic as buffer RMWs. No target with
-          // image instructions needs a single-access wait today, but the
-          // ordered operand is what machine passes should key off.
+          // same weakest ordered atomic as buffer RMWs. That's what earns
+          // them a single-access wait where the target needs one, and a
+          // fake volatile operand blocks scheduling and CSE around it.
           Info.order = AtomicOrdering::Monotonic;
           Info.ssid = SyncScope::SingleThread;
         } else {
