@@ -576,6 +576,7 @@ body:            |
     ; HAZARD: liveins: $vgpr2_vgpr3, $vgpr4_vgpr5, $exec, $mode
     ; HAZARD-NEXT: {{  $}}
     ; HAZARD-NEXT: $vgpr0_vgpr1 = V_PK_MUL_F32 8, $vgpr2_vgpr3, 8, $vgpr4_vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; HAZARD-NEXT: S_NOP 1
     ; HAZARD-NEXT: INLINEASM &"v_mov_b32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr6, reguse:VGPR_32, $vgpr0
     ; HAZARD-NEXT: $vgpr0_vgpr1 = V_PK_MUL_F32 8, $vgpr2_vgpr3, 8, $vgpr4_vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; HAZARD-NEXT: INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr1
@@ -585,6 +586,7 @@ body:            |
     ; NOHAZARD: liveins: $vgpr2_vgpr3, $vgpr4_vgpr5, $exec, $mode
     ; NOHAZARD-NEXT: {{  $}}
     ; NOHAZARD-NEXT: $vgpr0_vgpr1 = V_PK_MUL_F32 8, $vgpr2_vgpr3, 8, $vgpr4_vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; NOHAZARD-NEXT: S_NOP 1
     ; NOHAZARD-NEXT: INLINEASM &"v_mov_b32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr6, reguse:VGPR_32, $vgpr0
     ; NOHAZARD-NEXT: $vgpr0_vgpr1 = V_PK_MUL_F32 8, $vgpr2_vgpr3, 8, $vgpr4_vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; NOHAZARD-NEXT: INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr1

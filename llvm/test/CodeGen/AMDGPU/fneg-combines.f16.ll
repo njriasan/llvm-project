@@ -5052,6 +5052,7 @@ define half @v_fneg_inlineasm_f16(half %a, half %b, half %c, i32 %d) #0 {
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    v_mul_f16_e64 v0, v0, -v1
+; VI-NEXT:    s_nop 1
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; use v0
 ; VI-NEXT:    ;;#ASMEND
@@ -5095,6 +5096,7 @@ define half @v_fneg_inlineasm_multi_use_src_f16(ptr addrspace(1) %out, half %a, 
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    v_mul_f16_e32 v0, v2, v3
 ; VI-NEXT:    v_xor_b32_e32 v1, 0x8000, v0
+; VI-NEXT:    s_nop 1
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; use v1
 ; VI-NEXT:    ;;#ASMEND

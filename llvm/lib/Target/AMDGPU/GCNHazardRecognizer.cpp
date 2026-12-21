@@ -1439,25 +1439,32 @@ int GCNHazardRecognizer::checkDPPHazards(MachineInstr *DPP) const {
   int DppVgprWaitStates = 2;
   int DppExecWaitStates = 5;
   int WaitStatesNeeded = 0;
+  // Inline asm that defines EXEC may end in the VALU that wrote it.
   auto IsHazardDefFn = [TII](const MachineInstr &MI) {
-    return TII->isVALU(MI, /*AllowLDSDMA=*/false);
+    return TII->isVALU(MI, /*AllowLDSDMA=*/false) || MI.isInlineAsm();
   };
 
-  for (const MachineOperand &Use : DPP->uses()) {
-    if (!Use.isReg() || !TRI->isVGPR(MF.getRegInfo(), Use.getReg()))
+  bool HasVGPRUse = false;
+  for (const MachineOperand *Use :
+       getExplicitRegOperands(*DPP, /*WantDefs=*/false)) {
+    if (!TRI->isVGPR(MF.getRegInfo(), Use->getReg()))
       continue;
+    HasVGPRUse = true;
     int WaitStatesNeededForUse =
         DppVgprWaitStates - getWaitStatesSinceDef(
-                                Use.getReg(),
+                                Use->getReg(),
                                 [](const MachineInstr &) { return true; },
                                 DppVgprWaitStates);
     WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
   }
 
-  WaitStatesNeeded = std::max(
-      WaitStatesNeeded,
-      DppExecWaitStates - getWaitStatesSinceDef(AMDGPU::EXEC, IsHazardDefFn,
-                                                DppExecWaitStates));
+  // A DPP instruction reads a VGPR, so asm that declares no VGPR use cannot
+  // start with one and does not need the EXEC window either.
+  if (!DPP->isInlineAsm() || HasVGPRUse)
+    WaitStatesNeeded = std::max(
+        WaitStatesNeeded,
+        DppExecWaitStates - getWaitStatesSinceDef(AMDGPU::EXEC, IsHazardDefFn,
+                                                  DppExecWaitStates));
 
   return WaitStatesNeeded;
 }
@@ -1847,11 +1854,20 @@ int GCNHazardRecognizer::checkInlineAsmHazards(MachineInstr *IA) const {
   // the VALU check covers TRANS and destination-select forwarding, a VALU
   // SGPR write read back as a constant, and wide-store data overwritten by
   // an asm definition. The MFMA check treats inline asm as both a VALU and
-  // a memory consumer, because neither window contains the other.
+  // a memory consumer, because neither window contains the other. The asm
+  // may instead start with a DPP or an MFMA, so it also needs those
+  // consumers' windows after a compiler VALU or EXEC write; the DPP check
+  // asks for its VGPR window after any definition, as it does for a real DPP.
   //
   // This does not address every possible inline asm hazard (good luck), but
   // it is a collection of what has been problematic thus far.
-  return std::max(checkVALUHazards(IA), checkMAIVALUHazards(IA));
+  int WaitStatesNeeded =
+      std::max(checkVALUHazards(IA), checkMAIVALUHazards(IA));
+  if (ST.hasDPP())
+    WaitStatesNeeded = std::max(WaitStatesNeeded, checkDPPHazards(IA));
+  if (ST.hasMAIInsts())
+    WaitStatesNeeded = std::max(WaitStatesNeeded, checkMAIHazards(IA));
+  return WaitStatesNeeded;
 }
 
 int GCNHazardRecognizer::checkRWLaneHazards(MachineInstr *RWLane) const {
@@ -3145,7 +3161,18 @@ int GCNHazardRecognizer::checkFPAtomicToDenormModeHazard(
 }
 
 int GCNHazardRecognizer::checkMAIHazards(MachineInstr *MI) const {
-  assert(SIInstrInfo::isMAI(*MI));
+  assert(SIInstrInfo::isMAI(*MI) || MI->isInlineAsm());
+  // An MFMA reads and writes vector registers, so asm that declares none
+  // cannot start with one. For asm the checks below stop after the VALU and
+  // EXEC windows: an MFMA producer before the asm is already covered on
+  // gfx90a and later by checkMAIVALUHazards, and the legacy AGPR windows key
+  // on which source the consumer reads, which the asm does not declare.
+  if (MI->isInlineAsm() &&
+      llvm::none_of(MI->operands(), [this](const MachineOperand &Op) {
+        return Op.isReg() && !Op.isImplicit() &&
+               TRI.isVectorRegister(MF.getRegInfo(), Op.getReg());
+      }))
+    return 0;
 
   return ST.hasGFX90AInsts() ? checkMAIHazards90A(MI) : checkMAIHazards908(MI);
 }
@@ -3198,14 +3225,15 @@ int GCNHazardRecognizer::checkMAIHazards908(MachineInstr *MI) const {
     WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
 
     if (WaitStatesNeeded < MaxWaitStates) {
-      for (const MachineOperand &Use : MI->explicit_uses()) {
+      for (const MachineOperand *Use :
+           getExplicitRegOperands(*MI, /*WantDefs=*/false)) {
         const int MaxWaitStates = 2;
 
-        if (!Use.isReg() || !TRI.isVGPR(MF.getRegInfo(), Use.getReg()))
+        if (!TRI.isVGPR(MF.getRegInfo(), Use->getReg()))
           continue;
 
         int WaitStatesNeededForUse = LegacyVALUWritesVGPRWaitStates -
-          getWaitStatesSinceDef(Use.getReg(), IsVALUFn, MaxWaitStates);
+          getWaitStatesSinceDef(Use->getReg(), IsVALUFn, MaxWaitStates);
         WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
 
         if (WaitStatesNeeded == MaxWaitStates)
@@ -3213,6 +3241,8 @@ int GCNHazardRecognizer::checkMAIHazards908(MachineInstr *MI) const {
       }
     }
   }
+  if (MI->isInlineAsm())
+    return WaitStatesNeeded;
 
   for (const MachineOperand &Op : MI->explicit_operands()) {
     if (!Op.isReg() || !TRI.isAGPR(MF.getRegInfo(), Op.getReg()))
@@ -3564,17 +3594,21 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
   int WaitStatesNeeded = 0;
   unsigned Opc = MI->getOpcode();
 
+  // Inline asm counts as the VALU producer here as well as the consumer:
+  // it may end in a VALU that wrote the register or EXEC.
   auto IsLegacyVALUFn = [](const MachineInstr &MI) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
-           !SIInstrInfo::isMFMA(MI);
+    return (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
+            !SIInstrInfo::isMFMA(MI)) ||
+           MI.isInlineAsm();
   };
 
   auto IsLegacyVALUNotDotFn = [](const MachineInstr &MI) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
-           !SIInstrInfo::isMFMA(MI) && !SIInstrInfo::isDOT(MI);
+    return (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
+            !SIInstrInfo::isMFMA(MI) && !SIInstrInfo::isDOT(MI)) ||
+           MI.isInlineAsm();
   };
 
-  if (!SIInstrInfo::isMFMA(*MI))
+  if (!SIInstrInfo::isMFMA(*MI) && !MI->isInlineAsm())
     return WaitStatesNeeded;
 
   const int VALUWritesExecWaitStates = 4;
@@ -3586,21 +3620,22 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
   int SrcCIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src2);
 
   // Loop for both DGEMM and S/HGEMM 2nd instruction.
-  for (const MachineOperand &Use : MI->explicit_uses()) {
+  for (const MachineOperand *Use :
+       getExplicitRegOperands(*MI, /*WantDefs=*/false)) {
     const int LegacyVALUNotDotWritesVGPRWaitStates = 2;
     const int MaxWaitStates =
         GFX940_XDL_N_PassWritesVGPROverlappedSrcABWaitStates(
             16, ST.hasGFX950Insts());
 
-    if (!Use.isReg())
-      continue;
-    Register Reg = Use.getReg();
+    Register Reg = Use->getReg();
 
     WaitStatesNeededForUse = LegacyVALUNotDotWritesVGPRWaitStates -
       getWaitStatesSinceDef(Reg, IsLegacyVALUNotDotFn, MaxWaitStates);
     WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
+    if (MI->isInlineAsm())
+      continue;
 
-    int OpNo = Use.getOperandNo();
+    int OpNo = Use->getOperandNo();
     WaitStatesNeeded = std::max(
         WaitStatesNeeded,
         getMaxWindowDeficit(
@@ -3616,7 +3651,8 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
   }
 
   // Pad neighboring MFMA with noops for better inter-wave performance.
-  WaitStatesNeeded = std::max(WaitStatesNeeded, checkMFMAPadding(MI));
+  if (!MI->isInlineAsm())
+    WaitStatesNeeded = std::max(WaitStatesNeeded, checkMFMAPadding(MI));
 
   return WaitStatesNeeded;
 }
