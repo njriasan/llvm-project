@@ -393,6 +393,12 @@ Type *BufferFatPtrToStructTypeMap::remapVector(VectorType *VT) {
   return StructType::get(RsrcVec, OffVec);
 }
 
+static bool containsBufferStridedPtr(Type *Ty) {
+  if (auto *PT = dyn_cast<PointerType>(Ty))
+    return PT->getAddressSpace() == AMDGPUAS::BUFFER_STRIDED_POINTER;
+  return any_of(Ty->subtypes(), containsBufferStridedPtr);
+}
+
 static bool isBufferFatPtrOrVector(Type *Ty) {
   if (auto *PT = dyn_cast<PointerType>(Ty->getScalarType()))
     return PT->getAddressSpace() == AMDGPUAS::BUFFER_FAT_POINTER;
@@ -2811,6 +2817,24 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
   SmallVector<std::pair<Function *, bool>> NeedsRemap;
 
   LLVMContext &Ctx = M.getContext();
+
+  // Buffer strided pointers have a documented layout but no lowering.
+  // Say so here, where the fat-pointer lowering would have handled them,
+  // instead of letting instruction selection assert on a 192-bit pointer.
+  // Globals are fine: a strided pointer in data just has a layout.
+  for (Function &F : M.functions()) {
+    if (F.isDeclaration())
+      continue;
+    bool HasStrided = containsBufferStridedPtr(F.getFunctionType());
+    for (Instruction &I : instructions(F))
+      HasStrided |= containsBufferStridedPtr(I.getType()) ||
+                    any_of(I.operands(), [](const Use &U) {
+                      return containsBufferStridedPtr(U.get()->getType());
+                    });
+    if (HasStrided)
+      reportFatalUsageError(
+          "buffer strided pointers (address space 9) are not supported yet");
+  }
 
   BufferFatPtrToStructTypeMap StructTM(DL);
   BufferFatPtrToIntTypeMap IntTM(DL);
