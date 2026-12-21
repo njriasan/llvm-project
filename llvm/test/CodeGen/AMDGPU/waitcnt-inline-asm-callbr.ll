@@ -11,6 +11,7 @@ define amdgpu_kernel void @callbr_precise_barrier(i32 %c) {
 ; GFX900-NEXT:    s_load_dword s0, s[8:9], 0x0
 ; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX900-NEXT:    v_mov_b32_e32 v0, s0
+; GFX900-NEXT:    s_nop 1
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    s_cbranch_scc1 .LBB0_2
 ; GFX900-NEXT:    ;;#ASMEND
