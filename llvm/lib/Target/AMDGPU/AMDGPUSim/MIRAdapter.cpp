@@ -257,7 +257,8 @@ MachineInstrInfo::getCoExecInfo(const SimInst &SI) const {
   const auto *MI = SI.getAs<MachineInstr>();
   const AMDGPU::WMMAInstInfo *Info =
       AMDGPU::getWMMAInstInfoHelper(MI->getOpcode());
-  if (!Info || Info->CoExecVariant == AMDGPU::WMMAVariant::Unknown)
+  if (!Info || Info->CoExecVariant == AMDGPU::WMMAVariant::Unknown ||
+      !AMDGPU::hasGFX1250CoExecModel(TII.getSubtarget()))
     return std::nullopt;
   return AMDGPU::getCoExecInfo(*MI, TII);
 }

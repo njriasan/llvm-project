@@ -444,6 +444,11 @@ inline CoExecInfo getCoExecInfo(const MachineInstr &MI,
   llvm_unreachable("unknown WMMA variant");
 }
 
+/// Whether getCoExecInfo() models this target's WMMA windows. The patterns
+/// are gfx1250 timings; isGFX1250() alone also admits strict, gfx1251, and
+/// the gfx12.5 generic family.
+bool hasGFX1250CoExecModel(const GCNSubtarget &ST);
+
 enum class WMMAHazardConsumer { VALU, WMMA, Memory };
 
 /// Return the intervening VALU slots required after an XDL WMMA producer.

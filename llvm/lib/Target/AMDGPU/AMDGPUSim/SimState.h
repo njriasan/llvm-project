@@ -276,13 +276,17 @@ struct GPUSimState {
     PendingVaVdst.push_back({CurrentCycle + Latency * Multiplier});
   }
 
-  /// Start a window, reserve XDL, and return its occupancy.
-  /// Clear the window and return zero when unmodeled.
+  /// Start a window, reserve XDL, and return its occupancy. When the
+  /// producer has no modeled window, clear the window but still reserve
+  /// XDL for \p FallbackOccupancy, its scheduling latency.
   unsigned startWMMAWindow(const std::optional<AMDGPU::CoExecInfo> &Info,
-                           unsigned MatrixStartCycle) {
+                           unsigned MatrixStartCycle,
+                           unsigned FallbackOccupancy = 0) {
     if (!Info || Info->TotalWindow == 0) {
       ActiveWMMA = WMMACoExecState();
-      return 0;
+      setUnitBusyUntil(FunctionalUnit::XDL,
+                       MatrixStartCycle + FallbackOccupancy);
+      return FallbackOccupancy;
     }
 
     const AMDGPU::CoExecInfo &CoExec = *Info;

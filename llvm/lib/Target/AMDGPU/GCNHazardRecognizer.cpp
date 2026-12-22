@@ -201,11 +201,9 @@ void GCNHazardRecognizer::schedulerAdvanceCycle() {
 }
 
 bool GCNHazardRecognizer::hasCoExecWindowModel() const {
-  // The co-execution slot patterns returned by getCoExecInfo() are derived from
-  // gfx1250 timings, so the window model is restricted to gfx1250 for now.
-  // gfx1251 and gfx12.5-generic report the same co-execution hazard features
-  // but have different WMMA latencies, so they need their own slot patterns
-  // before they can be modeled here.
+  // This also gates the TRANS and multi-cycle VALU shadows, which aren't
+  // gfx1250-specific. updateWMMAWindowState() restricts the WMMA slot
+  // patterns themselves to gfx1250.
   if (ST.hasWMMACoexecutionHazards() && ST.hasTransCoexecutionHazard() &&
       AMDGPU::isGFX1250(ST))
     return true;
@@ -223,6 +221,12 @@ void GCNHazardRecognizer::updateWMMAWindowState(const MachineInstr &MI) {
 
   if (!SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
       !SIInstrInfo::isMFMA(MI))
+    return;
+
+  // The WMMA slot patterns are gfx1250 timings. Strict, gfx1251, and the
+  // gfx12.5 generic family report the same hazard features, but they need
+  // their own patterns before they can start a window here.
+  if (!SIInstrInfo::isMFMA(MI) && !AMDGPU::hasGFX1250CoExecModel(ST))
     return;
 
   // If a previous window was still active, dump it before starting a new one.
