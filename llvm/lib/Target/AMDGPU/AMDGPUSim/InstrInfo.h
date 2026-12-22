@@ -84,6 +84,9 @@ struct InstrSimInfo {
   bool IsWMMA = false;
   /// Modeled coexecution window pattern, or empty when no window is modeled.
   StringRef WMMAPattern;
+  /// XDL occupancy reserved for a WMMA, from its modeled window or, when
+  /// no window is modeled, its scheduling latency.
+  unsigned WMMAOccupancy = 0;
 
   // WMMA window snapshot captured during stall evaluation.
   bool InWMMAWindow = false;
