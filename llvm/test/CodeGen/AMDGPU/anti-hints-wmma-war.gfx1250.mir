@@ -56,6 +56,7 @@
   define amdgpu_kernel void @war_second_wmma_flushes_family() #0 { ret void }
   define amdgpu_kernel void @war_non_xdl_wmma_flushes_family() #0 { ret void }
   define amdgpu_kernel void @war_cross_block_no_hints() #0 { ret void }
+  define amdgpu_kernel void @war_ds_def_fp8_16x16x128_window() #0 { ret void }
 
   attributes #0 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" }
 ...
@@ -1782,5 +1783,50 @@ body:             |
     %8:vgpr_32 = V_ADD_U32_e32 2, %4, implicit $exec
     %9:vgpr_32 = V_ADD_U32_e32 3, %4, implicit $exec
     %10:vgpr_32 = V_ADD_U32_e32 4, %4, implicit $exec
+    S_ENDPGM 0, implicit %6, implicit %7, implicit %8, implicit %9, implicit %10
+...
+
+---
+# Test: FP8 16x16x128 WMMA, three V_ADDs, then a DS_READ_B128
+# The DS anti-hint window follows the producer's 3-VALU window, so the
+# read after three V_ADDs isn't anti-hinted against A or B.
+name:            war_ds_def_fp8_16x16x128_window
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: war_ds_def_fp8_16x16x128_window
+    ; CHECK: renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = IMPLICIT_DEF
+    ; CHECK-NEXT: renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = IMPLICIT_DEF
+    ; CHECK-NEXT: renamable $vgpr40 = IMPLICIT_DEF
+    ; CHECK-NEXT: renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = IMPLICIT_DEF
+    ; CHECK-NEXT: early-clobber renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = V_WMMA_F32_16X16X128_FP8_FP8_w32_twoaddr killed $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, killed $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 8, killed $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, 0, 0, 0, 0, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr41 = V_ADD_U32_e32 1, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr42 = V_ADD_U32_e32 2, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr43 = V_ADD_U32_e32 3, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr40, 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, implicit killed renamable $vgpr41, implicit killed renamable $vgpr42, implicit killed renamable $vgpr43, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3
+    ;
+    ; NOAH-LABEL: name: war_ds_def_fp8_16x16x128_window
+    ; NOAH: renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = IMPLICIT_DEF
+    ; NOAH-NEXT: renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = IMPLICIT_DEF
+    ; NOAH-NEXT: renamable $vgpr40 = IMPLICIT_DEF
+    ; NOAH-NEXT: renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = IMPLICIT_DEF
+    ; NOAH-NEXT: early-clobber renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = V_WMMA_F32_16X16X128_FP8_FP8_w32_twoaddr killed $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, killed $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 8, killed $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, 0, 0, 0, 0, implicit $exec
+    ; NOAH-NEXT: V_NOP_e32 implicit $exec
+    ; NOAH-NEXT: V_NOP_e32 implicit $exec
+    ; NOAH-NEXT: V_NOP_e32 implicit $exec
+    ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr40, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, $vgpr40, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr6 = V_ADD_U32_e32 3, $vgpr40, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr40, 0, 0, implicit $exec
+    ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5, implicit killed renamable $vgpr6, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3
+    %0:vreg_512_align2 = IMPLICIT_DEF
+    %1:vreg_512_align2 = IMPLICIT_DEF
+    %4:vgpr_32 = IMPLICIT_DEF
+    %5:vreg_256_align2 = IMPLICIT_DEF
+    %6:vreg_256_align2 = V_WMMA_F32_16X16X128_FP8_FP8_w32_twoaddr %0, %1, 8, %5, 0, 0, 0, 0, implicit $exec
+    %7:vgpr_32 = V_ADD_U32_e32 1, %4, implicit $exec
+    %8:vgpr_32 = V_ADD_U32_e32 2, %4, implicit $exec
+    %9:vgpr_32 = V_ADD_U32_e32 3, %4, implicit $exec
+    %10:vreg_128_align2 = DS_READ_B128_gfx9 %4, 0, 0, implicit $exec
     S_ENDPGM 0, implicit %6, implicit %7, implicit %8, implicit %9, implicit %10
 ...

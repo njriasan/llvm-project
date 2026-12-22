@@ -453,7 +453,7 @@ bool hasGFX1250CoExecModel(const GCNSubtarget &ST);
 /// doesn't: its FP8 form shares the dense variant and the rest are unknown.
 bool hasModeledWMMACoExecWindow(const MachineInstr &MI, const GCNSubtarget &ST);
 
-enum class WMMAHazardConsumer { VALU, WMMA, Memory };
+enum class WMMAHazardConsumer { VALU, WMMA };
 
 /// Return the intervening VALU slots required after an XDL WMMA producer.
 /// Callers have already checked for WMMA co-execution hazards.

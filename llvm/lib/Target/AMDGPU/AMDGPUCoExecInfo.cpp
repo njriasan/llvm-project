@@ -77,11 +77,11 @@ unsigned llvm::AMDGPU::getWMMAHazardWaitStates(
   // neither strict nor lowest-rate. For those producers, CDNA5 ISA §7.12.1
   // is exactly the window's VALU-slot count, plus one for an XDL consumer;
   // latency alone can't express it, since it lumps the K=128 shapes in with
-  // F16/BF16. Everything else keeps the category table: SWMMAC patterns are
-  // missing or shared with dense variants, strict and lowest-rate timings
-  // differ, and DS/VMEM anti-hints have no ISA row.
-  if (Consumer != WMMAHazardConsumer::Memory &&
-      hasModeledWMMACoExecWindow(Producer, ST)) {
+  // F16/BF16. DS/VMEM anti-hints use the same window as VALU, as they did
+  // when both came from the category table. Everything else keeps the
+  // category table: SWMMAC patterns are missing or shared with dense
+  // variants, and strict and lowest-rate timings differ.
+  if (hasModeledWMMACoExecWindow(Producer, ST)) {
     CoExecInfo CoExec = getCoExecInfo(Producer, *TII);
     unsigned NumVALUSlots = count_if(ArrayRef(CoExec.Slots, CoExec.TotalWindow),
                                      [](const CoExecSlotInfo &Slot) {
