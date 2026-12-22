@@ -59,6 +59,14 @@ bool llvm::AMDGPU::hasGFX1250CoExecModel(const GCNSubtarget &ST) {
          !ST.hasGFX1250_STRICT();
 }
 
+bool llvm::AMDGPU::hasModeledWMMACoExecWindow(const MachineInstr &MI,
+                                              const GCNSubtarget &ST) {
+  const WMMAInstInfo *Info = getWMMAInstInfoHelper(MI.getOpcode());
+  return hasGFX1250CoExecModel(ST) && ST.getInstrInfo()->isXDLWMMA(MI) &&
+         !SIInstrInfo::isSWMMAC(MI) && Info &&
+         Info->CoExecVariant != WMMAVariant::Unknown;
+}
+
 unsigned llvm::AMDGPU::getWMMAHazardWaitStates(
     const MachineInstr &Producer, const GCNSubtarget &ST,
     const TargetSchedModel &SchedModel, WMMAHazardConsumer Consumer) {
@@ -72,10 +80,8 @@ unsigned llvm::AMDGPU::getWMMAHazardWaitStates(
   // F16/BF16. Everything else keeps the category table: SWMMAC patterns are
   // missing or shared with dense variants, strict and lowest-rate timings
   // differ, and DS/VMEM anti-hints have no ISA row.
-  const WMMAInstInfo *Info = getWMMAInstInfoHelper(Producer.getOpcode());
-  if (Consumer != WMMAHazardConsumer::Memory && hasGFX1250CoExecModel(ST) &&
-      !SIInstrInfo::isSWMMAC(Producer) && Info &&
-      Info->CoExecVariant != WMMAVariant::Unknown) {
+  if (Consumer != WMMAHazardConsumer::Memory &&
+      hasModeledWMMACoExecWindow(Producer, ST)) {
     CoExecInfo CoExec = getCoExecInfo(Producer, *TII);
     unsigned NumVALUSlots = count_if(ArrayRef(CoExec.Slots, CoExec.TotalWindow),
                                      [](const CoExecSlotInfo &Slot) {

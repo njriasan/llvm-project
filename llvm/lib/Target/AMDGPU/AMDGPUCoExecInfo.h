@@ -449,6 +449,10 @@ inline CoExecInfo getCoExecInfo(const MachineInstr &MI,
 /// the gfx12.5 generic family.
 bool hasGFX1250CoExecModel(const GCNSubtarget &ST);
 
+/// Whether getCoExecInfo() has a faithful window for this WMMA. SWMMAC
+/// doesn't: its FP8 form shares the dense variant and the rest are unknown.
+bool hasModeledWMMACoExecWindow(const MachineInstr &MI, const GCNSubtarget &ST);
+
 enum class WMMAHazardConsumer { VALU, WMMA, Memory };
 
 /// Return the intervening VALU slots required after an XDL WMMA producer.

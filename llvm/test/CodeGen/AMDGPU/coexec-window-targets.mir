@@ -12,10 +12,16 @@
 # NONE-NOT: WMMA window started:
 # NONE-LABEL: PreRA hazard recognizer: trans_shadow_target
 # NONE: TRANS hazard set:
+# GFX1250-LABEL: PreRA hazard recognizer: swmmac_fp8_window
+# GFX1250-NOT: WMMA window started:
+# GFX1250-LABEL: PreRA hazard recognizer: swmmac_bf16_window
+# GFX1250-NOT: WMMA window started:
 
 --- |
   define void @wmma_window_target() #0 { ret void }
   define void @trans_shadow_target() #0 { ret void }
+  define void @swmmac_fp8_window() #0 { ret void }
+  define void @swmmac_bf16_window() #0 { ret void }
   attributes #0 = { "amdgpu-waves-per-eu"="1,1" }
 ...
 ---
@@ -47,4 +53,34 @@ body: |
     %1:vgpr_32 = V_EXP_F32_e32 %0, implicit $exec, implicit $mode
     %2:vgpr_32 = V_MOV_B32_e32 40, implicit $exec
     S_ENDPGM 0, implicit %1, implicit %2
+...
+---
+name: swmmac_fp8_window
+body: |
+  bb.0:
+    successors: %bb.1
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    %1:vreg_512_align2 = IMPLICIT_DEF
+    %2:vreg_256_align2 = IMPLICIT_DEF
+    %3:vreg_64_align2 = IMPLICIT_DEF
+    S_BRANCH %bb.1
+  bb.1:
+    %6:vreg_256_align2 = V_SWMMAC_F32_16X16X128_FP8_FP8_w32_twoaddr %0, %1, %2, %3, 0, 0, 0, implicit $exec
+    %7:vgpr_32 = V_MOV_B32_e32 40, implicit $exec
+    S_ENDPGM 0, implicit %6, implicit %7
+...
+---
+name: swmmac_bf16_window
+body: |
+  bb.0:
+    successors: %bb.1
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    %1:vreg_512_align2 = IMPLICIT_DEF
+    %2:vgpr_32 = IMPLICIT_DEF
+    %5:vreg_256_align2 = IMPLICIT_DEF
+    S_BRANCH %bb.1
+  bb.1:
+    %6:vreg_256_align2 = V_SWMMAC_F32_16X16X64_BF16_w32_twoaddr 8, %0, 8, %1, %5, %2, 0, 0, 0, 0, 0, implicit $exec
+    %7:vgpr_32 = V_MOV_B32_e32 40, implicit $exec
+    S_ENDPGM 0, implicit %6, implicit %7
 ...
