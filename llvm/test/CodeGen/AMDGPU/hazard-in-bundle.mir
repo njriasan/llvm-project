@@ -85,3 +85,24 @@ body: |
     }
     S_ENDPGM 0
 ...
+
+# A KILL has no encoding, so it doesn't break the clause inside a bundle.
+# GCN-LABEL:    name: break_smem_clause_kill_in_bundle
+# GCN:          $sgpr0 = S_LOAD_DWORD_IMM $sgpr10_sgpr11, 0, 0
+# GCN-NEXT:     KILL $sgpr8
+# XNACK-NEXT:   S_NOP 0
+# NOXNACK-NOT:  S_NOP
+# GCN-NEXT:     $sgpr10 = S_LOAD_DWORD_IMM $sgpr12_sgpr13, 0, 0
+# GCN:          }
+---
+name: break_smem_clause_kill_in_bundle
+body: |
+  bb.0:
+    liveins: $sgpr8, $sgpr10_sgpr11, $sgpr12_sgpr13
+    BUNDLE {
+      $sgpr0 = S_LOAD_DWORD_IMM $sgpr10_sgpr11, 0, 0
+      KILL $sgpr8
+      $sgpr10 = S_LOAD_DWORD_IMM $sgpr12_sgpr13, 0, 0
+    }
+    S_ENDPGM 0
+...

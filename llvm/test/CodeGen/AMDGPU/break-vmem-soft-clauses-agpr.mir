@@ -1,0 +1,41 @@
+# RUN: llc -mtriple=amdgpu9.0a --amdgpu-xnack=true -passes=post-RA-hazard-rec %s -o - | FileCheck %s
+
+# Using an AGPR widens the hazard recognizer's lookahead, so this clause is
+# longer than that bound too. No store defines a register.
+
+# CHECK-LABEL: name: break_clause_long_stores_agpr
+# CHECK: $vgpr60 = V_ACCVGPR_READ_B32_e64 $agpr0, implicit $exec
+# CHECK: FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr5, 0, 0, implicit $exec, implicit $flat_scr
+# CHECK: FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr28, 0, 0, implicit $exec, implicit $flat_scr
+# CHECK-NEXT: S_NOP 0
+# CHECK-NEXT: $vgpr5 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+# CHECK-NEXT: S_ENDPGM 0
+---
+name: break_clause_long_stores_agpr
+body: |
+  bb.0:
+    liveins: $agpr0, $vgpr5, $vgpr10, $vgpr11, $vgpr12, $vgpr13, $vgpr14, $vgpr15, $vgpr16, $vgpr17, $vgpr18, $vgpr19, $vgpr20, $vgpr21, $vgpr22, $vgpr23, $vgpr24, $vgpr25, $vgpr26, $vgpr27, $vgpr28, $vgpr40_vgpr41
+    $vgpr60 = V_ACCVGPR_READ_B32_e64 $agpr0, implicit $exec
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr5, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr10, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr11, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr12, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr13, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr14, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr15, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr16, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr17, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr18, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr19, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr20, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr21, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr22, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr23, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr24, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr25, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr26, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr27, 0, 0, implicit $exec, implicit $flat_scr
+    FLAT_STORE_DWORD $vgpr40_vgpr41, $vgpr28, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr5 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0
+...

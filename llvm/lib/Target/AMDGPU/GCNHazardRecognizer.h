@@ -148,18 +148,25 @@ private:
   /// Scheduler-mode part of Reset().
   void schedulerReset();
 
+  /// The open soft memory clause, if any: true for SMEM, false for VMEM.
+  /// This isn't derived from EmittedInstrs, whose MaxLookAhead window is
+  /// too short for a clause with no length limit.
+  std::optional<bool> ClauseIsSMRD;
+
   /// RegUnits of uses in the current soft memory clause.
-  mutable BitVector ClauseUses;
+  BitVector ClauseUses;
 
   /// RegUnits of defs in the current soft memory clause.
-  mutable BitVector ClauseDefs;
+  BitVector ClauseDefs;
 
-  void resetClause() const {
+  void resetClause() {
+    ClauseIsSMRD = std::nullopt;
     ClauseUses.reset();
     ClauseDefs.reset();
   }
 
-  void addClauseInst(const MachineInstr &MI) const;
+  /// Update the soft-clause state for an emitted instruction.
+  void emitClauseInst(const MachineInstr &MI);
 
   /// \returns the number of wait states before another MFMA instruction can be
   /// issued after \p MI.

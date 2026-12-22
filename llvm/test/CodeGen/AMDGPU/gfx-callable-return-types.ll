@@ -2938,8 +2938,8 @@ define amdgpu_gfx void @call_72xi32() #1 {
 ; GFX9-NEXT:    buffer_store_dword v60, off, s[0:3], s32 offset:124
 ; GFX9-NEXT:    buffer_store_dword v61, off, s[0:3], s32 offset:128
 ; GFX9-NEXT:    buffer_store_dword v62, off, s[0:3], s32 offset:132
-; GFX9-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:1560 ; 4-byte Folded Reload
 ; GFX9-NEXT:    v_mov_b32_e32 v1, 42
+; GFX9-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:1560 ; 4-byte Folded Reload
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:136
 ; GFX9-NEXT:    s_nop 0
