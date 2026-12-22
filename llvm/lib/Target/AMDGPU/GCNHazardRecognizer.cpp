@@ -967,6 +967,12 @@ getCountedWaitStates(const MachineInstr &MI,
   return MI.isInlineAsm() ? 0 : GetNumWaitStates(MI);
 }
 
+// Inline asm adds no VALU distance, so searches for an asm consumer need an
+// instruction bound of their own. The bound is generous next to the widest
+// WMMA window, and a search that hits it over-pads rather than missing a
+// hazard.
+static constexpr unsigned MaxInlineAsmHazardScan = 512;
+
 namespace {
 
 // Answers GCNHazardRecognizer::getMax*WindowDeficit, which documents the
@@ -979,9 +985,10 @@ public:
       function_ref<std::optional<int>(const MachineInstr &)> WindowFor,
       int MaxWindow,
       GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates =
-          SIInstrInfo::getNumWaitStates)
+          SIInstrInfo::getNumWaitStates,
+      unsigned MaxScanned = 0)
       : WindowFor(WindowFor), GetNumWaitStates(GetNumWaitStates),
-        MaxWindow(MaxWindow) {}
+        MaxWindow(MaxWindow), MaxScanned(MaxScanned) {}
 
   int run(const MachineInstr &MI);
 
@@ -1004,12 +1011,43 @@ private:
   const GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates;
   const int MaxWindow;
   int Deficit = 0;
-  // Pending[D] holds the arrivals at distance D, and Best the smallest distance
-  // each block has been queued at. Buckets are emptied in increasing distance,
-  // so the first arrival scanned at a block is the shortest way into it, and
-  // any later one is stale.
+  // Instructions this query may look at, or zero for no limit. Distance
+  // alone doesn't bound the search, because inline asm and scalar code
+  // add none of it. A truncated search answers MaxWindow, which is what
+  // an unseen producer could at most require.
+  const unsigned MaxScanned;
+  unsigned Scanned = 0;
+  bool Truncated = false;
+  bool consume() {
+    if (!MaxScanned)
+      return true;
+    if (Scanned >= MaxScanned) {
+      Truncated = true;
+      return false;
+    }
+    ++Scanned;
+    return true;
+  }
+  // Pending[D] holds the arrivals at distance D, and Best the smallest
+  // distance each arrival point has been queued at. The point matters as
+  // well as the block, because an asm-goto leaves a predecessor partway
+  // through, so one block can be entered at several places. Buckets are
+  // emptied in increasing distance, so the first arrival scanned at a
+  // point is the shortest way into it, and any later one is stale.
   SmallVector<SmallVector<Arrival, 2>, 4> Pending;
-  DenseMap<const MachineBasicBlock *, int> Best;
+  DenseMap<std::pair<const MachineBasicBlock *, const MachineInstr *>, int>
+      Best;
+
+  // The INLINEASM_BR instructions of each predecessor this query has
+  // enumerated, so several arrivals don't rescan the whole block.
+  DenseMap<const MachineBasicBlock *, SmallVector<const MachineInstr *, 2>>
+      InlineAsmBrs;
+
+  static std::pair<const MachineBasicBlock *, const MachineInstr *>
+  arrivalKey(const MachineBasicBlock *MBB,
+             MachineBasicBlock::const_reverse_instr_iterator Start) {
+    return {MBB, Start == MBB->instr_rend() ? nullptr : &*Start};
+  }
 };
 
 } // end anonymous namespace
@@ -1025,7 +1063,7 @@ void WindowDeficitSearch::arrive(
   if (Pending.empty())
     Pending.resize(MaxWindow);
 
-  auto [It, Inserted] = Best.try_emplace(MBB, Distance);
+  auto [It, Inserted] = Best.try_emplace(arrivalKey(MBB, Start), Distance);
   if (!Inserted) {
     if (It->second <= Distance)
       return;
@@ -1039,12 +1077,17 @@ void WindowDeficitSearch::arrive(
 // \p A is a copy because arrive() may append to the bucket it came from, which
 // can move that bucket's elements.
 void WindowDeficitSearch::scan(Arrival A) {
-  // A shorter way into this block has been queued since.
-  if (Best.lookup(A.MBB) < A.Distance)
+  // A shorter way to this arrival point has been queued since.
+  if (Best.lookup(arrivalKey(A.MBB, A.Start)) < A.Distance)
+    return;
+  // The deficit may have grown since this was queued.
+  if (MaxWindow - A.Distance <= Deficit)
     return;
 
   int Distance = A.Distance;
   for (auto I = A.Start, E = A.MBB->instr_rend(); I != E; ++I) {
+    if (!consume())
+      return;
     if (I->isBundle())
       continue;
 
@@ -1066,11 +1109,38 @@ void WindowDeficitSearch::scan(Arrival A) {
 
     int Executed = 0;
     for (; Start != End && Start->isTerminator(); ++Start) {
+      if (!consume())
+        return;
       assert(!WindowFor(*Start) && "terminators must not ask for a window");
       Executed += getCountedWaitStates(*Start, GetNumWaitStates);
     }
 
     arrive(Pred, Start, Distance + Executed);
+
+    // INLINEASM_BR isn't a terminator, so control can also leave Pred
+    // partway through. Nothing after the asm-goto runs on that edge, and
+    // each asm-goto to this block is its own way in.
+    if (!A.MBB->isInlineAsmBrIndirectTarget())
+      continue;
+    auto Brs = InlineAsmBrs.find(Pred);
+    if (Brs == InlineAsmBrs.end()) {
+      SmallVector<const MachineInstr *, 2> Found;
+      for (const MachineInstr &I : Pred->instrs()) {
+        if (!consume())
+          return;
+        if (I.getOpcode() == TargetOpcode::INLINEASM_BR)
+          Found.push_back(&I);
+      }
+      Brs = InlineAsmBrs.try_emplace(Pred, std::move(Found)).first;
+    }
+    for (const MachineInstr *I : Brs->second) {
+      if (!consume())
+        return;
+      if (llvm::any_of(I->operands(), [&](const MachineOperand &Op) {
+            return Op.isMBB() && Op.getMBB() == A.MBB;
+          }))
+        arrive(Pred, I->getReverseIterator(), Distance);
+    }
   }
 }
 
@@ -1088,7 +1158,7 @@ int WindowDeficitSearch::run(const MachineInstr &MI) {
     for (unsigned I = 0; I != Pending[Distance].size(); ++I)
       scan(Pending[Distance][I]);
 
-  return Deficit;
+  return Truncated ? MaxWindow : Deficit;
 }
 
 // Returns a minimum wait states since \p I walking all predecessors.
@@ -1206,12 +1276,14 @@ int GCNHazardRecognizer::getWaitStatesSince(IsHazardFn IsHazard,
 }
 
 int GCNHazardRecognizer::getMaxVALUWindowDeficit(int MaxWindow,
-                                                 WindowForFn WindowFor) const {
+                                                 WindowForFn WindowFor,
+                                                 unsigned MaxScanned) const {
   if (isHazardRecognizerMode()) {
     auto GetVALUWaitStates = [](const MachineInstr &MI) -> unsigned {
       return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) ? 1 : 0;
     };
-    return WindowDeficitSearch(WindowFor, MaxWindow, GetVALUWaitStates)
+    return WindowDeficitSearch(WindowFor, MaxWindow, GetVALUWaitStates,
+                               MaxScanned)
         .run(*CurrCycleInstr);
   }
 
@@ -1924,7 +1996,7 @@ int GCNHazardRecognizer::checkReadM0Hazards(MachineInstr *MI) const {
 }
 
 void GCNHazardRecognizer::emitVNops(MachineBasicBlock &MBB,
-                                    MachineBasicBlock::iterator InsertPt,
+                                    MachineBasicBlock::instr_iterator InsertPt,
                                     int WaitStatesNeeded, bool IsHoisting) {
   const DebugLoc &DL = IsHoisting ? DebugLoc() : InsertPt->getDebugLoc();
   for (int I = 0; I < WaitStatesNeeded; ++I)
@@ -2753,32 +2825,115 @@ GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST) {
   return ST.hasGFX125xLowestRateWMMA() ? 17 : 9;
 }
 
+// The physical register units inline asm reads and writes, or nullopt if it
+// names a register that isn't physical. Asm can have hundreds of register
+// operands, so a query builds these once instead of rescanning the operands
+// for every WMMA it meets. Implicit operands count: a clobber is a write and
+// a tied operand is both.
+static std::optional<std::pair<BitVector, BitVector>>
+getInlineAsmRegUnits(const SIRegisterInfo &TRI, const MachineInstr &MI) {
+  BitVector Uses(TRI.getNumRegUnits()), Defs(TRI.getNumRegUnits());
+  for (const MachineOperand &Op : MI.operands()) {
+    if (!Op.isReg() || !Op.getReg())
+      continue;
+    if (!Op.getReg().isPhysical())
+      return std::nullopt;
+    addRegUnits(TRI, Op.isDef() ? Defs : Uses, Op.getReg().asMCReg());
+  }
+  return std::pair(std::move(Uses), std::move(Defs));
+}
+
+const GCNHazardRecognizer::XDLWMMASummary &
+GCNHazardRecognizer::getXDLWMMASummary() const {
+  if (XDLWMMAInfo)
+    return *XDLWMMAInfo;
+  XDLWMMASummary Info;
+  Info.Defs.resize(TRI.getNumRegUnits());
+  Info.Regs.resize(TRI.getNumRegUnits());
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &I : MBB.instrs()) {
+      if (!TII.isXDLWMMA(I))
+        continue;
+      Register D = TII.getNamedOperand(I, AMDGPU::OpName::vdst)->getReg();
+      addRegUnits(TRI, Info.Defs, D.asMCReg());
+      addRegUnits(TRI, Info.Regs, D.asMCReg());
+      for (AMDGPU::OpName Op :
+           {AMDGPU::OpName::src0, AMDGPU::OpName::src1, AMDGPU::OpName::src2}) {
+        const MachineOperand *MO = TII.getNamedOperand(I, Op);
+        if (MO->isReg())
+          addRegUnits(TRI, Info.Regs, MO->getReg().asMCReg());
+      }
+      Info.MaxAsmWaitStates =
+          std::max(Info.MaxAsmWaitStates,
+                   (int)AMDGPU::getWMMAHazardWaitStates(
+                       I, ST, TSchedModel, AMDGPU::WMMAHazardConsumer::WMMA));
+    }
+  }
+  XDLWMMAInfo = std::move(Info);
+  return *XDLWMMAInfo;
+}
+
 int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   if (!ST.hasWMMACoexecutionHazards())
     return 0;
 
   const SIInstrInfo *TII = ST.getInstrInfo();
-  if (!TII->isXDLWMMA(*MI) && !isCoexecutableVALUInst(*MI))
-    return 0;
-
   const bool IsWMMA = TII->isXDLWMMA(*MI);
-  const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
-  const int MaxWaitStates = IsWMMA ? getMaxWMMACoexecutionWaitStates(ST)
-                                   : (IsLowestRateWMMA ? 16 : 8);
+  if (!IsWMMA && !MI->isInlineAsm() && !isCoexecutableVALUInst(*MI))
+    return 0;
+  // Asm with no VGPR operand can't overlap a WMMA.
+  if (MI->isInlineAsm() &&
+      llvm::none_of(MI->operands(), [&](const MachineOperand &Op) {
+        return Op.isReg() && TRI.isVGPR(MF.getRegInfo(), Op.getReg());
+      }))
+    return 0;
+  std::optional<std::pair<BitVector, BitVector>> AsmRegs;
+  if (MI->isInlineAsm())
+    AsmRegs = getInlineAsmRegUnits(TRI, *MI);
 
-  auto WindowFor = [=](const MachineInstr &I) -> std::optional<int> {
+  // Inline asm may hold anything, including a WMMA, and
+  // getWMMAHazardWaitStates() never asks a WMMA consumer for fewer VALU
+  // slots than a VALU one, so charge asm the WMMA count. The overlap test
+  // stays the VALU one, which also covers writing the WMMA's operands.
+  const bool UseWMMAWaitStates = IsWMMA || MI->isInlineAsm();
+  const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
+  int MaxWaitStates = UseWMMAWaitStates ? getMaxWMMACoexecutionWaitStates(ST)
+                                        : (IsLowestRateWMMA ? 16 : 8);
+
+  // Inline asm adds no VALU distance, so bound asm queries in hazard
+  // recognizer mode (the scheduler's emitted list is already bounded):
+  // asm that can't overlap any WMMA in the function never searches, and
+  // a search that looks at too many instructions answers the largest
+  // wait, over-padding in the safe direction.
+  unsigned MaxScanned = 0;
+  if (isHazardRecognizerMode()) {
+    const XDLWMMASummary &Info = getXDLWMMASummary();
+    if (!Info.MaxAsmWaitStates)
+      return 0;
+    if (MI->isInlineAsm()) {
+      if (AsmRegs && !AsmRegs->first.anyCommon(Info.Defs) &&
+          !AsmRegs->second.anyCommon(Info.Regs))
+        return 0;
+      MaxWaitStates = Info.MaxAsmWaitStates;
+      MaxScanned = MaxInlineAsmHazardScan;
+    }
+  }
+
+  auto WindowFor = [=, &AsmRegs](const MachineInstr &I) -> std::optional<int> {
     if (!TII->isXDLWMMA(I))
       return std::nullopt;
     if (IsWMMA ? !hasWMMAToWMMARegOverlap(I, *MI)
-               : !hasWMMAToVALURegOverlap(I, *MI))
+               : !hasWMMAConsumerRegOverlap(
+                     I, *MI, AsmRegs ? &AsmRegs->first : nullptr,
+                     AsmRegs ? &AsmRegs->second : nullptr))
       return std::nullopt;
     return AMDGPU::getWMMAHazardWaitStates(
         I, ST, TSchedModel,
-        IsWMMA ? AMDGPU::WMMAHazardConsumer::WMMA
-               : AMDGPU::WMMAHazardConsumer::VALU);
+        UseWMMAWaitStates ? AMDGPU::WMMAHazardConsumer::WMMA
+                          : AMDGPU::WMMAHazardConsumer::VALU);
   };
 
-  return getMaxVALUWindowDeficit(MaxWaitStates, WindowFor);
+  return getMaxVALUWindowDeficit(MaxWaitStates, WindowFor, MaxScanned);
 }
 
 bool GCNHazardRecognizer::hasWMMAToWMMARegOverlap(
@@ -2799,16 +2954,24 @@ bool GCNHazardRecognizer::hasWMMAToWMMARegOverlap(
   return false;
 }
 
-bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
-    const MachineInstr &WMMA, const MachineInstr &MI) const {
-  // WMMA writes, VALU reads.
+bool GCNHazardRecognizer::hasWMMAConsumerRegOverlap(
+    const MachineInstr &WMMA, const MachineInstr &MI, const BitVector *AsmUses,
+    const BitVector *AsmDefs) const {
+  // MI is a VALU or inline asm. An asm consumer normally arrives with its
+  // register units already collected; readsRegister()/modifiesRegister()
+  // cover the rest, since asm defs aren't explicit defs and its clobbers and
+  // fixed registers are implicit.
+  auto Touches = [&](const BitVector *Units, Register Reg) {
+    return llvm::any_of(TRI.regunits(Reg.asMCReg()), [&](MCRegUnit Unit) {
+      return Units->test((unsigned)Unit);
+    });
+  };
+  // WMMA writes, MI reads.
   Register D0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::vdst)->getReg();
-  for (const MachineOperand &ValuUse : MI.explicit_uses()) {
-    if (ValuUse.isReg() && TRI.regsOverlap(D0, ValuUse.getReg()))
-      return true;
-  }
+  if (AsmUses ? Touches(AsmUses, D0) : MI.readsRegister(D0, &TRI))
+    return true;
 
-  // WMMA reads or writes, VALU writes.
+  // WMMA reads or writes, MI writes.
   Register A0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::src0)->getReg();
   Register B0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::src1)->getReg();
   SmallVector<Register, 4> WMMARegs({D0, A0, B0});
@@ -2817,18 +2980,15 @@ bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
   if (Src2->isReg())
     WMMARegs.push_back(Src2->getReg());
 
-  for (const MachineOperand &ValuDef : MI.defs()) {
-    Register VDstReg = ValuDef.getReg();
-    for (Register WMMAReg : WMMARegs) {
-      if (TRI.regsOverlap(VDstReg, WMMAReg))
-        return true;
-    }
-  }
-  return false;
+  return llvm::any_of(WMMARegs, [&](Register WMMAReg) {
+    return AsmDefs ? Touches(AsmDefs, WMMAReg)
+                   : MI.modifiesRegister(WMMAReg, &TRI);
+  });
 }
 
-bool GCNHazardRecognizer::isCoexecutionHazardFor(const MachineInstr &I,
-                                                 const MachineInstr &MI) const {
+bool GCNHazardRecognizer::isCoexecutionHazardFor(
+    const MachineInstr &I, const MachineInstr &MI, const BitVector *AsmUses,
+    const BitVector *AsmDefs) const {
   // I is the potential WMMA hazard source, MI is the instruction being checked
   // for hazard.
   if (!TII.isXDLWMMA(I))
@@ -2837,23 +2997,33 @@ bool GCNHazardRecognizer::isCoexecutionHazardFor(const MachineInstr &I,
   // Dispatch based on MI type
   if (TII.isXDLWMMA(MI))
     return hasWMMAToWMMARegOverlap(I, MI);
-  if (isCoexecutableVALUInst(MI))
-    return hasWMMAToVALURegOverlap(I, MI);
+  if (isCoexecutableVALUInst(MI) || MI.isInlineAsm())
+    return hasWMMAConsumerRegOverlap(I, MI, AsmUses, AsmDefs);
 
   return false;
 }
 
-bool GCNHazardRecognizer::hasWMMAHazardInLoop(MachineLoop *L, MachineInstr *MI,
-                                              bool IncludeSubloops) {
-  // Scan loop for any WMMA that hazards MI.
+bool GCNHazardRecognizer::hasWMMAHazardInLoop(MachineLoop *L,
+                                              MachineInstr *MI) {
+  // Scan the whole loop, subloops and bundles included, for any WMMA that
+  // hazards MI. A WMMA in a sibling subloop still executes between this
+  // loop's preheader and MI, so hoisting past it would leave the hazard.
   // TODO: Avoid full loop scan when WMMA is beyond VALU distance.
+  std::optional<std::pair<BitVector, BitVector>> AsmRegs;
+  if (MI->isInlineAsm())
+    AsmRegs = getInlineAsmRegUnits(TRI, *MI);
+  unsigned Scanned = 0;
   for (MachineBasicBlock *MBB : L->getBlocks()) {
-    if (!IncludeSubloops && MLI->getLoopFor(MBB) != L)
-      continue;
-    for (MachineInstr &I : *MBB) {
-      if (&I == MI)
-        continue;
-      if (isCoexecutionHazardFor(I, *MI))
+    for (MachineInstr &I : MBB->instrs()) {
+      // Inline asm adds no VALU distance, so an asm consumer can't bound
+      // this scan by distance. Past a cap, assume a hazard and keep the
+      // V_NOPs where they are.
+      if (MI->isInlineAsm() && ++Scanned > MaxInlineAsmHazardScan)
+        return true;
+      // No skip for MI itself: a WMMA whose destination feeds its own
+      // source hazards the next iteration of itself.
+      if (isCoexecutionHazardFor(I, *MI, AsmRegs ? &AsmRegs->first : nullptr,
+                                 AsmRegs ? &AsmRegs->second : nullptr))
         return true;
     }
   }
@@ -2880,8 +3050,8 @@ bool GCNHazardRecognizer::tryHoistWMMAVnopsFromLoop(MachineInstr *MI,
   // Find outermost loop with no internal hazard
   MachineLoop *TargetLoop = L;
   while (MachineLoop *Parent = TargetLoop->getParentLoop()) {
-    if (hasWMMAHazardInLoop(Parent, MI, false))
-      break;             // Parent has hazard in its own blocks, stop here
+    if (hasWMMAHazardInLoop(Parent, MI))
+      break;             // Parent has a hazard somewhere in it, stop here
     TargetLoop = Parent; // Safe to hoist further out
   }
 
@@ -2896,7 +3066,8 @@ bool GCNHazardRecognizer::tryHoistWMMAVnopsFromLoop(MachineInstr *MI,
                     << " V_NOPs from loop to " << printMBBReference(*Preheader)
                     << "\n");
 
-  emitVNops(*Preheader, Preheader->getFirstTerminator(), WaitStatesNeeded,
+  emitVNops(*Preheader, Preheader->getFirstTerminator().getInstrIterator(),
+            WaitStatesNeeded,
             /*IsHoisting=*/true);
   NumWMMANopsHoisted += WaitStatesNeeded;
   return true;
@@ -2911,7 +3082,10 @@ bool GCNHazardRecognizer::fixWMMACoexecutionHazards(MachineInstr *MI) {
       tryHoistWMMAVnopsFromLoop(MI, WaitStatesNeeded))
     return true;
 
-  emitVNops(*MI->getParent(), MI->getIterator(), WaitStatesNeeded);
+  // instr_iterator, not getIterator(), so a bundled consumer gets its
+  // V_NOPs inside the bundle instead of asserting.
+  emitVNops(*MI->getParent(), MachineBasicBlock::instr_iterator(*MI),
+            WaitStatesNeeded);
   return true;
 }
 

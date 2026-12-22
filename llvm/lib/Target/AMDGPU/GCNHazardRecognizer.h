@@ -87,6 +87,18 @@ private:
 
   bool RunLdsBranchVmemWARHazardFixup;
 
+  // Register summary of the function's XDL WMMAs, computed on first use:
+  // the units they define, every unit they touch, and the largest wait an
+  // inline asm consumer could need.
+  struct XDLWMMASummary {
+    BitVector Defs;
+    BitVector Regs;
+    // Zero exactly when the function has no XDL WMMA.
+    int MaxAsmWaitStates = 0;
+  };
+  mutable std::optional<XDLWMMASummary> XDLWMMAInfo;
+  const XDLWMMASummary &getXDLWMMASummary() const;
+
   //===--------------------------------------------------------------------===//
   // WMMA Co-execution Window State
   //===--------------------------------------------------------------------===//
@@ -182,7 +194,8 @@ private:
   /// every window WindowFor can return, and zero if it accepts none. Each
   /// window is paired with the distance to the instruction that supplied it.
   int getMaxWindowDeficit(int MaxWindow, WindowForFn WindowFor) const;
-  int getMaxVALUWindowDeficit(int MaxWindow, WindowForFn WindowFor) const;
+  int getMaxVALUWindowDeficit(int MaxWindow, WindowForFn WindowFor,
+                              unsigned MaxScanned = 0) const;
 
   int getWaitStatesSince(IsHazardFn IsHazard, int Limit,
                          GetNumWaitStatesFn GetNumWaitStates) const;
@@ -212,7 +225,8 @@ private:
   int checkFPAtomicToDenormModeHazard(MachineInstr *MI) const;
   // Emit \p WaitStatesNeeded V_NOP instructions before \p InsertPt.
   // If IsHoisting is true, uses empty DebugLoc for compiler-inserted NOPs.
-  void emitVNops(MachineBasicBlock &MBB, MachineBasicBlock::iterator InsertPt,
+  void emitVNops(MachineBasicBlock &MBB,
+                 MachineBasicBlock::instr_iterator InsertPt,
                  int WaitStatesNeeded, bool IsHoisting = false);
   void fixHazards(MachineInstr *MI);
   bool fixVcmpxPermlaneHazards(MachineInstr *MI);
@@ -230,14 +244,16 @@ private:
   int checkWMMACoexecutionHazards(MachineInstr *MI) const;
   bool fixWMMACoexecutionHazards(MachineInstr *MI);
   bool tryHoistWMMAVnopsFromLoop(MachineInstr *MI, int WaitStatesNeeded);
-  bool hasWMMAHazardInLoop(MachineLoop *L, MachineInstr *MI,
-                           bool IncludeSubloops = true);
+  bool hasWMMAHazardInLoop(MachineLoop *L, MachineInstr *MI);
   bool hasWMMAToWMMARegOverlap(const MachineInstr &WMMA,
                                const MachineInstr &MI) const;
-  bool hasWMMAToVALURegOverlap(const MachineInstr &WMMA,
-                               const MachineInstr &MI) const;
-  bool isCoexecutionHazardFor(const MachineInstr &I,
-                              const MachineInstr &MI) const;
+  bool hasWMMAConsumerRegOverlap(const MachineInstr &WMMA,
+                                 const MachineInstr &MI,
+                                 const BitVector *AsmUses = nullptr,
+                                 const BitVector *AsmDefs = nullptr) const;
+  bool isCoexecutionHazardFor(const MachineInstr &I, const MachineInstr &MI,
+                              const BitVector *AsmUses = nullptr,
+                              const BitVector *AsmDefs = nullptr) const;
   bool fixShift64HighRegBug(MachineInstr *MI);
   bool fixVPermPk16Hazard(MachineInstr *MI);
   bool fixVALUMaskWriteHazard(MachineInstr *MI);
@@ -323,7 +339,7 @@ public:
                                                 const SIInstrInfo &TII);
 
   /// Largest number of intervening VALUs checkWMMACoexecutionHazards() can
-  /// require between an XDL WMMA and a dependent WMMA or VALU.
+  /// require between an XDL WMMA and a dependent WMMA, VALU, or inline asm.
   static unsigned getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST);
 
   // We can only issue one instruction per cycle.
