@@ -255,8 +255,6 @@ unsigned wmmaCoexecWindow(const MachineInstr &Producer,
   WMMAHazardConsumer Consumer = WMMAHazardConsumer::VALU;
   if (ConsumerClass & HC::WMMA)
     Consumer = WMMAHazardConsumer::WMMA;
-  else if (ConsumerClass & (HC::DS | HC::VMEM))
-    Consumer = WMMAHazardConsumer::Memory;
   return getWMMAHazardWaitStates(Producer, *Ctx.ST, *Ctx.SchedModel, Consumer);
 }
 
