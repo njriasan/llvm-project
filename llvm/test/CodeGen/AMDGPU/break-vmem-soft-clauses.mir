@@ -667,3 +667,59 @@ body: |
     $vgpr0 = FLAT_ATOMIC_ADD_RTN $vgpr4_vgpr5, $vgpr6, 0, 1, implicit $exec, implicit $flat_scr
     S_ENDPGM 0
 ...
+---
+# The final load conflicts with the atomic beyond either lookahead bound.
+name: break_clause_long_atomic_load_into_data
+body: |
+  bb.0:
+    liveins: $vgpr5, $vgpr40_vgpr41
+    ; GCN-LABEL: name: break_clause_long_atomic_load_into_data
+    ; GCN: $vgpr4 = FLAT_ATOMIC_ADD_RTN $vgpr40_vgpr41, $vgpr5, 0, 1, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr10 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr11 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr12 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr13 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr14 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr15 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr16 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr17 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr18 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr19 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr20 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr21 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr22 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr23 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr24 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr25 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr26 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr27 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr28 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: $vgpr29 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; XNACK-NEXT: S_NOP 0
+    ; GCN-NEXT: $vgpr5 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    ; GCN-NEXT: S_ENDPGM 0
+
+    $vgpr4 = FLAT_ATOMIC_ADD_RTN $vgpr40_vgpr41, $vgpr5, 0, 1, implicit $exec, implicit $flat_scr
+    $vgpr10 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr11 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr12 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr13 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr14 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr15 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr16 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr17 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr18 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr19 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr20 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr21 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr22 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr23 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr24 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr25 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr26 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr27 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr28 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr29 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr5 = FLAT_LOAD_DWORD $vgpr40_vgpr41, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0
+...
