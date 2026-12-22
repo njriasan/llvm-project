@@ -3850,8 +3850,10 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
       DGEMMAfterVALUWrite = true;
 
     // Only hazard if register is defined by a VALU and a DGEMM is found after
-    // after the def.
-    if (!TII.isVALU(MI, /*AllowLDSDMA=*/false) || !DGEMMAfterVALUWrite)
+    // after the def. Inline asm that defines the register may end in that
+    // VALU, so it counts as the write too.
+    if ((!TII.isVALU(MI, /*AllowLDSDMA=*/false) && !MI.isInlineAsm()) ||
+        !DGEMMAfterVALUWrite)
       return false;
 
     return true;
@@ -3985,12 +3987,24 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
     }
   }
 
+  SmallVector<const MachineOperand *, 8> Defs;
+  if (IsVALU || IsMemOrExport)
+    Defs = getHazardRegOperands(*MI, /*WantDefs=*/true);
+
+  // A 64-bit FMA needs this spacing after a DMFMA whatever registers either
+  // one touches. Inline asm that defines a VGPR may start with that FMA,
+  // while asm that defines none cannot be one, so barrier asm and asm that
+  // only reads keep their schedules.
   unsigned Opc = MI->getOpcode();
   const int DMFMAToFMA64WaitStates = 2;
-  if ((Opc == AMDGPU::V_FMA_F64_e64 ||
-       Opc == AMDGPU::V_FMAC_F64_e32 || Opc == AMDGPU::V_FMAC_F64_e64 ||
-       Opc == AMDGPU::V_FMAC_F64_dpp) &&
-      WaitStatesNeeded < DMFMAToFMA64WaitStates) {
+  bool MayBeFMA64 =
+      Opc == AMDGPU::V_FMA_F64_e64 || Opc == AMDGPU::V_FMAC_F64_e32 ||
+      Opc == AMDGPU::V_FMAC_F64_e64 || Opc == AMDGPU::V_FMAC_F64_dpp ||
+      (IsInlineAsm &&
+       llvm::any_of(Defs, [this, &MRI](const MachineOperand *Def) {
+         return TRI.isVGPR(MRI, Def->getReg());
+       }));
+  if (MayBeFMA64 && WaitStatesNeeded < DMFMAToFMA64WaitStates) {
     int WaitStatesNeededForUse = DMFMAToFMA64WaitStates -
       getWaitStatesSince(IsDGEMMFn, DMFMAToFMA64WaitStates);
     WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
@@ -3999,8 +4013,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
   if (!IsVALU && !IsMemOrExport)
     return WaitStatesNeeded;
 
-  for (const MachineOperand *Def :
-       getHazardRegOperands(*MI, /*WantDefs=*/true)) {
+  for (const MachineOperand *Def : Defs) {
     const int SMFMA4x4WriteVgprVALUWawWaitStates = 5;
     const int SMFMA16x16WriteVgprVALUWawWaitStates = 11;
     const int SMFMA32x32WriteVgprVALUWawWaitStates = 19;
