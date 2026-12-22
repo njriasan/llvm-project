@@ -376,3 +376,30 @@ body: |
     $sgpr12_sgpr13 = S_LOAD_DWORDX2_IMM $sgpr6_sgpr7, 0, 0
     S_ENDPGM 0
 ...
+---
+# The final load clobbers the first load's address beyond the window.
+name: break_smem_clause_long_load_into_ptr
+body: |
+  bb.0:
+    liveins: $sgpr10_sgpr11, $sgpr40_sgpr41
+    ; GCN-LABEL: name: break_smem_clause_long_load_into_ptr
+    ; GCN: $sgpr4 = S_LOAD_DWORD_IMM $sgpr10_sgpr11, 0, 0
+    ; GCN-NEXT: $sgpr20 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; GCN-NEXT: $sgpr21 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; GCN-NEXT: $sgpr22 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; GCN-NEXT: $sgpr23 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; GCN-NEXT: $sgpr24 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; GCN-NEXT: $sgpr25 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; XNACK-NEXT: S_NOP 0
+    ; GCN-NEXT: $sgpr10 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    ; GCN-NEXT: S_ENDPGM 0
+    $sgpr4 = S_LOAD_DWORD_IMM $sgpr10_sgpr11, 0, 0
+    $sgpr20 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    $sgpr21 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    $sgpr22 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    $sgpr23 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    $sgpr24 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    $sgpr25 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    $sgpr10 = S_LOAD_DWORD_IMM $sgpr40_sgpr41, 0, 0
+    S_ENDPGM 0
+...
