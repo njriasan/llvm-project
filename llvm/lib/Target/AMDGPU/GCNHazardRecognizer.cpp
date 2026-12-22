@@ -1258,16 +1258,32 @@ int GCNHazardRecognizer::getWaitStatesSinceSetReg(IsHazardFn IsHazard,
   return getWaitStatesSince(IsHazardFn, Limit);
 }
 
-// Explicit register uses or defs of \p MI. Inline asm needs its own walk:
-// its string and descriptor operands come first, so defs() is empty and
-// explicit_uses() contains the definitions as well as the uses.
+// Operand index just past the inline asm operand groups. Only the groups
+// describe registers the asm declares: the implicit operands after them,
+// such as the strictfp MODE definition, are liveness accounting.
+static unsigned getInlineAsmGroupsEnd(const MachineInstr &MI) {
+  unsigned GroupsEnd = InlineAsm::MIOp_FirstOperand;
+  while (GroupsEnd < MI.getNumOperands() && MI.getOperand(GroupsEnd).isImm())
+    GroupsEnd += InlineAsm::Flag(MI.getOperand(GroupsEnd).getImm())
+                     .getNumOperandRegisters() +
+                 1;
+  return GroupsEnd;
+}
+
+// Register uses or defs of \p MI that a hazard check should see. A real
+// instruction contributes its explicit operands, since its implicit EXEC or
+// MODE operand draws no window of its own. Inline asm contributes every
+// register in its operand groups instead: defs() is empty because the string
+// and descriptors come first, and a clobber or a fixed-register definition
+// is implicit even though the asm declares that it writes the register.
 static SmallVector<const MachineOperand *, 8>
-getExplicitRegOperands(const MachineInstr &MI, bool WantDefs) {
+getHazardRegOperands(const MachineInstr &MI, bool WantDefs) {
   SmallVector<const MachineOperand *, 8> Ops;
   if (MI.isInlineAsm()) {
     for (const MachineOperand &Op :
-         llvm::drop_begin(MI.operands(), InlineAsm::MIOp_FirstOperand))
-      if (Op.isReg() && !Op.isImplicit() && Op.isDef() == WantDefs)
+         make_range(MI.operands_begin() + InlineAsm::MIOp_FirstOperand,
+                    MI.operands_begin() + getInlineAsmGroupsEnd(MI)))
+      if (Op.isReg() && Op.isDef() == WantDefs)
         Ops.push_back(&Op);
     return Ops;
   }
@@ -1446,7 +1462,7 @@ int GCNHazardRecognizer::checkDPPHazards(MachineInstr *DPP) const {
 
   bool HasVGPRUse = false;
   for (const MachineOperand *Use :
-       getExplicitRegOperands(*DPP, /*WantDefs=*/false)) {
+       getHazardRegOperands(*DPP, /*WantDefs=*/false)) {
     if (!TRI->isVGPR(MF.getRegInfo(), Use->getReg()))
       continue;
     HasVGPRUse = true;
@@ -1721,7 +1737,7 @@ int GCNHazardRecognizer::checkVALUHazards(MachineInstr *VALU) const {
   int WaitStatesNeeded = 0;
   SmallVector<const MachineOperand *, 8> Uses;
   if (ST.hasTransForwardingHazard() || ST.hasVDecCoExecHazard())
-    Uses = getExplicitRegOperands(*VALU, /*WantDefs=*/false);
+    Uses = getHazardRegOperands(*VALU, /*WantDefs=*/false);
 
   if (ST.hasTransForwardingHazard() && !SIInstrInfo::isTRANS(*VALU)) {
     const int TransDefWaitstates = 1;
@@ -1840,7 +1856,7 @@ int GCNHazardRecognizer::checkVALUHazards(MachineInstr *VALU) const {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
 
   for (const MachineOperand *Def :
-       getExplicitRegOperands(*VALU, /*WantDefs=*/true)) {
+       getHazardRegOperands(*VALU, /*WantDefs=*/true)) {
     WaitStatesNeeded =
         std::max(WaitStatesNeeded, checkVALUHazardsHelper(*Def, MRI));
   }
@@ -3168,10 +3184,13 @@ int GCNHazardRecognizer::checkMAIHazards(MachineInstr *MI) const {
   // gfx90a and later by checkMAIVALUHazards, and the legacy AGPR windows key
   // on which source the consumer reads, which the asm does not declare.
   if (MI->isInlineAsm() &&
-      llvm::none_of(MI->operands(), [this](const MachineOperand &Op) {
-        return Op.isReg() && !Op.isImplicit() &&
-               TRI.isVectorRegister(MF.getRegInfo(), Op.getReg());
-      }))
+      llvm::none_of(
+          make_range(MI->operands_begin() + InlineAsm::MIOp_FirstOperand,
+                     MI->operands_begin() + getInlineAsmGroupsEnd(*MI)),
+          [this](const MachineOperand &Op) {
+            return Op.isReg() &&
+                   TRI.isVectorRegister(MF.getRegInfo(), Op.getReg());
+          }))
     return 0;
 
   return ST.hasGFX90AInsts() ? checkMAIHazards90A(MI) : checkMAIHazards908(MI);
@@ -3226,7 +3245,7 @@ int GCNHazardRecognizer::checkMAIHazards908(MachineInstr *MI) const {
 
     if (WaitStatesNeeded < MaxWaitStates) {
       for (const MachineOperand *Use :
-           getExplicitRegOperands(*MI, /*WantDefs=*/false)) {
+           getHazardRegOperands(*MI, /*WantDefs=*/false)) {
         const int MaxWaitStates = 2;
 
         if (!TRI.isVGPR(MF.getRegInfo(), Use->getReg()))
@@ -3621,7 +3640,7 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
 
   // Loop for both DGEMM and S/HGEMM 2nd instruction.
   for (const MachineOperand *Use :
-       getExplicitRegOperands(*MI, /*WantDefs=*/false)) {
+       getHazardRegOperands(*MI, /*WantDefs=*/false)) {
     const int LegacyVALUNotDotWritesVGPRWaitStates = 2;
     const int MaxWaitStates =
         GFX940_XDL_N_PassWritesVGPROverlappedSrcABWaitStates(
@@ -3831,8 +3850,10 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
       DGEMMAfterVALUWrite = true;
 
     // Only hazard if register is defined by a VALU and a DGEMM is found after
-    // after the def.
-    if (!TII.isVALU(MI, /*AllowLDSDMA=*/false) || !DGEMMAfterVALUWrite)
+    // after the def. Inline asm that defines the register may end in that
+    // VALU, so it counts as the write too.
+    if ((!TII.isVALU(MI, /*AllowLDSDMA=*/false) && !MI.isInlineAsm()) ||
+        !DGEMMAfterVALUWrite)
       return false;
 
     return true;
@@ -3858,7 +3879,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
                                                            ST.hasGFX950Insts());
 
     for (const MachineOperand *Use :
-         getExplicitRegOperands(*MI, /*WantDefs=*/false)) {
+         getHazardRegOperands(*MI, /*WantDefs=*/false)) {
       Reg = Use->getReg();
 
       DOT = nullptr;
@@ -3967,12 +3988,24 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
     }
   }
 
+  SmallVector<const MachineOperand *, 8> Defs;
+  if (IsVALU || IsMemOrExport)
+    Defs = getHazardRegOperands(*MI, /*WantDefs=*/true);
+
+  // A 64-bit FMA needs this spacing after a DMFMA whatever registers either
+  // one touches. Inline asm that defines a VGPR may start with that FMA,
+  // while asm that defines none cannot be one, so barrier asm and asm that
+  // only reads keep their schedules.
   unsigned Opc = MI->getOpcode();
   const int DMFMAToFMA64WaitStates = 2;
-  if ((Opc == AMDGPU::V_FMA_F64_e64 ||
-       Opc == AMDGPU::V_FMAC_F64_e32 || Opc == AMDGPU::V_FMAC_F64_e64 ||
-       Opc == AMDGPU::V_FMAC_F64_dpp) &&
-      WaitStatesNeeded < DMFMAToFMA64WaitStates) {
+  bool MayBeFMA64 =
+      Opc == AMDGPU::V_FMA_F64_e64 || Opc == AMDGPU::V_FMAC_F64_e32 ||
+      Opc == AMDGPU::V_FMAC_F64_e64 || Opc == AMDGPU::V_FMAC_F64_dpp ||
+      (IsInlineAsm &&
+       llvm::any_of(Defs, [this, &MRI](const MachineOperand *Def) {
+         return TRI.isVGPR(MRI, Def->getReg());
+       }));
+  if (MayBeFMA64 && WaitStatesNeeded < DMFMAToFMA64WaitStates) {
     int WaitStatesNeededForUse = DMFMAToFMA64WaitStates -
       getWaitStatesSince(IsDGEMMFn, DMFMAToFMA64WaitStates);
     WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
@@ -3981,8 +4014,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
   if (!IsVALU && !IsMemOrExport)
     return WaitStatesNeeded;
 
-  for (const MachineOperand *Def :
-       getExplicitRegOperands(*MI, /*WantDefs=*/true)) {
+  for (const MachineOperand *Def : Defs) {
     const int SMFMA4x4WriteVgprVALUWawWaitStates = 5;
     const int SMFMA16x16WriteVgprVALUWawWaitStates = 11;
     const int SMFMA32x32WriteVgprVALUWawWaitStates = 19;
