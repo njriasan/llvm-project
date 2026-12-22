@@ -406,8 +406,8 @@ class Simulator::Impl {
       bool HasScaling = InstInfo.hasWMMAScaling(Inst);
       unsigned EffectiveStart =
           HasScaling ? WMMAStartCycle : State.CurrentCycle;
-      unsigned Occupancy =
-          State.startWMMAWindow(InstInfo.getCoExecInfo(Inst), EffectiveStart);
+      unsigned Occupancy = State.startWMMAWindow(InstInfo.getCoExecInfo(Inst),
+                                                 EffectiveStart, Inst.Latency);
       if (HasScaling)
         State.reserveScaledWMMAScaleRead(State.CurrentCycle);
       if (InstInfo.hasSGPROperands(Inst))
