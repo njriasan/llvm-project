@@ -62,12 +62,13 @@ bb2:
   br label %bb4
 
 bb3:
-  ; 32 byte asm
-  call void asm sideeffect
-  "v_nop_e64
-  v_nop_e64
-  v_nop_e64
-  v_nop_e64", ""() #0
+  ; 40 bytes of asm, in separate statements since the pre-RA long branch
+  ; estimate counts each inline asm as one instruction
+  call void asm sideeffect "v_nop_e64", ""() #0
+  call void asm sideeffect "v_nop_e64", ""() #0
+  call void asm sideeffect "v_nop_e64", ""() #0
+  call void asm sideeffect "v_nop_e64", ""() #0
+  call void asm sideeffect "v_nop_e64", ""() #0
   br label %bb4
 
 bb4:
