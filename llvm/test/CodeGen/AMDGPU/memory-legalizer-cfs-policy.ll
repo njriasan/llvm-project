@@ -581,7 +581,7 @@ define amdgpu_kernel void @buffer_atomic_load_store_cfs_128B(ptr addrspace(7) %i
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b32 s7, s[4:5], 0x54 nv
-; GFX13-NEXT:    buffer_load_b32 v0, v0, s[8:11], null offen cfs:CFS_128B
+; GFX13-NEXT:    buffer_load_b32 v0, v0, s[8:11], null offen scope:SCOPE_SYS cfs:CFS_128B
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_mov_b32_e32 v1, s0
 ; GFX13-NEXT:    s_mov_b32 s4, s1
@@ -610,7 +610,7 @@ define amdgpu_kernel void @buffer_atomic_load_store_cfs_64B(ptr addrspace(7) %in
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b32 s7, s[4:5], 0x54 nv
-; GFX13-NEXT:    buffer_load_b32 v0, v0, s[8:11], null offen cfs:CFS_64B
+; GFX13-NEXT:    buffer_load_b32 v0, v0, s[8:11], null offen scope:SCOPE_SYS cfs:CFS_64B
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_mov_b32_e32 v1, s0
 ; GFX13-NEXT:    s_mov_b32 s4, s1
@@ -639,7 +639,7 @@ define amdgpu_kernel void @buffer_atomic_load_store_cfs_32B(ptr addrspace(7) %in
 ; GFX13-NEXT:    s_clause 0x1
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b32 s7, s[4:5], 0x54 nv
-; GFX13-NEXT:    buffer_load_b32 v0, v0, s[8:11], null offen cfs:CFS_32B
+; GFX13-NEXT:    buffer_load_b32 v0, v0, s[8:11], null offen scope:SCOPE_SYS cfs:CFS_32B
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_mov_b32_e32 v1, s0
 ; GFX13-NEXT:    s_mov_b32 s4, s1
