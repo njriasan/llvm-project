@@ -115,3 +115,27 @@ define i32 @load_consecutive(ptr addrspace(8) inreg %rsrc, i32 %index) {
 }
 
 declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
+
+define i32 @load_add_index(ptr addrspace(8) inreg %rsrc, i32 %index, i32 %off) {
+; GFX942-LABEL: load_add_index:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    buffer_load_dword v0, v[0:1], s[0:3], 0 idxen offen
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: load_add_index:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    buffer_load_b32 v0, v[0:1], s[0:3], null idxen offen
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
+  %q1 = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
+  %q = getelementptr i8, ptr addrspace(9) %q1, i32 %off
+  %v = load i32, ptr addrspace(9) %q, align 4
+  ret i32 %v
+}
+
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)

@@ -1694,6 +1694,18 @@ def int_amdgcn_make_buffer_rsrc : PureIntrinsic <
   // Attributes lifted from ptrmask + some extra argument attributes.
   [ReadNone<ArgIndex<0>>]>;
 
+// Add a 32-bit value to the record index of a buffer strided pointer,
+// leaving its descriptor and byte offset alone.  The addition wraps and
+// the intrinsic does not promise that the old or new index is in bounds;
+// bounds checking belongs to the access that uses the result.  That makes
+// this different from llvm.structured.gep, whose indices are assumed to be
+// in bounds and whose result may only access the indexed subobject.
+def int_amdgcn_buffer_strided_add_index : PureIntrinsic <
+  [LLVMQualPointerType<9>],
+  [LLVMQualPointerType<9>, // pointer
+   llvm_i32_ty],           // index increment
+  [ReadNone<ArgIndex<0>>]>;
+
 defset list<AMDGPUBufferIntrinsic> AMDGPUBufferIntrinsics = {
 
 // Generate an s_buffer_load instruction, falling back to buffer_load if the offset

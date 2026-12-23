@@ -1425,11 +1425,14 @@ bool LegalizeBufferContentTypesVisitor::processFunction(Function &F,
 // whose pointer the function built itself: an addrspacecast from a
 // buffer resource, or llvm.amdgcn.make.buffer.rsrc returning
 // addrspace(9), followed by ordinary getelementptr instructions for
-// the offset and llvm.structured.gep over an array of
-// amdgpu.stridemark for the index. The access becomes the structured
-// buffer intrinsic, with the index in the vindex argument and the
-// offset in voffset, so the hardware does the record bounds checking
-// and the offset never carries into the index.
+// the offset and llvm.amdgcn.buffer.strided.add.index for the index.
+// The older llvm.structured.gep form over an array of
+// amdgpu.stridemark still works, but it keeps that intrinsic's
+// in-bounds and subobject rules; add.index is the form that can
+// describe an index the hardware is supposed to bounds-check.
+// The access becomes the structured buffer intrinsic, with the index in the
+// vindex argument and the offset in voffset, so the hardware does the record
+// bounds checking and the offset never carries into the index.
 //
 // Everything that would make us commit to more of the address space
 // than that still gets a diagnostic. In particular, we don't remap
@@ -1584,6 +1587,11 @@ bool LowerBufferStridedPointers::isSupportedInstruction(Instruction &I) {
   if (auto *SGEP = dyn_cast<StructuredGEPInst>(&I))
     return isStridemarkGEP(*SGEP);
   if (auto *II = dyn_cast<IntrinsicInst>(&I);
+      II && II->getIntrinsicID() == Intrinsic::amdgcn_buffer_strided_add_index)
+    return isBufferStridedPtr(II->getType()) &&
+           isBufferStridedPtr(II->getArgOperand(0)->getType()) &&
+           II->getArgOperand(1)->getType()->isIntegerTy(32);
+  if (auto *II = dyn_cast<IntrinsicInst>(&I);
       II && II->getIntrinsicID() == Intrinsic::amdgcn_make_buffer_rsrc) {
     Type *BaseTy = II->getArgOperand(0)->getType();
     return isBufferStridedPtr(II->getType()) &&
@@ -1661,16 +1669,30 @@ std::optional<StridedPtrParts> LowerBufferStridedPointers::getParts(Value *V) {
           NewOff->copyMetadata(*I);
       }
     }
-  } else if (auto *SGEP = dyn_cast<StructuredGEPInst>(I)) {
-    auto Base = getParts(SGEP->getPointerOperand());
+  } else if (isa<StructuredGEPInst>(I) ||
+             (isa<IntrinsicInst>(I) &&
+              cast<IntrinsicInst>(I)->getIntrinsicID() ==
+                  Intrinsic::amdgcn_buffer_strided_add_index)) {
+    Value *Ptr;
+    Value *Index;
+    if (auto *SGEP = dyn_cast<StructuredGEPInst>(I)) {
+      Ptr = SGEP->getPointerOperand();
+      Index =
+          SGEP->getNumIndices() ? SGEP->getIndexOperand(0) : IRB.getInt32(0);
+    } else {
+      Ptr = cast<IntrinsicInst>(I)->getArgOperand(0);
+      Index = cast<IntrinsicInst>(I)->getArgOperand(1);
+    }
+    auto Base = getParts(Ptr);
     if (!Base)
       return std::nullopt;
     Result = *Base;
-    if (SGEP->getNumIndices() == 0)
-      return Parts[V] = Result;
     IRB.SetInsertPoint(I->getParent(), I->getIterator());
     IRB.SetCurrentDebugLocation(I->getDebugLoc());
-    Value *Index = SGEP->getIndexOperand(0);
+    // A plain add, with no wrap flags, is the point of add.index.  The
+    // structured.gep form doesn't need them either: its in-bounds rule
+    // is a property of the source IR, not something to restate on an
+    // integer addition where later passes might read more into it.
     if (!match(Index, m_Zero()))
       Result.Idx =
           match(Result.Idx, m_Zero())
