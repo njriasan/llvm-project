@@ -258,6 +258,23 @@ unsigned GCNTTIImpl::getNumberOfRegisters(unsigned RCID) const {
   return 4;
 }
 
+std::optional<unsigned>
+GCNTTIImpl::getLICMRegisterPressureLimit(const Function &F) const {
+  // Off unless the function asks for it. getNumberOfRegisters() above is no
+  // substitute for a limit: it answers a different question, and deliberately
+  // not truthfully. The occupancy attributes are not one either, since they
+  // describe what the allocator should achieve and there is no honest
+  // conversion from that to LICM's IR estimate. Parse the attribute here rather than with
+  // getFnAttributeAsParsedInteger(), which reports an error for a malformed
+  // value; a malformed limit just means no limit. Zero means the same.
+  Attribute A = F.getFnAttribute("amdgpu-licm-register-pressure-limit");
+  unsigned Limit = 0;
+  if (!A.isStringAttribute() || A.getValueAsString().getAsInteger(0, Limit) ||
+      Limit == 0)
+    return std::nullopt;
+  return Limit;
+}
+
 TypeSize
 GCNTTIImpl::getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const {
   switch (K) {
