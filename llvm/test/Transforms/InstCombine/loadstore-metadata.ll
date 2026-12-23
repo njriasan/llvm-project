@@ -424,6 +424,21 @@ entry:
   ret i32 %c
 }
 
+define <4 x half> @test_load_cast_combine_amdgpu_lds_access(ptr addrspace(3) %ptr) {
+; Ensure (cast (load (...))) -> (load (cast (...))) preserves
+; amdgpu.lds.access metadata.
+; CHECK-LABEL: define <4 x half> @test_load_cast_combine_amdgpu_lds_access(
+; CHECK-SAME: ptr addrspace(3) [[PTR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[L1:%.*]] = load <4 x half>, ptr addrspace(3) [[PTR]], align 8, !amdgpu.lds.access [[META21:![0-9]+]]
+; CHECK-NEXT:    ret <4 x half> [[L1]]
+;
+entry:
+  %l = load <2 x i32>, ptr addrspace(3) %ptr, align 8, !amdgpu.lds.access !20
+  %c = bitcast <2 x i32> %l to <4 x half>
+  ret <4 x half> %c
+}
+
 !0 = !{!1, !1, i64 0}
 !1 = !{!"scalar type", !2}
 !2 = !{!"root"}
@@ -444,6 +459,9 @@ entry:
 !17 = !{ i32 0, !18 }
 !18 = !{ !"nvvm.l1_eviction", !"first" }
 !19 = !{ !"foo", !"bar" }
+!20 = !{!21, !22, !22, !22}
+!21 = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
+!22 = !{}
 
 ;.
 ; CHECK: [[SCALAR_TYPE_TBAA0]] = !{[[LOOP1]], [[LOOP1]], i64 0}
@@ -467,4 +485,6 @@ entry:
 ; CHECK: [[META18]] = !{i32 0, [[META19:![0-9]+]]}
 ; CHECK: [[META19]] = !{!"nvvm.l1_eviction", !"first"}
 ; CHECK: [[META20]] = !{!"foo", !"bar"}
+; CHECK: [[META21]] = !{[[META22:![0-9]+]], [[META10]], [[META10]], [[META10]]}
+; CHECK: [[META22]] = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
 ;.
