@@ -152,8 +152,21 @@ static HWEvents getEventsForImpl(const MachineInstr &Inst,
     return E;
   }
 
-  if (SIInstrInfo::usesTENSOR_CNT(Inst))
-    return HWEvents::TENSOR_ACCESS;
+  if (SIInstrInfo::usesTENSOR_CNT(Inst)) {
+    // Tensor loads to LDS and tensor stores from LDS share TENSOR_CNT,
+    // but nothing here establishes that they retire in issue order
+    // with respect to each other. Give them separate events, like the
+    // ASYNC_CNT reads and writes above: the waitcnt pass then treats a
+    // mixed pending set as out of order and drains the counter instead
+    // of emitting a counted wait that could be satisfied by the wrong
+    // direction. An unrecognised tensor access counts as both, which
+    // forces the same conservative wait.
+    if (AMDGPU::isTensorStore(Inst.getOpcode()))
+      return HWEvents::TENSOR_WRITE;
+    if (AMDGPU::isTensorLoad(Inst.getOpcode()))
+      return HWEvents::TENSOR_READ;
+    return HWEvents::TENSOR_READ | HWEvents::TENSOR_WRITE;
+  }
 
   if (SIInstrInfo::isVMEM(Inst) &&
       (!AMDGPU::getMUBUFIsBufferInv(Inst.getOpcode()) ||
