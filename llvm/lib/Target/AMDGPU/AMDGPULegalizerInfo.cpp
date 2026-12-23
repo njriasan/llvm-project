@@ -8638,6 +8638,7 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
     case AMDGPU::BufferKindPrefetch:
       return legalizeSBufferPrefetch(Helper, MI);
     case AMDGPU::BufferKindStore:
+    case AMDGPU::BufferKindAtomicStore:
       return legalizeBufferStore(MI, Helper, *BufInfo);
     case AMDGPU::BufferKindLoad:
     case AMDGPU::BufferKindAtomicLoad:
