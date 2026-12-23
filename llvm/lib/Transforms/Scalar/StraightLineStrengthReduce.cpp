@@ -1110,7 +1110,7 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
                        ? SE->getMulExpr(SE->getAddExpr(B, SE->getConstant(Idx)),
                                         C.StrideSCEV)
                        : SCEVUse(SE->getSCEV(I));
-    if (!SE->canReuseInstruction(Expr, I, Stored.DropList))
+    if (!SE->canReuseInstruction(Expr, I, Stored.DropList, DisjointOr))
       return;
   }
   // Preserve the modeled addition even if another rewrite drops the flags
