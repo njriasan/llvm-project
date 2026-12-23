@@ -915,6 +915,21 @@ void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) const {
       createUnpackedMI(I, *UnpackedOpcode, /*IsHiBits=*/true);
   MachineOperand &HiDstOp = Op0HOp1H->getOperand(0);
 
+  // Two operands of the packed instruction can name the same register, and
+  // op_sel can make the high half read a register through an operand other
+  // than the one that killed it in the low half. The high half is the last
+  // reader, so move such kills there.
+  for (MachineOperand &LoMO : Op0LOp1L->explicit_uses()) {
+    if (!LoMO.isReg() || !LoMO.isKill())
+      continue;
+    for (MachineOperand &HiMO : Op0HOp1H->explicit_uses()) {
+      if (HiMO.isReg() && TRI->regsOverlap(HiMO.getReg(), LoMO.getReg())) {
+        LoMO.setIsKill(false);
+        HiMO.setIsKill(true);
+      }
+    }
+  }
+
   uint32_t IFlags = I.getFlags();
   Op0LOp1L->setFlags(IFlags);
   Op0HOp1H->setFlags(IFlags);
