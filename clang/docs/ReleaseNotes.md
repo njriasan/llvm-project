@@ -1755,6 +1755,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   the waitcnt pass can't see. Each builtin requires the same features as the
   instruction it emits, which keeps the graphics counters off gfx1250.
 
+- Added `__builtin_amdgcn_s_wait_xcnt`, along with the
+  `llvm.amdgcn.s.wait.xcnt` intrinsic behind it. It was the one tracked
+  counter with no intrinsic, and the builtin is gated on the instruction
+  itself rather than on gfx1250, since gfx1310 carries the gfx1250 instruction set without it.
+
 - Removed support for the `r600` target (TeraScale GPUs), including the
   `__R600__` predefined macro and the `__builtin_r600_*` builtins.
 

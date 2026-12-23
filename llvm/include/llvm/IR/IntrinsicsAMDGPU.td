@@ -347,6 +347,23 @@ def int_amdgcn_s_wait_samplecnt :
 def int_amdgcn_s_wait_storecnt :
   ClangBuiltin<"__builtin_amdgcn_s_wait_storecnt">, AMDGPUWaitIntrinsic;
 
+// s_wait_xcnt was the one counter with no intrinsic at all, even though the
+// waitcnt pass tracks X_CNT alongside the rest. VMEM and SMEM operations
+// increment it while XNACK is enabled, including flat accesses that no other
+// counter counts, so a kernel that wants to drain it before an access that
+// must not be replayed shouldn't have to drop to inline assembly.
+//
+// Two things can still remove or change the instruction, and both are
+// deliberate. SIInsertWaitcnts treats the count as required, but it may
+// strengthen it or merge it with a wait it needed anyway. Later,
+// AMDGPULowerVGPREncoding deletes an s_wait_xcnt when an s_set_vgpr_msb it
+// inserted has already drained the counter and nothing since then could have
+// raised it. That second one is a proof that the wait does nothing, not an
+// optimization guessing about it.
+let TargetFeatures = "wait-xcnt" in
+def int_amdgcn_s_wait_xcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_xcnt">, AMDGPUWaitIntrinsic;
+
 // Request the hardware to allocate the given number of VGPRs. The actual number
 // of allocated VGPRs may be rounded up to match hardware block boundaries.
 // It is the responsibility of the calling code to ensure it does not allocate
