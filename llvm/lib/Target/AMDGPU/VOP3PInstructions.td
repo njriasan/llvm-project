@@ -304,8 +304,15 @@ multiclass MadFmaMixFP32Pats<SDPatternOperator fma_like,
               DSTCLAMP.NONE)>;
 }
 
-// The mix instructions round the f32 result again when they write the f16 or
-// bf16 destination, so these folds match a separate convert exactly.
+// The mix instructions first round the f32 multiply-add to f32 and then
+// convert that f32 result to the f16 or bf16 destination. They don't round
+// the exact result directly to 16 bits, so these patterns (and the t16
+// patterns below) preserve both roundings of fpround and don't need the
+// contract or reassoc fast-math flag on either node. The -0.0 addend and
+// the 1.0 multiplicand likewise keep fmul, fadd, and fsub exact, including
+// the sign of zero. These patterns never fuse a separate fmul into an
+// fadd or fsub: the combiners form an fma only when both operations carry
+// contract, or a separately rounded fmad where a mad instruction is legal.
 multiclass MadFmaMixFP16Pats<SDPatternOperator fma_like,
                              Instruction mixlo_inst,
                              Instruction mixhi_inst,
