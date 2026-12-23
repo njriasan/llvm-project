@@ -3237,7 +3237,13 @@ are asynchronous. See {ref}`amdgpu-dma-operations` for full documentation.
 
 ```
 llvm.amdgcn.tensor.{load.to|store.from}.lds
+llvm.amdgcn.tensor.release
 ```
+
+`llvm.amdgcn.tensor.release()` completes the transfers that the wave issued
+before it. Emit it immediately before a release, acquire-release or
+sequentially consistent fence when that fence has to cover tensor traffic;
+see {ref}`amdgpu-fence-as`.
 
 #### Intrinsic Operands
 
@@ -8948,17 +8954,41 @@ need to emit them.
 
 Tensor loads to LDS and tensor stores from LDS run on the tensor counter
 rather than the load and store counters, so an ordinary release fence
-doesn't wait for them. A fence with release, acquire-release, or
-sequentially consistent ordering can opt in to covering that traffic with
-an `amdgpu-synchronize-traffic:tensor` tag. The backend then drains the
-tensor counter before the rest of the release sequence, including any
-writeback, because a tensor store that lands after the writeback wouldn't
-be made available by it. The wait is dropped when no tensor transfer can
-still be in flight. The tag doesn't change acquire fences, and fences
-without it are unchanged, so pipelined kernels keep their transfers in
-flight across ordinary releases. The note below applies to this tag as
-well: it isn't guaranteed to survive optimization, so code that needs the
-wait unconditionally should use `llvm.amdgcn.s.wait.tensorcnt`.
+doesn't wait for them. Code that needs a release to cover that traffic
+should emit `llvm.amdgcn.tensor.release()` immediately before the fence:
+
+```llvm
+call void @llvm.amdgcn.tensor.release()
+fence syncscope("agent") release
+```
+
+The intrinsic completes every tensor transfer that the wave issued before
+it, and the fence that follows then makes those transfers available along
+with everything else that it orders. The backend drains the tensor counter
+before the rest of the release sequence, including any writeback, because a
+tensor store that lands after the writeback wouldn't be made available by
+it.
+
+The pairing is the spelling, and neither half does the other's job. The
+intrinsic on its own isn't an atomic release and performs no cache
+writeback, while the fence on its own still doesn't wait for tensor
+traffic, so ordinary releases keep transfers in flight. Keeping the fence
+as a real fence also means that its scope, its address space tags and the
+rest of the memory model keep their usual meaning. The intrinsic is an
+ordinary instruction rather than an optimization hint, so the note below
+doesn't apply to it: IR optimization can't drop it or merge it with a neighbour,
+or move a load, a store or a tensor transfer across it.
+
+This isn't another spelling of `llvm.amdgcn.s.wait.tensorcnt(i16 0)`. That
+intrinsic names an instruction that the programmer asked for, and the
+instruction stays. `llvm.amdgcn.tensor.release()` states an outcome
+instead, so the backend drops the wait when it can prove that no tensor
+transfer is still in flight, whether because none was issued or because an
+earlier wait already drained the counter. Where it can't prove that, as it
+can't for a transfer that may have come from a call, from inline assembly
+or around a loop back edge, the wait stays. It's available only on targets
+with the `tdm-insts` feature, the same targets that have the transfers, and
+using it elsewhere is an error rather than a silent no-op.
 
 A buffer atomic whose result is used also isn't folded into one lane
 unless the frontend marks it `!amdgpu.in.bounds`, because an

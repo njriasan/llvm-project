@@ -4094,6 +4094,23 @@ class AMDGPUTensorLoadStore:
 let TargetFeatures = "tdm-insts" in {
 def int_amdgcn_tensor_load_to_lds    : ClangBuiltin<"__builtin_amdgcn_tensor_load_to_lds">, AMDGPUTensorLoadStore;
 def int_amdgcn_tensor_store_from_lds : ClangBuiltin<"__builtin_amdgcn_tensor_store_from_lds">, AMDGPUTensorLoadStore;
+
+// Completes every tensor transfer this wave issued before it. Placed
+// immediately before a release, acquire-release or sequentially consistent
+// fence, it makes that fence cover the transfers as well; on its own it
+// performs no cache writeback and is not an atomic release. Unlike
+// llvm.amdgcn.s.wait.tensorcnt, it does not name an instruction, so the
+// backend may drop it when it can prove that no transfer is in flight.
+//
+// The memory effects are deliberately unrestricted. The transfers it drains
+// read and write ordinary memory through a descriptor, so an
+// inaccessible-memory-only drain would let a load or store move across it
+// and race with a transfer that the drain was supposed to complete first.
+// It is not convergent: it is a wave-level wait with no result, like the
+// tensor counter wait, and no lane needs to agree with another to execute it.
+def int_amdgcn_tensor_release :
+  Intrinsic<[], [], [IntrHasSideEffects, IntrWillReturn, IntrNoCallback,
+                     IntrNoFree]>;
 } // End TargetFeatures = "tdm-insts"
 
 class AMDGPUClusterLoad<LLVMType ptr_ty>:
