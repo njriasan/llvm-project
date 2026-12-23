@@ -4075,9 +4075,13 @@ AMDGPURegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
   }
   case AMDGPU::G_FPTRUNC:
   case AMDGPU::G_FPEXT: {
-    unsigned SizeDst = MRI.getType(MI.getOperand(0).getReg()).getSizeInBits();
-    unsigned SizeSrc = MRI.getType(MI.getOperand(1).getReg()).getSizeInBits();
-    if (Subtarget.hasSALUFloatInsts() && SizeDst != 64 && SizeSrc != 64 &&
+    LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+    LLT SrcTy = MRI.getType(MI.getOperand(1).getReg());
+    // The SALU conversions are f16 only.
+    bool IsBF16 = DstTy.getScalarType().isBFloat16() ||
+                  SrcTy.getScalarType().isBFloat16();
+    if (Subtarget.hasSALUFloatInsts() && !IsBF16 &&
+        DstTy.getSizeInBits() != 64 && SrcTy.getSizeInBits() != 64 &&
         isSALUMapping(MI))
       return getDefaultMappingSOP(MI);
     return getDefaultMappingVOP(MI);

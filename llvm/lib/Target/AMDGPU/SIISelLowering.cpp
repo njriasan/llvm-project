@@ -1268,10 +1268,20 @@ bool SITargetLowering::isFPExtFoldable(const SelectionDAG &DAG, unsigned Opcode,
 
 bool SITargetLowering::isFPExtFoldable(const MachineInstr &MI, unsigned Opcode,
                                        LLT DestTy, LLT SrcTy) const {
-  return ((Opcode == TargetOpcode::G_FMAD && Subtarget->hasMadMixInsts()) ||
-          (Opcode == TargetOpcode::G_FMA && Subtarget->hasFmaMixInsts())) &&
-         DestTy.getScalarSizeInBits() == 32 &&
-         SrcTy.getScalarSizeInBits() == 16 &&
+  // The width alone doesn't answer this: the mad and fma mix instructions
+  // read f16 sources, while only the bf16 fma mix instructions read bf16. An
+  // untyped scalar still means the IEEE type, as it did before bf16 had a
+  // type of its own.
+  const auto IsIEEE = [](LLT Ty, unsigned Size) {
+    return Ty.isAnyScalar() ? Ty.getSizeInBits() == Size
+                            : Ty == LLT::floatIEEE(Size);
+  };
+  return IsIEEE(DestTy.getScalarType(), 32) &&
+         ((((Opcode == TargetOpcode::G_FMAD && Subtarget->hasMadMixInsts()) ||
+            (Opcode == TargetOpcode::G_FMA && Subtarget->hasFmaMixInsts())) &&
+           IsIEEE(SrcTy.getScalarType(), 16)) ||
+          (Opcode == TargetOpcode::G_FMA && Subtarget->hasFmaMixBF16Insts() &&
+           SrcTy.getScalarType().isBFloat16())) &&
          // TODO: This probably only requires no input flushing?
          denormalModeIsFlushAllF32(*MI.getMF());
 }
