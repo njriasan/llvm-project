@@ -25,7 +25,6 @@
 #include "AMDGPUInstrInfo.h"
 #include "GCNSubtarget.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
-#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IRBuilder.h"
@@ -203,11 +202,12 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
   // doesn't update memory and returns zero in every lane, so reconstructing
   // per-lane old values from one lane's result would invent values no
   // serialization produces. An unused result is safe: one lane and a full
-  // wave leave memory in the same state either way, and so is a pointer
-  // that is dereferenceable for the whole access.
+  // wave leave memory in the same state either way. A frontend that knows
+  // the access is within the descriptor extent can say so with
+  // !amdgpu.in.bounds; dereferenceable doesn't prove it, since a robust
+  // buffer load doesn't trap out of bounds either.
   if (I.getPointerAddressSpace() == AMDGPUAS::BUFFER_FAT_POINTER &&
-      !I.use_empty() &&
-      !isDereferenceablePointer(I.getPointerOperand(), I.getType(), DL, &I))
+      !I.use_empty() && !I.getMetadata("amdgpu.in.bounds"))
     return;
 
   AtomicRMWInst::BinOp Op = I.getOperation();

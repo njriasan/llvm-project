@@ -3,11 +3,12 @@
 ; RUN: opt -S -mtriple=amdgpu9.00-amd-amdhsa -passes='amdgpu-atomic-optimizer<strategy=dpp>,verify<domtree>' %s | FileCheck --check-prefixes=IR,IR-DPP %s
 
 ; Reconstructing per-lane old values is only sound when the buffer access
-; can't be out of bounds. A dereferenceable pointer of at least the access
-; size is that proof; anything weaker leaves the atomic alone.
+; can't be out of bounds. Only !amdgpu.in.bounds says that:
+; dereferenceable doesn't, since a robust buffer load doesn't trap out of
+; bounds either.
 
-define amdgpu_kernel void @fat_used_dereferenceable(ptr addrspace(1) %out, ptr addrspace(7) dereferenceable(4) %inout) {
-; IR-ITER-LABEL: define amdgpu_kernel void @fat_used_dereferenceable(
+define amdgpu_kernel void @fat_used_in_bounds(ptr addrspace(1) %out, ptr addrspace(7) dereferenceable(4) %inout) {
+; IR-ITER-LABEL: define amdgpu_kernel void @fat_used_in_bounds(
 ; IR-ITER-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) dereferenceable(4) [[INOUT:%.*]]) {
 ; IR-ITER-NEXT:  [[ENTRY:.*]]:
 ; IR-ITER-NEXT:    [[TMP0:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
@@ -20,7 +21,7 @@ define amdgpu_kernel void @fat_used_dereferenceable(ptr addrspace(1) %out, ptr a
 ; IR-ITER-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP5]], 0
 ; IR-ITER-NEXT:    br i1 [[TMP7]], label %[[BB8:.*]], label %[[BB10:.*]]
 ; IR-ITER:       [[BB8]]:
-; IR-ITER-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP6]] syncscope("agent") monotonic, align 4
+; IR-ITER-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP6]] syncscope("agent") monotonic, align 4, !amdgpu.in.bounds [[META0:![0-9]+]]
 ; IR-ITER-NEXT:    br label %[[BB10]]
 ; IR-ITER:       [[BB10]]:
 ; IR-ITER-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP9]], %[[BB8]] ]
@@ -30,7 +31,7 @@ define amdgpu_kernel void @fat_used_dereferenceable(ptr addrspace(1) %out, ptr a
 ; IR-ITER-NEXT:    store i32 [[TMP14]], ptr addrspace(1) [[OUT]], align 4
 ; IR-ITER-NEXT:    ret void
 ;
-; IR-DPP-LABEL: define amdgpu_kernel void @fat_used_dereferenceable(
+; IR-DPP-LABEL: define amdgpu_kernel void @fat_used_in_bounds(
 ; IR-DPP-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) dereferenceable(4) [[INOUT:%.*]]) {
 ; IR-DPP-NEXT:  [[ENTRY:.*]]:
 ; IR-DPP-NEXT:    [[TMP0:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
@@ -43,7 +44,7 @@ define amdgpu_kernel void @fat_used_dereferenceable(ptr addrspace(1) %out, ptr a
 ; IR-DPP-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP5]], 0
 ; IR-DPP-NEXT:    br i1 [[TMP7]], label %[[BB8:.*]], label %[[BB10:.*]]
 ; IR-DPP:       [[BB8]]:
-; IR-DPP-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP6]] syncscope("agent") monotonic, align 4
+; IR-DPP-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP6]] syncscope("agent") monotonic, align 4, !amdgpu.in.bounds [[META0:![0-9]+]]
 ; IR-DPP-NEXT:    br label %[[BB10]]
 ; IR-DPP:       [[BB10]]:
 ; IR-DPP-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP9]], %[[BB8]] ]
@@ -54,13 +55,13 @@ define amdgpu_kernel void @fat_used_dereferenceable(ptr addrspace(1) %out, ptr a
 ; IR-DPP-NEXT:    ret void
 ;
 entry:
-  %old = atomicrmw add ptr addrspace(7) %inout, i32 5 syncscope("agent") monotonic, align 4
+  %old = atomicrmw add ptr addrspace(7) %inout, i32 5 syncscope("agent") monotonic, align 4, !amdgpu.in.bounds !0
   store i32 %old, ptr addrspace(1) %out, align 4
   ret void
 }
 
-define amdgpu_kernel void @fat_used_dereferenceable_divergent(ptr addrspace(1) %out, ptr addrspace(7) dereferenceable(4) %inout) {
-; IR-ITER-LABEL: define amdgpu_kernel void @fat_used_dereferenceable_divergent(
+define amdgpu_kernel void @fat_used_in_bounds_divergent(ptr addrspace(1) %out, ptr addrspace(7) dereferenceable(4) %inout) {
+; IR-ITER-LABEL: define amdgpu_kernel void @fat_used_in_bounds_divergent(
 ; IR-ITER-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) dereferenceable(4) [[INOUT:%.*]]) {
 ; IR-ITER-NEXT:  [[ENTRY:.*]]:
 ; IR-ITER-NEXT:    [[ID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -73,7 +74,7 @@ define amdgpu_kernel void @fat_used_dereferenceable_divergent(ptr addrspace(1) %
 ; IR-ITER-NEXT:    [[TMP6:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
 ; IR-ITER-NEXT:    br label %[[COMPUTELOOP:.*]]
 ; IR-ITER:       [[BB7:.*]]:
-; IR-ITER-NEXT:    [[TMP8:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP17:%.*]] syncscope("agent") monotonic, align 4
+; IR-ITER-NEXT:    [[TMP8:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP17:%.*]] syncscope("agent") monotonic, align 4, !amdgpu.in.bounds [[META0]]
 ; IR-ITER-NEXT:    br label %[[BB9:.*]]
 ; IR-ITER:       [[BB9]]:
 ; IR-ITER-NEXT:    [[TMP10:%.*]] = phi i32 [ poison, %[[COMPUTEEND:.*]] ], [ [[TMP8]], %[[BB7]] ]
@@ -99,7 +100,7 @@ define amdgpu_kernel void @fat_used_dereferenceable_divergent(ptr addrspace(1) %
 ; IR-ITER-NEXT:    [[TMP22:%.*]] = icmp eq i32 [[TMP5]], 0
 ; IR-ITER-NEXT:    br i1 [[TMP22]], label %[[BB7]], label %[[BB9]]
 ;
-; IR-DPP-LABEL: define amdgpu_kernel void @fat_used_dereferenceable_divergent(
+; IR-DPP-LABEL: define amdgpu_kernel void @fat_used_in_bounds_divergent(
 ; IR-DPP-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) dereferenceable(4) [[INOUT:%.*]]) {
 ; IR-DPP-NEXT:  [[ENTRY:.*]]:
 ; IR-DPP-NEXT:    [[ID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -128,7 +129,7 @@ define amdgpu_kernel void @fat_used_dereferenceable_divergent(ptr addrspace(1) %
 ; IR-DPP-NEXT:    [[TMP22:%.*]] = icmp eq i32 [[TMP5]], 0
 ; IR-DPP-NEXT:    br i1 [[TMP22]], label %[[BB23:.*]], label %[[BB25:.*]]
 ; IR-DPP:       [[BB23]]:
-; IR-DPP-NEXT:    [[TMP24:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP21]] syncscope("agent") monotonic, align 4
+; IR-DPP-NEXT:    [[TMP24:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 [[TMP21]] syncscope("agent") monotonic, align 4, !amdgpu.in.bounds [[META0]]
 ; IR-DPP-NEXT:    br label %[[BB25]]
 ; IR-DPP:       [[BB25]]:
 ; IR-DPP-NEXT:    [[TMP26:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP24]], %[[BB23]] ]
@@ -140,14 +141,14 @@ define amdgpu_kernel void @fat_used_dereferenceable_divergent(ptr addrspace(1) %
 ;
 entry:
   %id = call i32 @llvm.amdgcn.workitem.id.x()
-  %old = atomicrmw add ptr addrspace(7) %inout, i32 %id syncscope("agent") monotonic, align 4
+  %old = atomicrmw add ptr addrspace(7) %inout, i32 %id syncscope("agent") monotonic, align 4, !amdgpu.in.bounds !0
   store i32 %old, ptr addrspace(1) %out, align 4
   ret void
 }
 
-define amdgpu_kernel void @fat_used_too_small(ptr addrspace(1) %out, ptr addrspace(7) dereferenceable(2) %inout) {
-; IR-LABEL: define amdgpu_kernel void @fat_used_too_small(
-; IR-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) dereferenceable(2) [[INOUT:%.*]]) {
+define amdgpu_kernel void @fat_used_dereferenceable(ptr addrspace(1) %out, ptr addrspace(7) dereferenceable(4) %inout) {
+; IR-LABEL: define amdgpu_kernel void @fat_used_dereferenceable(
+; IR-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) dereferenceable(4) [[INOUT:%.*]]) {
 ; IR-NEXT:  [[ENTRY:.*:]]
 ; IR-NEXT:    [[OLD:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i32 5 syncscope("agent") monotonic, align 4
 ; IR-NEXT:    store i32 [[OLD]], ptr addrspace(1) [[OUT]], align 4
@@ -174,7 +175,7 @@ define amdgpu_kernel void @fat_used_gep(ptr addrspace(1) %out, ptr addrspace(7) 
 ; IR-ITER-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP5]], 0
 ; IR-ITER-NEXT:    br i1 [[TMP7]], label %[[BB8:.*]], label %[[BB10:.*]]
 ; IR-ITER:       [[BB8]]:
-; IR-ITER-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[P]], i32 [[TMP6]] syncscope("agent") monotonic, align 4
+; IR-ITER-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[P]], i32 [[TMP6]] syncscope("agent") monotonic, align 4, !amdgpu.in.bounds [[META0]]
 ; IR-ITER-NEXT:    br label %[[BB10]]
 ; IR-ITER:       [[BB10]]:
 ; IR-ITER-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP9]], %[[BB8]] ]
@@ -198,7 +199,7 @@ define amdgpu_kernel void @fat_used_gep(ptr addrspace(1) %out, ptr addrspace(7) 
 ; IR-DPP-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP5]], 0
 ; IR-DPP-NEXT:    br i1 [[TMP7]], label %[[BB8:.*]], label %[[BB10:.*]]
 ; IR-DPP:       [[BB8]]:
-; IR-DPP-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[P]], i32 [[TMP6]] syncscope("agent") monotonic, align 4
+; IR-DPP-NEXT:    [[TMP9:%.*]] = atomicrmw add ptr addrspace(7) [[P]], i32 [[TMP6]] syncscope("agent") monotonic, align 4, !amdgpu.in.bounds [[META0]]
 ; IR-DPP-NEXT:    br label %[[BB10]]
 ; IR-DPP:       [[BB10]]:
 ; IR-DPP-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[ENTRY]] ], [ [[TMP9]], %[[BB8]] ]
@@ -210,9 +211,16 @@ define amdgpu_kernel void @fat_used_gep(ptr addrspace(1) %out, ptr addrspace(7) 
 ;
 entry:
   %p = getelementptr inbounds i32, ptr addrspace(7) %inout, i32 1
-  %old = atomicrmw add ptr addrspace(7) %p, i32 5 syncscope("agent") monotonic, align 4
+  %old = atomicrmw add ptr addrspace(7) %p, i32 5 syncscope("agent") monotonic, align 4, !amdgpu.in.bounds !0
   store i32 %old, ptr addrspace(1) %out, align 4
   ret void
 }
 
 declare i32 @llvm.amdgcn.workitem.id.x()
+
+!0 = !{}
+;.
+; IR-ITER: [[META0]] = !{}
+;.
+; IR-DPP: [[META0]] = !{}
+;.

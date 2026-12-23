@@ -8919,6 +8919,12 @@ a load or returning read-modify-write is tracked by the load counter and a
 non-returning read-modify-write by the store counter. Frontends shouldn't
 need to emit them.
 
+A buffer atomic whose result is used also isn't folded into one lane
+unless the frontend marks it `!amdgpu.in.bounds`, because an
+out-of-bounds buffer atomic returns zero in every lane and the folded form
+would reconstruct old values no serialization produces. `dereferenceable`
+isn't enough: a robust buffer load doesn't trap out of bounds either.
+
 :::{note}
 As an optimization hint, those tags are not guaranteed to survive until
 code generation. Optimizations are free to drop the tags to allow for
