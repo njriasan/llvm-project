@@ -226,3 +226,84 @@ body: |
     %7:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %1, %6, 0, 0, implicit $exec
     S_ENDPGM 0, implicit %4, implicit %7
 ...
+
+---
+# A disjoint or computes the same value as the corresponding add, so its
+# constant can take part in offset promotion.
+name: disjoint_or
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; GFX942-LABEL: name: disjoint_or
+    ; GFX942: liveins: $vgpr0
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX942-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 65536
+    ; GFX942-NEXT: [[V_OR_B32_e64_:%[0-9]+]]:vgpr_32 = disjoint V_OR_B32_e64 [[COPY]], [[S_MOV_B32_]], implicit $exec
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_OR_B32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 65792
+    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], [[S_MOV_B32_1]], 0, implicit $exec
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_OR_B32_e64_]], 256, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    ;
+    ; GFX11-LABEL: name: disjoint_or
+    ; GFX11: liveins: $vgpr0
+    ; GFX11-NEXT: {{  $}}
+    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX11-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 65536
+    ; GFX11-NEXT: [[V_OR_B32_e64_:%[0-9]+]]:vgpr_32 = disjoint V_OR_B32_e64 [[COPY]], [[S_MOV_B32_]], implicit $exec
+    ; GFX11-NEXT: [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 65792
+    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], [[S_MOV_B32_1]], 0, implicit $exec
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], -256, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 65792
+    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], [[S_MOV_B32_2]], 0, implicit $exec
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32 = S_MOV_B32 65536
+    %2:vgpr_32 = disjoint V_OR_B32_e64 %0, %1, implicit $exec
+    %3:vgpr_32 = SCRATCH_LOAD_DWORD %2, 0, 0, implicit $exec, implicit $flat_scr
+    %4:sreg_32 = S_MOV_B32 65792
+    %5:vgpr_32 = V_ADD_U32_e64 %0, %4, 0, implicit $exec
+    %6:vgpr_32 = SCRATCH_LOAD_DWORD %5, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %3, implicit %6
+...
+
+---
+# Without the disjoint flag the constant cannot be split off an or.
+name: plain_or
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; GFX942-LABEL: name: plain_or
+    ; GFX942: liveins: $vgpr0
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX942-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 65536
+    ; GFX942-NEXT: [[V_OR_B32_e64_:%[0-9]+]]:vgpr_32 = V_OR_B32_e64 [[COPY]], [[S_MOV_B32_]], implicit $exec
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_OR_B32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 65792
+    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], [[S_MOV_B32_1]], 0, implicit $exec
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    ;
+    ; GFX11-LABEL: name: plain_or
+    ; GFX11: liveins: $vgpr0
+    ; GFX11-NEXT: {{  $}}
+    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; GFX11-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 65536
+    ; GFX11-NEXT: [[V_OR_B32_e64_:%[0-9]+]]:vgpr_32 = V_OR_B32_e64 [[COPY]], [[S_MOV_B32_]], implicit $exec
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_OR_B32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 65792
+    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], [[S_MOV_B32_1]], 0, implicit $exec
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32 = S_MOV_B32 65536
+    %2:vgpr_32 = V_OR_B32_e64 %0, %1, implicit $exec
+    %3:vgpr_32 = SCRATCH_LOAD_DWORD %2, 0, 0, implicit $exec, implicit $flat_scr
+    %4:sreg_32 = S_MOV_B32 65792
+    %5:vgpr_32 = V_ADD_U32_e64 %0, %4, 0, implicit $exec
+    %6:vgpr_32 = SCRATCH_LOAD_DWORD %5, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %3, implicit %6
+...
