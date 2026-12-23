@@ -118,6 +118,15 @@ static bool isNonWaitcntMetaInst(const MachineInstr &MI) {
   }
 }
 
+// Inline asm that has side effects or may access memory can issue any memory
+// operation, and the pass cannot see which counters it increments or by how
+// much. Plain inline asm has no such declaration, so it does not create
+// unknown pending memory.
+static bool hasUnknownMemoryEffects(const MachineInstr &MI) {
+  return MI.isInlineAsm() &&
+         (MI.hasUnmodeledSideEffects() || MI.mayLoadOrStore());
+}
+
 static bool updateVMCntOnly(const MachineInstr &Inst) {
   return (SIInstrInfo::isVMEM(Inst) && !SIInstrInfo::isFLAT(Inst)) ||
          SIInstrInfo::isFLATGlobal(Inst) || SIInstrInfo::isFLATScratch(Inst);
@@ -541,24 +550,36 @@ public:
   bool merge(const WaitcntBrackets &Other);
 
   bool counterOutOfOrder(AMDGPU::InstCounterType T) const;
-  void simplifyWaitcnt(AMDGPU::Waitcnt &Wait) const {
-    simplifyWaitcnt(Wait, Wait);
+  // PreserveUnknownPending is set only for soft waits. A wait this pass
+  // generates from the known scores needs no such protection, and keeping
+  // it would, for example, force a full wait at every return that follows
+  // side-effecting asm.
+  void simplifyWaitcnt(AMDGPU::Waitcnt &Wait,
+                       bool PreserveUnknownPending = false) const {
+    simplifyWaitcnt(Wait, Wait, PreserveUnknownPending);
   }
   void simplifyWaitcnt(const AMDGPU::Waitcnt &CheckWait,
-                       AMDGPU::Waitcnt &UpdateWait) const;
-  void simplifyWaitcnt(AMDGPU::InstCounterType T, unsigned &Count) const;
-  void simplifyWaitcnt(AMDGPU::Waitcnt &Wait, AMDGPU::InstCounterType T) const;
+                       AMDGPU::Waitcnt &UpdateWait,
+                       bool PreserveUnknownPending = false) const;
+  void simplifyWaitcnt(AMDGPU::InstCounterType T, unsigned &Count,
+                       bool PreserveUnknownPending = false) const;
+  void simplifyWaitcnt(AMDGPU::Waitcnt &Wait, AMDGPU::InstCounterType T,
+                       bool PreserveUnknownPending = false) const;
   void simplifyXcnt(const AMDGPU::Waitcnt &CheckWait,
-                    AMDGPU::Waitcnt &UpdateWait) const;
+                    AMDGPU::Waitcnt &UpdateWait,
+                    bool PreserveUnknownPending) const;
   void simplifyVmVsrc(const AMDGPU::Waitcnt &CheckWait,
-                      AMDGPU::Waitcnt &UpdateWait) const;
+                      AMDGPU::Waitcnt &UpdateWait,
+                      bool PreserveUnknownPending) const;
   // GLOBAL_INV/BUFFER_INV increment loadcnt/vmcnt but do not write VGPRs, so
   // waits that only drain these events can be omitted.
-  void simplifyVmemInvOnlyWait(AMDGPU::Waitcnt &Wait) const {
+  void simplifyVmemInvOnlyWait(AMDGPU::Waitcnt &Wait,
+                               bool PreserveUnknownPending = false) const {
     // LOAD_CNT also includes store events on targets without VScnt.
     HWEvents LoadEvents =
         PendingEvents & Context->getWaitEvents(AMDGPU::LOAD_CNT);
-    if (LoadEvents == HWEvents::VMEM_INV_ACCESS)
+    if (!(PreserveUnknownPending && hasUnknownPending(AMDGPU::LOAD_CNT)) &&
+        LoadEvents == HWEvents::VMEM_INV_ACCESS)
       Wait.clear(AMDGPU::LOAD_CNT);
   }
 
@@ -578,6 +599,26 @@ public:
   void applyWaitcnt(const AMDGPU::Waitcnt &Wait, AMDGPU::InstCounterType T);
   void updateByEvent(HWEvents E, MachineInstr &MI);
   void recordAsyncMark(MachineInstr &MI, AMDGPU::AsyncStages Stages);
+
+  bool hasUnknownPending(AMDGPU::InstCounterType T) const {
+    return UnknownPending[T];
+  }
+
+  bool hasUnknownPending() const {
+    return llvm::any_of(UnknownPending, [](bool V) { return V; });
+  }
+
+  // Record that inline asm may have incremented every memory counter the
+  // target tracks. VM_VSRC is included because an asm memory operation also
+  // reads its VGPR sources; the VA_VDST counters only track VALU work and are
+  // not memory counters, so they stay known.
+  void setUnknownPendingMemory() {
+    for (auto T : inst_counter_types(Context->MaxCounter)) {
+      if (T != AMDGPU::VA_VDST_RD && T != AMDGPU::VA_VDST_WR &&
+          Context->getWaitEvents(T).any())
+        UnknownPending[T] = true;
+    }
+  }
 
   HWEvents getPendingEvents() const { return PendingEvents; }
   bool hasPendingEvent() const { return PendingEvents.any(); }
@@ -775,6 +816,13 @@ private:
   unsigned ScoreLBs[AMDGPU::NUM_INST_CNTS] = {0};
   unsigned ScoreUBs[AMDGPU::NUM_INST_CNTS] = {0};
   HWEvents PendingEvents;
+  // Counters that side-effecting or memory-accessing inline asm may have
+  // incremented since the counter was last waited to zero. This says nothing
+  // about how many operations are outstanding or which registers they touch,
+  // so it must not be folded into the scores above: it only stops the pass
+  // from proving a wait redundant from the known scores, and from drawing
+  // cross-counter conclusions that need the known scores to be complete.
+  std::array<bool, AMDGPU::NUM_INST_CNTS> UnknownPending{};
   // Remember the last flat memory operation.
   unsigned LastFlatDsCnt = 0;
   unsigned LastFlatLoadCnt = 0;
@@ -1269,6 +1317,8 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
       if (T == AMDGPU::KM_CNT && SCCScore > 0)
         OS << ' ' << SCCScore << ":scc";
     }
+    if (UnknownPending[T])
+      OS << " +unknown";
     OS << '\n';
   }
 
@@ -1340,23 +1390,31 @@ void WaitcntBrackets::print(raw_ostream &OS) const {
 /// Simplify \p UpdateWait by removing waits that are redundant based on the
 /// current WaitcntBrackets and any other waits specified in \p CheckWait.
 void WaitcntBrackets::simplifyWaitcnt(const AMDGPU::Waitcnt &CheckWait,
-                                      AMDGPU::Waitcnt &UpdateWait) const {
-  simplifyWaitcnt(UpdateWait, AMDGPU::LOAD_CNT);
-  simplifyWaitcnt(UpdateWait, AMDGPU::EXP_CNT);
-  simplifyWaitcnt(UpdateWait, AMDGPU::DS_CNT);
-  simplifyWaitcnt(UpdateWait, AMDGPU::STORE_CNT);
-  simplifyWaitcnt(UpdateWait, AMDGPU::SAMPLE_CNT);
-  simplifyWaitcnt(UpdateWait, AMDGPU::BVH_CNT);
-  simplifyWaitcnt(UpdateWait, AMDGPU::KM_CNT);
-  simplifyXcnt(CheckWait, UpdateWait);
-  simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_RD);
-  simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_WR);
-  simplifyVmVsrc(CheckWait, UpdateWait);
-  simplifyWaitcnt(UpdateWait, AMDGPU::ASYNC_CNT);
+                                      AMDGPU::Waitcnt &UpdateWait,
+                                      bool PreserveUnknownPending) const {
+  for (auto T : {AMDGPU::LOAD_CNT, AMDGPU::EXP_CNT, AMDGPU::DS_CNT,
+                 AMDGPU::STORE_CNT, AMDGPU::SAMPLE_CNT, AMDGPU::BVH_CNT,
+                 AMDGPU::KM_CNT})
+    simplifyWaitcnt(UpdateWait, T, PreserveUnknownPending);
+  simplifyXcnt(CheckWait, UpdateWait, PreserveUnknownPending);
+  simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_RD, PreserveUnknownPending);
+  simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_WR, PreserveUnknownPending);
+  simplifyVmVsrc(CheckWait, UpdateWait, PreserveUnknownPending);
+  simplifyWaitcnt(UpdateWait, AMDGPU::ASYNC_CNT, PreserveUnknownPending);
 }
 
 void WaitcntBrackets::simplifyWaitcnt(AMDGPU::InstCounterType T,
-                                      unsigned &Count) const {
+                                      unsigned &Count,
+                                      bool PreserveUnknownPending) const {
+  // Inline asm may have left more operations outstanding than the scores
+  // show, so a wait the known scores call redundant may still be needed.
+  // A count at the field maximum is how a soft waitcnt spells "do not wait
+  // on this counter", though, and that stays redundant either way.
+  unsigned Limit = getLimit(T);
+  if (PreserveUnknownPending && hasUnknownPending(T) &&
+      !(Limit && Count >= Limit))
+    return;
+
   // The number of outstanding events for this type, T, can be calculated
   // as (UB - LB). If the current Count is greater than or equal to the number
   // of outstanding events, then the wait for this counter is redundant.
@@ -1365,14 +1423,22 @@ void WaitcntBrackets::simplifyWaitcnt(AMDGPU::InstCounterType T,
 }
 
 void WaitcntBrackets::simplifyWaitcnt(AMDGPU::Waitcnt &Wait,
-                                      AMDGPU::InstCounterType T) const {
+                                      AMDGPU::InstCounterType T,
+                                      bool PreserveUnknownPending) const {
   unsigned Cnt = Wait.get(T);
-  simplifyWaitcnt(T, Cnt);
+  simplifyWaitcnt(T, Cnt, PreserveUnknownPending);
   Wait.set(T, Cnt);
 }
 
 void WaitcntBrackets::simplifyXcnt(const AMDGPU::Waitcnt &CheckWait,
-                                   AMDGPU::Waitcnt &UpdateWait) const {
+                                   AMDGPU::Waitcnt &UpdateWait,
+                                   bool PreserveUnknownPending) const {
+  // The joint arguments below need every xcnt increment to be known.
+  if (PreserveUnknownPending && hasUnknownPending(AMDGPU::X_CNT)) {
+    simplifyWaitcnt(UpdateWait, AMDGPU::X_CNT, PreserveUnknownPending);
+    return;
+  }
+
   // Try to simplify xcnt further by checking for joint kmcnt and loadcnt
   // optimizations. On entry to a block with multiple predescessors, there may
   // be pending SMEM and VMEM events active at the same time.
@@ -1401,11 +1467,12 @@ void WaitcntBrackets::simplifyXcnt(const AMDGPU::Waitcnt &CheckWait,
        hasPendingEvent(HWEvents::ASYNC_WRITE)) &&
       !hasPendingNonAsyncXcnt(CheckWait))
     UpdateWait.set(AMDGPU::X_CNT, ~0u);
-  simplifyWaitcnt(UpdateWait, AMDGPU::X_CNT);
+  simplifyWaitcnt(UpdateWait, AMDGPU::X_CNT, PreserveUnknownPending);
 }
 
 void WaitcntBrackets::simplifyVmVsrc(const AMDGPU::Waitcnt &CheckWait,
-                                     AMDGPU::Waitcnt &UpdateWait) const {
+                                     AMDGPU::Waitcnt &UpdateWait,
+                                     bool PreserveUnknownPending) const {
   // Waiting for a VMEM counter (like LOAD_CNT) implies an equivalent wait for
   // VM_VSRC, because if the VMEM operation has completed then it must surely
   // have read its VGPR sources, but only if there are no other outstanding VMEM
@@ -1418,6 +1485,12 @@ void WaitcntBrackets::simplifyVmVsrc(const AMDGPU::Waitcnt &CheckWait,
         return Acc | Context->getWaitEvents(T);
       });
   HWEvents PendingVmemEvents = PendingEvents & VmemEvents;
+  // An asm memory operation can hold VGPR sources without appearing in
+  // PendingVmemEvents, so no single counter wait covers VM_VSRC then.
+  if (PreserveUnknownPending && hasUnknownPending(AMDGPU::VM_VSRC)) {
+    simplifyWaitcnt(UpdateWait, AMDGPU::VM_VSRC, PreserveUnknownPending);
+    return;
+  }
   for (AMDGPU::InstCounterType T : VmemCounters) {
     unsigned CheckCount = CheckWait.get(T);
     if (UpdateWait.get(AMDGPU::VM_VSRC) >= CheckCount &&
@@ -1426,7 +1499,7 @@ void WaitcntBrackets::simplifyVmVsrc(const AMDGPU::Waitcnt &CheckWait,
       UpdateWait.set(AMDGPU::VM_VSRC, ~0u);
   }
 
-  simplifyWaitcnt(UpdateWait, AMDGPU::VM_VSRC);
+  simplifyWaitcnt(UpdateWait, AMDGPU::VM_VSRC, PreserveUnknownPending);
 }
 
 void WaitcntBrackets::purgeEmptyTrackingData() {
@@ -1644,6 +1717,8 @@ void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait) {
 }
 
 void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
+  if (Count == 0)
+    UnknownPending[T] = false;
   const unsigned UB = getScoreUB(T);
   if (Count >= UB)
     return;
@@ -1656,14 +1731,15 @@ void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
     PendingEvents -= Context->getWaitEvents(T);
   }
 
-  if (T == AMDGPU::KM_CNT && Count == 0 &&
+  if (T == AMDGPU::KM_CNT && Count == 0 && !UnknownPending[AMDGPU::X_CNT] &&
       hasPendingEvent(HWEvents::SMEM_GROUP)) {
     if (!hasMixedPendingEvents(AMDGPU::X_CNT))
       applyWaitcnt(AMDGPU::X_CNT, 0);
     else
       PendingEvents -= HWEvents::SMEM_GROUP;
   }
-  if (T == AMDGPU::LOAD_CNT && hasPendingEvent(HWEvents::VMEM_GROUP) &&
+  if (T == AMDGPU::LOAD_CNT && !UnknownPending[AMDGPU::X_CNT] &&
+      hasPendingEvent(HWEvents::VMEM_GROUP) &&
       !hasPendingEvent(AMDGPU::STORE_CNT) && !hasPendingXcntOnlyVmem() &&
       !hasPendingEvent(HWEvents::ASYNC_READ) &&
       !hasPendingEvent(HWEvents::ASYNC_WRITE)) {
@@ -1672,7 +1748,8 @@ void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
     else if (Count == 0)
       PendingEvents -= HWEvents::VMEM_GROUP;
   }
-  if (T == AMDGPU::ASYNC_CNT && Count == 0 && !hasPendingNonAsyncXcnt())
+  if (T == AMDGPU::ASYNC_CNT && Count == 0 && !UnknownPending[AMDGPU::X_CNT] &&
+      !hasPendingNonAsyncXcnt())
     applyWaitcnt(AMDGPU::X_CNT, 0);
 }
 
@@ -1815,8 +1892,10 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       unsigned IEnc = static_cast<unsigned>(II.getOperand(0).getImm());
       AMDGPU::Waitcnt OldWait = AMDGPU::decodeWaitcnt(IV, IEnc);
       if (TrySimplify) {
-        ScoreBrackets.simplifyWaitcnt(OldWait);
-        ScoreBrackets.simplifyVmemInvOnlyWait(OldWait);
+        ScoreBrackets.simplifyWaitcnt(OldWait,
+                                      /*PreserveUnknownPending=*/true);
+        ScoreBrackets.simplifyVmemInvOnlyWait(
+            OldWait, /*PreserveUnknownPending=*/true);
       }
       Wait = Wait.combined(OldWait);
 
@@ -1839,8 +1918,13 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       assert(ST.hasVMemToLDSLoad());
       LLVM_DEBUG(dbgs() << "Processing S_WAITCNT_lds_direct: " << II
                         << "Before: " << Wait << '\n';);
-      ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, LDSDMA_BEGIN,
-                                           Wait);
+      // This request is soft in the same sense: asm may have issued a
+      // direct load to LDS that has no LDSDMA score.
+      if (ScoreBrackets.hasUnknownPending(AMDGPU::LOAD_CNT))
+        Wait.add(AMDGPU::LOAD_CNT, 0);
+      else
+        ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, LDSDMA_BEGIN,
+                                             Wait);
       LLVM_DEBUG(dbgs() << "After: " << Wait << '\n';);
 
       // It is possible (but unlikely) that this is the only wait instruction,
@@ -1863,7 +1947,8 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       unsigned OldVSCnt = static_cast<unsigned>(
           TII.getNamedOperand(II, AMDGPU::OpName::simm16)->getImm());
       if (TrySimplify)
-        ScoreBrackets.simplifyWaitcnt(AMDGPU::STORE_CNT, OldVSCnt);
+        ScoreBrackets.simplifyWaitcnt(AMDGPU::STORE_CNT, OldVSCnt,
+                                      /*PreserveUnknownPending=*/true);
       Wait.set(AMDGPU::STORE_CNT,
                std::min(Wait.get(AMDGPU::STORE_CNT), OldVSCnt));
 
@@ -2161,7 +2246,10 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
     }
   }
 
-  ScoreBrackets.simplifyWaitcnt(Wait.combined(RequiredWait), Wait);
+  // Wait holds the soft waits; the waits this pass generated were already
+  // simplified before they got here.
+  ScoreBrackets.simplifyWaitcnt(Wait.combined(RequiredWait), Wait,
+                                /*PreserveUnknownPending=*/true);
   Wait = Wait.combined(RequiredWait);
 
   if (CombinedLoadDsCntInstr) {
@@ -2849,6 +2937,10 @@ bool SIInsertWaitcnts::insertForcedWaitAfter(MachineInstr &Inst,
 
 void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
                                                WaitcntBrackets *ScoreBrackets) {
+  if (hasUnknownMemoryEffects(Inst)) {
+    ScoreBrackets->setUnknownPendingMemory();
+    return;
+  }
 
   HWEvents InstEvents = AMDGPU::getEventsFor(Inst, ST, IsExpertMode, TgSplit);
   for (HWEvents E : InstEvents)
@@ -3006,6 +3098,8 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
     if (!OldEvents.contains(OtherEvents))
       StrictDom = true;
     PendingEvents |= OtherEvents;
+    StrictDom |= Other.UnknownPending[T] && !UnknownPending[T];
+    UnknownPending[T] |= Other.UnknownPending[T];
 
     // Merge scores for this counter
     const unsigned MyPending = ScoreUBs[T] - ScoreLBs[T];
@@ -3345,7 +3439,8 @@ bool SIInsertWaitcnts::removeRedundantSoftXcnts(MachineBasicBlock &Block) {
     // Ignore last atomic if non-LDS VMEM and SMEM.
     bool IsLDS = TII.isDS(MI) ||
                  (TII.isFLAT(MI) && TII.mayAccessLDSThroughFlat(MI, TgSplit));
-    if (!IsLDS && (MI.mayLoad() ^ MI.mayStore()))
+    if (hasUnknownMemoryEffects(MI) ||
+        (!IsLDS && (MI.mayLoad() ^ MI.mayStore())))
       LastAtomicWithSoftXcnt = nullptr;
 
     bool IsAtomicRMW =
@@ -3736,7 +3831,7 @@ bool SIInsertWaitcnts::run() {
       Modified |= insertWaitcntInBlock(MF, *MBB, *Brackets);
       BI.Dirty = false;
 
-      if (Brackets->hasPendingEvent()) {
+      if (Brackets->hasPendingEvent() || Brackets->hasUnknownPending()) {
         BlockInfo *MoveBracketsToSucc = nullptr;
         for (MachineBasicBlock *Succ : MBB->successors()) {
           auto *SuccBII = BlockInfos.find(Succ);
