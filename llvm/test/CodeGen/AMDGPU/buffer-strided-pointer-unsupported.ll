@@ -2,7 +2,7 @@
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-ptrtoint.ll 2>&1 | FileCheck %s --check-prefix=CHECK
-; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/phi.ll 2>&1 | FileCheck %s --check-prefix=CHECK
+; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/aggregate.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/memcpy.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/mixed-use.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/bad-structured-gep.ll 2>&1 | FileCheck %s --check-prefix=CHECK
@@ -12,7 +12,7 @@
 ; get lowered; the rest should keep saying so instead of
 ; asserting in instruction selection. The mixed case matters as
 ; much as the plain ones, since lowering the load and leaving the
-; comparison behind would crash just the same.
+; call behind would crash just the same.
 
 ; CHECK: unsupported buffer strided pointer (address space 9) operation
 
@@ -34,22 +34,19 @@ define i64 @wide_ptrtoint(ptr addrspace(8) inreg %rsrc, i32 %index) {
 }
 declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
-;--- phi.ll
-define i32 @phi_strided(ptr addrspace(8) inreg %rsrc, i32 %index, i1 %c) {
+;--- aggregate.ll
+define i32 @aggregate_strided(ptr addrspace(8) inreg %rsrc, i32 %index) {
+  %slot = alloca { ptr addrspace(9), i32 }, align 32, addrspace(5)
   %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
-  %q = call ptr addrspace(9) (ptr addrspace(9), ...) @llvm.structured.gep.p9(ptr addrspace(9) elementtype([0 x target("amdgpu.stridemark")]) %p, i32 %index)
-  br i1 %c, label %a, label %b
-a:
-  br label %e
-b:
-  %s = getelementptr i8, ptr addrspace(9) %q, i32 4
-  br label %e
-e:
-  %t = phi ptr addrspace(9) [ %q, %a ], [ %s, %b ]
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
+  %a = insertvalue { ptr addrspace(9), i32 } poison, ptr addrspace(9) %q, 0
+  store { ptr addrspace(9), i32 } %a, ptr addrspace(5) %slot, align 32
+  %m = load { ptr addrspace(9), i32 }, ptr addrspace(5) %slot, align 32
+  %t = extractvalue { ptr addrspace(9), i32 } %m, 0
   %v = load i32, ptr addrspace(9) %t, align 4
   ret i32 %v
 }
-declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
 ;--- memcpy.ll
 define void @memcpy_strided(ptr addrspace(8) inreg %rsrc, ptr addrspace(1) %dst, i32 %index) {
@@ -62,16 +59,16 @@ declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
 declare void @llvm.memcpy.p1.p9.i64(ptr addrspace(1), ptr addrspace(9), i64, i1)
 
 ;--- mixed-use.ll
-define i32 @load_and_compare(ptr addrspace(8) inreg %rsrc, i32 %index) {
+define i32 @load_and_call(ptr addrspace(8) inreg %rsrc, i32 %index) {
   %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
-  %q = call ptr addrspace(9) (ptr addrspace(9), ...) @llvm.structured.gep.p9(ptr addrspace(9) elementtype([0 x target("amdgpu.stridemark")]) %p, i32 %index)
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
   %v = load i32, ptr addrspace(9) %q, align 4
-  %c = icmp eq ptr addrspace(9) %q, null
-  %e = zext i1 %c to i32
+  %e = call i32 @takes_strided(ptr addrspace(9) %q)
   %s = add i32 %v, %e
   ret i32 %s
 }
-declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
+declare i32 @takes_strided(ptr addrspace(9))
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
 ;--- bad-structured-gep.ll
 define i32 @not_stridemark(ptr addrspace(8) inreg %rsrc, i32 %index) {
