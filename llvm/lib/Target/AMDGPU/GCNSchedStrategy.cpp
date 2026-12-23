@@ -2178,14 +2178,34 @@ unsigned PreRARematStage::computeAchievedOccupancy() const {
   return Occ;
 }
 
+unsigned PreRARematStage::computeOccupancyFromPressure() const {
+  // Fold the regions into one pressure first: ArchVGPR and AGPR peaks in
+  // different regions still add up in a unified register file. This is the
+  // pressure model the rest of the scheduler records occupancy from, with
+  // the same limits: scheduling boundaries, fixed registers and call
+  // regmasks are not in it.
+  GCNRegPressure MaxPressure;
+  for (const GCNRegPressure &RP : DAG.Pressure)
+    MaxPressure = maxPerRegFile(MaxPressure, RP);
+
+  // Pressure above the register budget spills. Only undo the scheduling
+  // target here: never record less than the occupancy checkScheduling()
+  // itself left behind, which can already be below the minimum waves per EU.
+  return std::max(
+      DAG.MinOccupancy,
+      std::min(DAG.getMaxOccupancy(),
+               MaxPressure.getOccupancy(ST, MFI.getDynamicVGPRBlockSize())));
+}
+
 void PreRARematStage::finalizeGCNSchedStage() {
   // We consider that reducing spilling is always beneficial so we never
   // rollback rematerializations or revert scheduling in such cases.
   if (!TargetOcc) {
-    // Re-scheduling targeted the minimum waves per EU, which is only a floor.
-    // Record the occupancy the final schedule has instead.
-    DAG.setTargetOccupancy(
-        std::max(DAG.MinOccupancy, computeAchievedOccupancy()));
+    // Spill reduction has no occupancy target, so the stage was scheduled
+    // against the minimum waves per EU. That target is not the occupancy the
+    // schedule achieved, and setTargetOccupancy() recorded it in MFI, so
+    // record the occupancy implied by the final pressure instead.
+    DAG.setTargetOccupancy(computeOccupancyFromPressure());
     return;
   }
 

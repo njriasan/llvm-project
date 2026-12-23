@@ -580,6 +580,10 @@ private:
   /// capped by GCNScheduleDAGMILive::getMaxOccupancy().
   unsigned computeAchievedOccupancy() const;
 
+  /// Returns the occupancy implied by the final register pressure of the
+  /// function, capped by GCNScheduleDAGMILive::getMaxOccupancy().
+  unsigned computeOccupancyFromPressure() const;
+
   /// If remat alone did not increase occupancy to the target one, rollbacks all
   /// rematerializations and resets live-ins/RP in all regions impacted by the
   /// stage to their pre-stage values. When reducing spilling, records the

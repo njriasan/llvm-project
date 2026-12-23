@@ -1,0 +1,136 @@
+# RUN: llc -mtriple=amdgpu -mcpu=gfx90a -passes=machine-scheduler %s -o - | FileCheck %s
+
+# The function is already at the maximum waves per EU, so the pre-RA
+# rematerialization stage runs in spill-reduction mode and schedules against
+# the minimum waves per EU. That target must not be left behind as the
+# recorded occupancy: the SGPR pressure of 104 against a target of 102 is
+# rematerialized away and the schedule still fits occupancy 3.
+#
+# CHECK-LABEL: name: remat_spill_recorded_occupancy
+# CHECK: occupancy: 3
+
+--- |
+  define amdgpu_kernel void @remat_spill_recorded_occupancy() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @remat_spill_agpr_vgpr_peaks() #2 {
+    ret void
+  }
+
+  define amdgpu_kernel void @remat_spill_below_minimum_waves() #3 {
+    ret void
+  }
+
+  attributes #0 = { "amdgpu-waves-per-eu"="1,3" "amdgpu-flat-work-group-size"="1,256" }
+  attributes #2 = { "amdgpu-waves-per-eu"="2,4" "amdgpu-flat-work-group-size"="1,256" }
+  attributes #3 = { "amdgpu-waves-per-eu"="3,3" "amdgpu-flat-work-group-size"="1,256" }
+...
+---
+name:            remat_spill_recorded_occupancy
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+body:             |
+  bb.0:
+    successors: %bb.1
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 123456789
+    %const1:sreg_32 = S_MOV_B32 123464708
+    %const2:sreg_32 = S_MOV_B32 123472627
+    %const3:sreg_32 = S_MOV_B32 123480546
+
+  bb.1:
+    successors: %bb.2
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# 128 VGPRs in one block and 128 AGPRs in another still need 256 registers
+# per wave of the unified register file, so the peaks must be folded into
+# one pressure before converting to an occupancy.
+#
+# CHECK-LABEL: name: remat_spill_agpr_vgpr_peaks
+# CHECK: occupancy: 2
+---
+name:            remat_spill_agpr_vgpr_peaks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    successors: %bb.1
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 123456789
+    %const1:sreg_32 = S_MOV_B32 123464708
+    %const2:sreg_32 = S_MOV_B32 123472627
+    %const3:sreg_32 = S_MOV_B32 123480546
+
+  bb.1:
+    successors: %bb.2
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    successors: %bb.3
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+
+  bb.3:
+    successors: %bb.4
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.4:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# 192 VGPRs of pressure spill against the three-wave budget; they do not
+# take the recorded occupancy below what checkScheduling() left behind.
+#
+# CHECK-LABEL: name: remat_spill_below_minimum_waves
+# CHECK: occupancy: 3
+---
+name:            remat_spill_below_minimum_waves
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+body:             |
+  bb.0:
+    successors: %bb.1
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 123456789
+    %const1:sreg_32 = S_MOV_B32 123464708
+    %const2:sreg_32 = S_MOV_B32 123472627
+    %const3:sreg_32 = S_MOV_B32 123480546
+
+  bb.1:
+    successors: %bb.2
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    successors: %bb.3
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512, implicit-def %v8:vreg_512, implicit-def %v9:vreg_512, implicit-def %v10:vreg_512, implicit-def %v11:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9, implicit %v10, implicit %v11
+
+
+  bb.3:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
