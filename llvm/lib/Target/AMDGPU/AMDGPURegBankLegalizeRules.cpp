@@ -2531,6 +2531,26 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Uni(B128, {{UniInVgprB128}, {IntrId, VgprB64, VgprB64, VgprV2S32}})
       .Div(B128, {{VgprB128}, {IntrId, VgprB64, VgprB64, VgprV2S32}});
 
+  // A copy keeps its operand's bank, whatever shape that operand has. Slow
+  // rules are fine for something this rare, and they cover shapes the fast
+  // B-type slots don't list, such as a vector of local pointers. The verifier
+  // limits the intrinsic to the sizes listed here.
+  addRulesForIOpcs({amdgcn_opaque_copy})
+      .Any({{DivS16}, {{Vgpr16}, {IntrId, Vgpr16}}})
+      .Any({{UniS16}, {{Sgpr16}, {IntrId, Sgpr16}}})
+      .Any({{DivB32}, {{VgprB32}, {IntrId, VgprB32}}})
+      .Any({{UniB32}, {{SgprB32}, {IntrId, SgprB32}}})
+      .Any({{DivB64}, {{VgprB64}, {IntrId, VgprB64}}})
+      .Any({{UniB64}, {{SgprB64}, {IntrId, SgprB64}}})
+      .Any({{DivB96}, {{VgprB96}, {IntrId, VgprB96}}})
+      .Any({{UniB96}, {{SgprB96}, {IntrId, SgprB96}}})
+      .Any({{DivB128}, {{VgprB128}, {IntrId, VgprB128}}})
+      .Any({{UniB128}, {{SgprB128}, {IntrId, SgprB128}}})
+      .Any({{DivB256}, {{VgprB256}, {IntrId, VgprB256}}})
+      .Any({{UniB256}, {{SgprB256}, {IntrId, SgprB256}}})
+      .Any({{DivB512}, {{VgprB512}, {IntrId, VgprB512}}})
+      .Any({{UniB512}, {{SgprB512}, {IntrId, SgprB512}}});
+
   addRulesForIOpcs({amdgcn_wwm, amdgcn_strict_wwm, amdgcn_wqm, amdgcn_softwqm,
                     amdgcn_strict_wqm},
                    StandardB)

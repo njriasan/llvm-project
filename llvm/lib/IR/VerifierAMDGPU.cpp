@@ -26,7 +26,9 @@
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace llvm;
 
@@ -180,6 +182,45 @@ void llvm::verifyAMDGPUIntrinsicCall(VerifierSupport &VS, Intrinsic::ID ID,
   switch (ID) {
   default:
     return;
+  case Intrinsic::amdgcn_opaque_copy: {
+    // Both instruction selectors copy whole registers, so only accept types
+    // that already occupy one. Anything else used to reach the backend and
+    // crash in type legalization: i1 has no register class to copy, i8 and
+    // i128 need promotion or expansion the intrinsic can't express, a buffer
+    // pointer is an i128 in disguise, and odd vector sizes have no register
+    // class at all. Callers can bitcast or split those values first, which is
+    // also what llvm.amdgcn.wqm requires of them in practice.
+    Type *Ty = Call.getType();
+    auto IsSupportedScalar = [&](Type *T, bool AllowPointer) {
+      if (T->isIntegerTy(16) || T->isIntegerTy(32) || T->isIntegerTy(64))
+        return true;
+      if (T->isHalfTy() || T->isBFloatTy() || T->isFloatTy() || T->isDoubleTy())
+        return true;
+      if (!AllowPointer || !T->isPointerTy())
+        return false;
+      unsigned PtrBits = Call.getModule()->getDataLayout().getPointerSizeInBits(
+          T->getPointerAddressSpace());
+      return PtrBits == 32 || PtrBits == 64;
+    };
+
+    bool Supported = false;
+    if (auto *VT = dyn_cast<FixedVectorType>(Ty)) {
+      unsigned NumElts = VT->getNumElements();
+      uint64_t Bits = VT->getPrimitiveSizeInBits();
+      Supported =
+          IsSupportedScalar(VT->getElementType(), /*AllowPointer=*/false) &&
+          (isPowerOf2_32(NumElts) || NumElts == 3) &&
+          is_contained({32u, 64u, 96u, 128u, 256u, 512u}, unsigned(Bits));
+    } else {
+      Supported = IsSupportedScalar(Ty, /*AllowPointer=*/true);
+    }
+    Check(Supported,
+          "llvm.amdgcn.opaque.copy requires a 16, 32 or 64 bit scalar, a 32 "
+          "or 64 bit pointer, or a fixed vector of those elements totalling "
+          "32, 64, 96, 128, 256 or 512 bits",
+          &Call);
+    break;
+  }
   case Intrinsic::amdgcn_kill: {
     if (auto *CBI = dyn_cast<CallBrInst>(&Call)) {
       Check(CBI->getNumIndirectDests() == 1,

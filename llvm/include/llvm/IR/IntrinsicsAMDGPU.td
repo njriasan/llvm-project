@@ -2395,6 +2395,43 @@ def int_amdgcn_ds_gws_sema_release_all :
 >;
 
 
+// Returns its operand unchanged, but keep the copy opaque to IR and machine
+// optimizations until after register allocation.
+//
+// This is the supported spelling of an empty inline-assembly pin such as
+// asm volatile("" : "+v"(x)). The intrinsic has an unmodeled side effect and
+// is not speculatable, so optimizers must not delete it, common it with
+// another copy of the same value, hoist or sink the copy itself out of a
+// loop, or look through it to learn anything about the result. The operand
+// is materialized before the copy and users of the result are ordered after
+// it. It is not convergent: the copy is per lane and does no inter-lane
+// communication or EXEC manipulation.
+//
+// The side effect is deliberately only an optimization barrier. It does not
+// synchronize memory, wait on a hardware counter, or keep a loop-invariant
+// producer of the operand inside the loop; that producer may still be
+// hoisted, just as it may be hoisted above an empty asm pin. If the producer
+// itself has to stay in the loop, pin a value that is genuinely
+// loop-variant or give the producer its own ordering dependency.
+//
+// The backend selects this to a side-effecting, non-rematerializable pseudo
+// instruction whose operands are tied, exactly as the input and output of
+// "+v"(x) are, and expands that pseudo to a COPY after register allocation.
+// The tie means the copy normally costs no instruction at all, although the
+// value may still be spilled around it under register pressure. After that
+// expansion only ordinary data dependencies remain, so the barrier covers
+// the IR optimizer, instruction selection, machine LICM and register
+// allocation; it doesn't constrain the post-register-allocation scheduler
+// beyond what the tied register already does.
+//
+// Only types that occupy a whole register are accepted. The verifier lists
+// them; a buffer pointer, for instance, has to be bitcast to <4 x i32>
+// first.
+def int_amdgcn_opaque_copy : Intrinsic<[llvm_any_ty],
+  [LLVMMatchType<0>],
+  [IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]
+>;
+
 // Copies the source value to the destination value, with the guarantee that
 // the source value is computed as if the entire program were executed in WQM.
 def int_amdgcn_wqm : Intrinsic<[llvm_any_ty],

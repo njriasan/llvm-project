@@ -3419,6 +3419,16 @@ void AMDGPUDAGToDAGISel::SelectInterpP1F16(SDNode *N) {
 void AMDGPUDAGToDAGISel::SelectINTRINSIC_W_CHAIN(SDNode *N) {
   unsigned IntrID = N->getConstantOperandVal(1);
   switch (IntrID) {
+  case Intrinsic::amdgcn_opaque_copy: {
+    // Hand-selected for the same reason wqm is: the operand has no fixed
+    // register class. Keep the chain, since the side effect is what orders
+    // the copy against memory operations in the DAG.
+    SmallVector<SDValue, 3> Ops = {N->getOperand(2), N->getOperand(0)};
+    if (N->getGluedNode())
+      Ops.push_back(N->getOperand(N->getNumOperands() - 1));
+    CurDAG->SelectNodeTo(N, AMDGPU::OPAQUE_COPY, N->getVTList(), Ops);
+    return;
+  }
   case Intrinsic::amdgcn_ds_append:
   case Intrinsic::amdgcn_ds_consume: {
     if (N->getValueType(0) != MVT::i32)

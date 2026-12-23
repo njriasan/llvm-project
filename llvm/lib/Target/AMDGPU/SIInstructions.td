@@ -216,6 +216,23 @@ def STRICT_WQM : PseudoInstSI <(outs unknown:$vdst), (ins unknown:$src0)>;
 
 } // End let hasSideEffects = 0, mayLoad = 0, mayStore = 0, Uses = [EXEC]
 
+// Pseudoinstruction for @llvm.amdgcn.opaque.copy. The unmodeled side effect
+// is the point of the instruction: it keeps machine LICM and friends from
+// moving or deleting the copy, and it makes the copy a scheduler barrier for
+// memory operations in the same way an empty inline-assembly pin is. It is
+// not rematerializable, so the allocator can't satisfy a use by remaking
+// the value somewhere more convenient. Its operands are tied, as they are
+// for an empty asm pin, which is what keeps the copy free.
+// SIInstrInfo::expandPostRAPseudo turns it into a COPY once allocation is
+// done.
+let Uses = [EXEC], Constraints = "$src0 = $vdst" in
+def OPAQUE_COPY : PseudoInstSI <(outs unknown:$vdst), (ins unknown:$src0)> {
+  let hasSideEffects = 1;
+  let mayLoad = 0;
+  let mayStore = 0;
+  let isReMaterializable = 0;
+}
+
 def WWM_COPY : SPseudoInstSI <
   (outs unknown:$dst), (ins unknown:$src)> {
   let hasSideEffects = 0;
