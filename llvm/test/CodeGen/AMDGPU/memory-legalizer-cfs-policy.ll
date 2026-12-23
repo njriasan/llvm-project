@@ -675,7 +675,7 @@ define float @buffer_atomicrmw_cfs_128B(ptr addrspace(7) inreg %ptr, float %val)
 ; GFX13-NEXT:    v_add_f32_e32 v4, v5, v2
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_dual_mov_b32 v1, v5 :: v_dual_mov_b32 v0, v4
-; GFX13-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN cfs:CFS_64B
+; GFX13-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV cfs:CFS_64B
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
 ; GFX13-NEXT:    global_inv scope:SCOPE_DEV
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
@@ -714,7 +714,7 @@ define float @buffer_atomicrmw_cfs_64B(ptr addrspace(7) inreg %ptr, float %val) 
 ; GFX13-NEXT:    v_add_f32_e32 v4, v5, v2
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_dual_mov_b32 v1, v5 :: v_dual_mov_b32 v0, v4
-; GFX13-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN cfs:CFS_128B
+; GFX13-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV cfs:CFS_128B
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
 ; GFX13-NEXT:    global_inv scope:SCOPE_DEV
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
@@ -753,7 +753,7 @@ define float @buffer_atomicrmw_cfs_32B(ptr addrspace(7) inreg %ptr, float %val) 
 ; GFX13-NEXT:    v_add_f32_e32 v4, v5, v2
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-NEXT:    v_dual_mov_b32 v1, v5 :: v_dual_mov_b32 v0, v4
-; GFX13-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN cfs:CFS_32B
+; GFX13-NEXT:    buffer_atomic_cmpswap_b32 v[0:1], v3, s[0:3], null offen th:TH_ATOMIC_RETURN scope:SCOPE_DEV cfs:CFS_32B
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
 ; GFX13-NEXT:    global_inv scope:SCOPE_DEV
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
