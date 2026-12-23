@@ -137,6 +137,22 @@ entry:
 declare i32 @llvm.amdgcn.workitem.id.x()
 
 !0 = !{!"amdgcn-av", !"none"}
+
+; Wider atomics aren't supported, and the optimizer must leave them for the
+; diagnostic instead of building cross-lane operations first.
+define amdgpu_kernel void @add_i128(ptr addrspace(1) %out, ptr addrspace(7) %inout) {
+; IR-LABEL: define amdgpu_kernel void @add_i128(
+; IR-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(7) [[INOUT:%.*]]) {
+; IR-NEXT:  [[ENTRY:.*:]]
+; IR-NEXT:    [[OLD:%.*]] = atomicrmw add ptr addrspace(7) [[INOUT]], i128 1 syncscope("agent") monotonic, align 16
+; IR-NEXT:    store i128 [[OLD]], ptr addrspace(1) [[OUT]], align 16
+; IR-NEXT:    ret void
+;
+entry:
+  %old = atomicrmw add ptr addrspace(7) %inout, i128 1 syncscope("agent") monotonic, align 16
+  store i128 %old, ptr addrspace(1) %out, align 16
+  ret void
+}
 ;.
 ; IR: [[META0]] = !{!"amdgcn-av", !"none"}
 ;.

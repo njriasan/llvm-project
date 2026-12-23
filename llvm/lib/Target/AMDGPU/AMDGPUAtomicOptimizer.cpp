@@ -231,6 +231,12 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
     break;
   }
 
+  // The target supports atomics up to 8 bytes. Wider operations get a
+  // clean diagnostic from AtomicExpand, but only if this pass doesn't
+  // first build cross-lane operations the backend can't legalize.
+  if (DL.getTypeSizeInBits(I.getType()) > 64)
+    return;
+
   // Only 32 and 64 bit floating point atomic ops are supported.
   if (AtomicRMWInst::isFPOperation(Op) &&
       !(I.getType()->isFloatTy() || I.getType()->isDoubleTy())) {
@@ -349,6 +355,9 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
       *AMDGPU::lookupBufferIntrinsic(I.getIntrinsicID());
   auto *Aux = cast<ConstantInt>(I.getArgOperand(*BufInfo.getAuxArg()));
   if (Aux->getZExtValue() & AMDGPU::CPol::VOLATILE)
+    return;
+
+  if (DL.getTypeSizeInBits(I.getType()) > 64)
     return;
 
   const unsigned ValIdx = *BufInfo.getVDataArg();
