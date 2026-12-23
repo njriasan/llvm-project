@@ -231,11 +231,24 @@ name:            asm_writes_valu_reads_hazard
 body:            |
   bb.0:
     liveins: $vgpr0, $vgpr2
-    ; GCN-LABEL: name: asm_writes_valu_reads_hazard
-    ; GCN: liveins: $vgpr0, $vgpr2
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
-    ; GCN-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: asm_writes_valu_reads_hazard
+    ; GFX125X: liveins: $vgpr0, $vgpr2
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: asm_writes_valu_reads_hazard
+    ; GFX1310: liveins: $vgpr0, $vgpr2
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1310-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: asm_writes_valu_reads_hazard
+    ; GFX1200: liveins: $vgpr0, $vgpr2
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1200-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
     INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
     $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
 ...
@@ -261,12 +274,27 @@ name:            asm_writes_salu_valu_reads_hazard
 body:            |
   bb.0:
     liveins: $sgpr0, $sgpr1, $vgpr0, $vgpr2
-    ; GCN-LABEL: name: asm_writes_salu_valu_reads_hazard
-    ; GCN: liveins: $sgpr0, $sgpr1, $vgpr0, $vgpr2
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
-    ; GCN-NEXT: $sgpr2 = S_ADD_U32 $sgpr0, $sgpr1, implicit-def $scc
-    ; GCN-NEXT: $vgpr4 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: asm_writes_salu_valu_reads_hazard
+    ; GFX125X: liveins: $sgpr0, $sgpr1, $vgpr0, $vgpr2
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX125X-NEXT: $sgpr2 = S_ADD_U32 $sgpr0, $sgpr1, implicit-def $scc
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr4 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: asm_writes_salu_valu_reads_hazard
+    ; GFX1310: liveins: $sgpr0, $sgpr1, $vgpr0, $vgpr2
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1310-NEXT: $sgpr2 = S_ADD_U32 $sgpr0, $sgpr1, implicit-def $scc
+    ; GFX1310-NEXT: $vgpr4 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: asm_writes_salu_valu_reads_hazard
+    ; GFX1200: liveins: $sgpr0, $sgpr1, $vgpr0, $vgpr2
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1200-NEXT: $sgpr2 = S_ADD_U32 $sgpr0, $sgpr1, implicit-def $scc
+    ; GFX1200-NEXT: $vgpr4 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
     INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
     $sgpr2 = S_ADD_U32 $sgpr0, $sgpr1, implicit-def $scc
     $vgpr4 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
@@ -277,11 +305,24 @@ name:            asm_reads_valu_writes_hazard
 body:            |
   bb.0:
     liveins: $vgpr0, $vgpr2, $vgpr4
-    ; GCN-LABEL: name: asm_reads_valu_writes_hazard
-    ; GCN: liveins: $vgpr0, $vgpr2, $vgpr4
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_cos_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
-    ; GCN-NEXT: $vgpr0 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: asm_reads_valu_writes_hazard
+    ; GFX125X: liveins: $vgpr0, $vgpr2, $vgpr4
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_cos_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr0 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: asm_reads_valu_writes_hazard
+    ; GFX1310: liveins: $vgpr0, $vgpr2, $vgpr4
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_cos_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1310-NEXT: $vgpr0 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: asm_reads_valu_writes_hazard
+    ; GFX1200: liveins: $vgpr0, $vgpr2, $vgpr4
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_cos_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1200-NEXT: $vgpr0 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
     INLINEASM &"v_cos_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
     $vgpr0 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
 ...
@@ -291,11 +332,24 @@ name:            asm_scratch_valu_writes_hazard
 body:            |
   bb.0:
     liveins: $vgpr0, $vgpr3, $vgpr4
-    ; GCN-LABEL: name: asm_scratch_valu_writes_hazard
-    ; GCN: liveins: $vgpr0, $vgpr3, $vgpr4
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_mov_b32 v2, $1\0A v_exp_f32 $0, v2", sideeffect attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr2
-    ; GCN-NEXT: $vgpr2 = V_ADD_F32_e32 $vgpr3, $vgpr4, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: asm_scratch_valu_writes_hazard
+    ; GFX125X: liveins: $vgpr0, $vgpr3, $vgpr4
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_mov_b32 v2, $1\0A v_exp_f32 $0, v2", sideeffect attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr2
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr2 = V_ADD_F32_e32 $vgpr3, $vgpr4, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: asm_scratch_valu_writes_hazard
+    ; GFX1310: liveins: $vgpr0, $vgpr3, $vgpr4
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_mov_b32 v2, $1\0A v_exp_f32 $0, v2", sideeffect attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr2
+    ; GFX1310-NEXT: $vgpr2 = V_ADD_F32_e32 $vgpr3, $vgpr4, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: asm_scratch_valu_writes_hazard
+    ; GFX1200: liveins: $vgpr0, $vgpr3, $vgpr4
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_mov_b32 v2, $1\0A v_exp_f32 $0, v2", sideeffect attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr2
+    ; GFX1200-NEXT: $vgpr2 = V_ADD_F32_e32 $vgpr3, $vgpr4, implicit $mode, implicit $exec
     INLINEASM &"v_mov_b32 v2, $1\0A v_exp_f32 $0, v2", sideeffect attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr2
     $vgpr2 = V_ADD_F32_e32 $vgpr3, $vgpr4, implicit $mode, implicit $exec
 ...
@@ -305,11 +359,24 @@ name:            asm_writes_sgpr_valu_reads_hazard
 body:            |
   bb.0:
     liveins: $sgpr1, $vgpr2
-    ; GCN-LABEL: name: asm_writes_sgpr_valu_reads_hazard
-    ; GCN: liveins: $sgpr1, $vgpr2
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_s_sqrt_f32 $0, $1", attdialect, regdef:SReg_32, def $sgpr0, reguse:SReg_32, $sgpr1
-    ; GCN-NEXT: $vgpr3 = V_ADD_F32_e32 $sgpr0, $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: asm_writes_sgpr_valu_reads_hazard
+    ; GFX125X: liveins: $sgpr1, $vgpr2
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_s_sqrt_f32 $0, $1", attdialect, regdef:SReg_32, def $sgpr0, reguse:SReg_32, $sgpr1
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr3 = V_ADD_F32_e32 $sgpr0, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: asm_writes_sgpr_valu_reads_hazard
+    ; GFX1310: liveins: $sgpr1, $vgpr2
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_s_sqrt_f32 $0, $1", attdialect, regdef:SReg_32, def $sgpr0, reguse:SReg_32, $sgpr1
+    ; GFX1310-NEXT: $vgpr3 = V_ADD_F32_e32 $sgpr0, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: asm_writes_sgpr_valu_reads_hazard
+    ; GFX1200: liveins: $sgpr1, $vgpr2
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_s_sqrt_f32 $0, $1", attdialect, regdef:SReg_32, def $sgpr0, reguse:SReg_32, $sgpr1
+    ; GFX1200-NEXT: $vgpr3 = V_ADD_F32_e32 $sgpr0, $vgpr2, implicit $mode, implicit $exec
     INLINEASM &"v_s_sqrt_f32 $0, $1", attdialect, regdef:SReg_32, def $sgpr0, reguse:SReg_32, $sgpr1
     $vgpr3 = V_ADD_F32_e32 $sgpr0, $vgpr2, implicit $mode, implicit $exec
 ...
@@ -319,11 +386,24 @@ name:            asm_clobber_valu_reads_hazard
 body:            |
   bb.0:
     liveins: $vgpr0, $vgpr2
-    ; GCN-LABEL: name: asm_clobber_valu_reads_hazard
-    ; GCN: liveins: $vgpr0, $vgpr2
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_sqrt_f32 v4, $0", sideeffect attdialect, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr4
-    ; GCN-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: asm_clobber_valu_reads_hazard
+    ; GFX125X: liveins: $vgpr0, $vgpr2
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_sqrt_f32 v4, $0", sideeffect attdialect, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr4
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: asm_clobber_valu_reads_hazard
+    ; GFX1310: liveins: $vgpr0, $vgpr2
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_sqrt_f32 v4, $0", sideeffect attdialect, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr4
+    ; GFX1310-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: asm_clobber_valu_reads_hazard
+    ; GFX1200: liveins: $vgpr0, $vgpr2
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_sqrt_f32 v4, $0", sideeffect attdialect, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr4
+    ; GFX1200-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
     INLINEASM &"v_sqrt_f32 v4, $0", sideeffect attdialect, reguse:VGPR_32, $vgpr0, clobber, implicit-def early-clobber $vgpr4
     $vgpr3 = V_ADD_F32_e32 $vgpr4, $vgpr2, implicit $mode, implicit $exec
 ...
@@ -363,11 +443,24 @@ name:            empty_asm_writes_valu_reads_hazard
 body:            |
   bb.0:
     liveins: $vgpr1, $vgpr2
-    ; GCN-LABEL: name: empty_asm_writes_valu_reads_hazard
-    ; GCN: liveins: $vgpr1, $vgpr2
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1, reguse tiedto:$0, $vgpr1(tied-def 3)
-    ; GCN-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-LABEL: name: empty_asm_writes_valu_reads_hazard
+    ; GFX125X: liveins: $vgpr1, $vgpr2
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1, reguse tiedto:$0, $vgpr1(tied-def 3)
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1310-LABEL: name: empty_asm_writes_valu_reads_hazard
+    ; GFX1310: liveins: $vgpr1, $vgpr2
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1, reguse tiedto:$0, $vgpr1(tied-def 3)
+    ; GFX1310-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
+    ;
+    ; GFX1200-LABEL: name: empty_asm_writes_valu_reads_hazard
+    ; GFX1200: liveins: $vgpr1, $vgpr2
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1, reguse tiedto:$0, $vgpr1(tied-def 3)
+    ; GFX1200-NEXT: $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
     INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1, reguse tiedto:$0, $vgpr1(tied-def 3)
     $vgpr3 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
 ...
@@ -377,11 +470,24 @@ name:            trans_writes_asm_reads_hazard
 body:            |
   bb.0:
     liveins: $vgpr0
-    ; GCN-LABEL: name: trans_writes_asm_reads_hazard
-    ; GCN: liveins: $vgpr0
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr1 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
-    ; GCN-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
+    ; GFX125X-LABEL: name: trans_writes_asm_reads_hazard
+    ; GFX125X: liveins: $vgpr0
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: $vgpr1 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
+    ;
+    ; GFX1310-LABEL: name: trans_writes_asm_reads_hazard
+    ; GFX1310: liveins: $vgpr0
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: $vgpr1 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
+    ;
+    ; GFX1200-LABEL: name: trans_writes_asm_reads_hazard
+    ; GFX1200: liveins: $vgpr0
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: $vgpr1 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
     $vgpr1 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
     INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
 ...
@@ -391,11 +497,24 @@ name:            trans_reads_asm_writes_hazard
 body:            |
   bb.0:
     liveins: $vgpr0
-    ; GCN-LABEL: name: trans_reads_asm_writes_hazard
-    ; GCN: liveins: $vgpr0
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
-    ; GCN-NEXT: INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX125X-LABEL: name: trans_reads_asm_writes_hazard
+    ; GFX125X: liveins: $vgpr0
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr0
+    ;
+    ; GFX1310-LABEL: name: trans_reads_asm_writes_hazard
+    ; GFX1310: liveins: $vgpr0
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr0
+    ;
+    ; GFX1200-LABEL: name: trans_reads_asm_writes_hazard
+    ; GFX1200: liveins: $vgpr0
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr0
     $vgpr1 = V_COS_F32_e32 $vgpr0, implicit $mode, implicit $exec
     INLINEASM &"v_mov_b32 $0, 0", attdialect, regdef:VGPR_32, def $vgpr0
 ...
@@ -421,11 +540,24 @@ name:            asm_writes_asm_reads_hazard
 body:            |
   bb.0:
     liveins: $vgpr0
-    ; GCN-LABEL: name: asm_writes_asm_reads_hazard
-    ; GCN: liveins: $vgpr0
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
-    ; GCN-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
+    ; GFX125X-LABEL: name: asm_writes_asm_reads_hazard
+    ; GFX125X: liveins: $vgpr0
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
+    ;
+    ; GFX1310-LABEL: name: asm_writes_asm_reads_hazard
+    ; GFX1310: liveins: $vgpr0
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1310-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
+    ;
+    ; GFX1200-LABEL: name: asm_writes_asm_reads_hazard
+    ; GFX1200: liveins: $vgpr0
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
+    ; GFX1200-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
     INLINEASM &"v_sqrt_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr1, reguse:VGPR_32, $vgpr0
     INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def $vgpr2, reguse:VGPR_32, $vgpr1
 ...
@@ -436,41 +568,114 @@ body:            |
 name:            asm_search_limit
 body:            |
   bb.0:
-    ; GCN-LABEL: name: asm_search_limit
-    ; GCN: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr2
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr3
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr4
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr5
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr6
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr7
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr8
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr9
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr10
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr11
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr12
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr13
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr14
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr15
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr16
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr17
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr18
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr19
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr20
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr21
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr22
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr23
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr24
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr25
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr26
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr27
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr28
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr29
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr30
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr31
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr32
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr33
-    ; GCN-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr34
+    ; GFX125X-LABEL: name: asm_search_limit
+    ; GFX125X: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr2
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr3
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr4
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr5
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr6
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr7
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr8
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr9
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr10
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr11
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr12
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr13
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr14
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr15
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr16
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr17
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr18
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr19
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr20
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr21
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr22
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr23
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr24
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr25
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr26
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr27
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr28
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr29
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr30
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr31
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr32
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr33
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr34
+    ;
+    ; GFX1310-LABEL: name: asm_search_limit
+    ; GFX1310: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr2
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr3
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr4
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr5
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr6
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr7
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr8
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr9
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr10
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr11
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr12
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr13
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr14
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr15
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr16
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr17
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr18
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr19
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr20
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr21
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr22
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr23
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr24
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr25
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr26
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr27
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr28
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr29
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr30
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr31
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr32
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr33
+    ; GFX1310-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr34
+    ;
+    ; GFX1200-LABEL: name: asm_search_limit
+    ; GFX1200: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr2
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr3
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr4
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr5
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr6
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr7
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr8
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr9
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr10
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr11
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr12
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr13
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr14
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr15
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr16
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr17
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr18
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr19
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr20
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr21
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr22
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr23
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr24
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr25
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr26
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr27
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr28
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr29
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr30
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr31
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr32
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr33
+    ; GFX1200-NEXT: INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr34
     INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr1
     INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr2
     INLINEASM &"", attdialect, regdef:VGPR_32, def $vgpr3
@@ -642,16 +847,39 @@ tracksRegLiveness: true
 body:            |
   bb.0:
     liveins: $sgpr8_sgpr9, $vgpr1
-    ; GCN-LABEL: name: asm_writes_clause_reads_hazard
-    ; GCN: liveins: $sgpr8_sgpr9, $vgpr1
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
-    ; GCN-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
-    ; GCN-NEXT:   S_CLAUSE 1
-    ; GCN-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GCN-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GCN-NEXT: }
-    ; GCN-NEXT: S_ENDPGM 0
+    ; GFX125X-LABEL: name: asm_writes_clause_reads_hazard
+    ; GFX125X: liveins: $sgpr8_sgpr9, $vgpr1
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GFX125X-NEXT:   S_CLAUSE 1
+    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX125X-NEXT: }
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: asm_writes_clause_reads_hazard
+    ; GFX1310: liveins: $sgpr8_sgpr9, $vgpr1
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX1310-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GFX1310-NEXT:   S_CLAUSE 1
+    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1310-NEXT: }
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: asm_writes_clause_reads_hazard
+    ; GFX1200: liveins: $sgpr8_sgpr9, $vgpr1
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX1200-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GFX1200-NEXT:   S_CLAUSE 1
+    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr0, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1200-NEXT: }
+    ; GFX1200-NEXT: S_ENDPGM 0
     INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
     BUNDLE implicit-def dead $asynccnt, implicit killed $vgpr0, implicit killed $sgpr8_sgpr9, implicit killed $vgpr1, implicit $exec, implicit $asynccnt {
       S_CLAUSE 1
@@ -795,15 +1023,36 @@ tracksRegLiveness: true
 body:            |
   bb.0:
     liveins: $sgpr8_sgpr9, $vgpr1
-    ; GCN-LABEL: name: asm_in_clause_clause_reads_hazard
-    ; GCN: liveins: $sgpr8_sgpr9, $vgpr1
-    ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: BUNDLE implicit-def dead $asynccnt, implicit-def $vgpr0, implicit $sgpr8_sgpr9, implicit $vgpr1, implicit $exec, implicit $asynccnt {
-    ; GCN-NEXT:   S_CLAUSE 1
-    ; GCN-NEXT:   INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
-    ; GCN-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR internal $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
-    ; GCN-NEXT: }
-    ; GCN-NEXT: S_ENDPGM 0
+    ; GFX125X-LABEL: name: asm_in_clause_clause_reads_hazard
+    ; GFX125X: liveins: $sgpr8_sgpr9, $vgpr1
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: BUNDLE implicit-def dead $asynccnt, implicit-def $vgpr0, implicit $sgpr8_sgpr9, implicit $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GFX125X-NEXT:   S_CLAUSE 1
+    ; GFX125X-NEXT:   INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX125X-NEXT:   V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR internal $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX125X-NEXT: }
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: asm_in_clause_clause_reads_hazard
+    ; GFX1310: liveins: $sgpr8_sgpr9, $vgpr1
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: BUNDLE implicit-def dead $asynccnt, implicit-def $vgpr0, implicit $sgpr8_sgpr9, implicit $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GFX1310-NEXT:   S_CLAUSE 1
+    ; GFX1310-NEXT:   INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR internal $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1310-NEXT: }
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: asm_in_clause_clause_reads_hazard
+    ; GFX1200: liveins: $sgpr8_sgpr9, $vgpr1
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: BUNDLE implicit-def dead $asynccnt, implicit-def $vgpr0, implicit $sgpr8_sgpr9, implicit $vgpr1, implicit $exec, implicit $asynccnt {
+    ; GFX1200-NEXT:   S_CLAUSE 1
+    ; GFX1200-NEXT:   INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
+    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR internal $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1200-NEXT: }
+    ; GFX1200-NEXT: S_ENDPGM 0
     BUNDLE implicit-def dead $asynccnt, implicit-def $vgpr0, implicit $sgpr8_sgpr9, implicit $vgpr1, implicit $exec, implicit $asynccnt {
       S_CLAUSE 1
       INLINEASM &"v_exp_f32 $0, 1.0", attdialect, regdef:VGPR_32, def $vgpr0
@@ -867,11 +1116,24 @@ body:            |
 name:            trans_vreg_writes_asm_reads_hazard
 body:            |
   bb.0:
-    ; GCN-LABEL: name: trans_vreg_writes_asm_reads_hazard
-    ; GCN: [[DEF:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
-    ; GCN-NEXT: [[V_EXP_F32_e32_:%[0-9]+]]:vgpr_32 = V_EXP_F32_e32 [[DEF]], implicit $mode, implicit $exec
-    ; GCN-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def %2, reguse:VGPR_32, [[V_EXP_F32_e32_]]
-    ; GCN-NEXT: S_ENDPGM 0
+    ; GFX125X-LABEL: name: trans_vreg_writes_asm_reads_hazard
+    ; GFX125X: [[DEF:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; GFX125X-NEXT: [[V_EXP_F32_e32_:%[0-9]+]]:vgpr_32 = V_EXP_F32_e32 [[DEF]], implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def %2, reguse:VGPR_32, [[V_EXP_F32_e32_]]
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: trans_vreg_writes_asm_reads_hazard
+    ; GFX1310: [[DEF:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; GFX1310-NEXT: [[V_EXP_F32_e32_:%[0-9]+]]:vgpr_32 = V_EXP_F32_e32 [[DEF]], implicit $mode, implicit $exec
+    ; GFX1310-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def %2, reguse:VGPR_32, [[V_EXP_F32_e32_]]
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: trans_vreg_writes_asm_reads_hazard
+    ; GFX1200: [[DEF:%[0-9]+]]:vgpr_32 = IMPLICIT_DEF
+    ; GFX1200-NEXT: [[V_EXP_F32_e32_:%[0-9]+]]:vgpr_32 = V_EXP_F32_e32 [[DEF]], implicit $mode, implicit $exec
+    ; GFX1200-NEXT: INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def %2, reguse:VGPR_32, [[V_EXP_F32_e32_]]
+    ; GFX1200-NEXT: S_ENDPGM 0
     %0:vgpr_32 = IMPLICIT_DEF
     %1:vgpr_32 = V_EXP_F32_e32 %0, implicit $mode, implicit $exec
     INLINEASM &"v_add_f32 $0, 1.0, $1", attdialect, regdef:VGPR_32, def %2:vgpr_32, reguse:VGPR_32, %1
