@@ -1,6 +1,6 @@
 ; RUN: split-file %s %t
-; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
-; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
+; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/kernel-argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
+; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/kernel-argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-ptrtoint.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/aggregate.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/memcpy.ll 2>&1 | FileCheck %s --check-prefix=CHECK
@@ -8,18 +8,19 @@
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/bad-structured-gep.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-index.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 
-; Loads, stores and atomics through locally built strided pointers
-; get lowered; the rest should keep saying so instead of
-; asserting in instruction selection. The mixed case matters as
-; much as the plain ones, since lowering the load and leaving the
-; call behind would crash just the same.
+; What the remapping and the lowering don't cover should keep saying
+; so instead of asserting in instruction selection. The mixed case
+; matters as much as the plain ones, since lowering the load and
+; leaving the vector behind would crash just the same.
 
 ; CHECK: unsupported buffer strided pointer (address space 9) operation
 
-;--- argument.ll
-define i32 @load_strided(ptr addrspace(9) inreg %p) {
+;--- kernel-argument.ll
+define amdgpu_kernel void @kernel_strided(ptr addrspace(9) %p) {
   %v = load i32, ptr addrspace(9) %p, align 4
-  ret i32 %v
+  %q = getelementptr i8, ptr addrspace(9) %p, i32 4
+  store i32 %v, ptr addrspace(9) %q, align 4
+  ret void
 }
 
 ;--- wide-ptrtoint.ll
@@ -59,15 +60,15 @@ declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
 declare void @llvm.memcpy.p1.p9.i64(ptr addrspace(1), ptr addrspace(9), i64, i1)
 
 ;--- mixed-use.ll
-define i32 @load_and_call(ptr addrspace(8) inreg %rsrc, i32 %index) {
+define i32 @load_and_vector(ptr addrspace(8) inreg %rsrc, i32 %index, <2 x ptr addrspace(9)> %ps) {
   %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
   %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
   %v = load i32, ptr addrspace(9) %q, align 4
-  %e = call i32 @takes_strided(ptr addrspace(9) %q)
-  %s = add i32 %v, %e
+  %t = extractelement <2 x ptr addrspace(9)> %ps, i32 0
+  %w = load i32, ptr addrspace(9) %t, align 4
+  %s = add i32 %v, %w
   ret i32 %s
 }
-declare i32 @takes_strided(ptr addrspace(9))
 declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
 ;--- bad-structured-gep.ll

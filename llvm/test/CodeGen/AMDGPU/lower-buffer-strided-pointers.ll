@@ -4,8 +4,9 @@
 
 target triple = "amdgpu9.42-amd-amdhsa"
 
-; A strided pointer in data and an ignored parameter stay as they are;
-; only the access below needs lowering.
+; A strided pointer in data stays as it is, since nothing reads it.
+; An ignored parameter doesn't: the signature is remapped whether or
+; not the body uses it, or a caller would have to guess.
 @strided_in_data = addrspace(1) global ptr addrspace(9) null
 
 ; The index goes in the vindex argument and the byte offset in
@@ -13,7 +14,7 @@ target triple = "amdgpu9.42-amd-amdhsa"
 ; in the bounds check.
 define i32 @load_index_offset(ptr addrspace(8) inreg %rsrc, ptr addrspace(9) %ignored, i32 %index, i32 %off) {
 ; CHECK-LABEL: define i32 @load_index_offset
-; CHECK-SAME: (ptr addrspace(8) inreg [[RSRC:%.*]], ptr addrspace(9) [[IGNORED:%.*]], i32 [[INDEX:%.*]], i32 [[OFF:%.*]]) {
+; CHECK-SAME: (ptr addrspace(8) inreg [[RSRC:%.*]], { ptr addrspace(8), i32, i32 } [[IGNORED:%.*]], i32 [[INDEX:%.*]], i32 [[OFF:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = call i32 @llvm.amdgcn.struct.ptr.buffer.load.i32(ptr addrspace(8) align 4 [[RSRC]], i32 [[INDEX]], i32 [[OFF]], i32 0, i32 0)
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
