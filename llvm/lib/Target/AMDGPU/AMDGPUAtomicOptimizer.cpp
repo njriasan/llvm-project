@@ -198,6 +198,15 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
     break;
   }
 
+  // Bounds checking is part of a buffer access. An out-of-bounds atomic
+  // doesn't update memory and returns zero in every lane, so reconstructing
+  // per-lane old values from one lane's result would invent values no
+  // serialization produces. An unused result is safe: one lane and a full
+  // wave leave memory in the same state either way.
+  if (I.getPointerAddressSpace() == AMDGPUAS::BUFFER_FAT_POINTER &&
+      !I.use_empty())
+    return;
+
   AtomicRMWInst::BinOp Op = I.getOperation();
 
   switch (Op) {
@@ -327,6 +336,11 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
     Op = AtomicRMWInst::UMax;
     break;
   }
+
+  // Direct buffer intrinsics have the same bounds checking as fat
+  // pointers, so a used result can't be reconstructed here either.
+  if (!I.use_empty())
+    return;
 
   const AMDGPU::BufferIntrinsicInfo &BufInfo =
       *AMDGPU::lookupBufferIntrinsic(I.getIntrinsicID());
