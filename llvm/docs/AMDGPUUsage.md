@@ -8946,6 +8946,20 @@ a load or returning read-modify-write is tracked by the load counter and a
 non-returning read-modify-write by the store counter. Frontends shouldn't
 need to emit them.
 
+Tensor loads to LDS and tensor stores from LDS run on the tensor counter
+rather than the load and store counters, so an ordinary release fence
+doesn't wait for them. A fence with release, acquire-release, or
+sequentially consistent ordering can opt in to covering that traffic with
+an `amdgpu-synchronize-traffic:tensor` tag. The backend then drains the
+tensor counter before the rest of the release sequence, including any
+writeback, because a tensor store that lands after the writeback wouldn't
+be made available by it. The wait is dropped when no tensor transfer can
+still be in flight. The tag doesn't change acquire fences, and fences
+without it are unchanged, so pipelined kernels keep their transfers in
+flight across ordinary releases. The note below applies to this tag as
+well: it isn't guaranteed to survive optimization, so code that needs the
+wait unconditionally should use `llvm.amdgcn.s.wait.tensorcnt`.
+
 A buffer atomic whose result is used also isn't folded into one lane
 unless the frontend marks it `!amdgpu.in.bounds`, because an
 out-of-bounds buffer atomic returns zero in every lane and the folded form

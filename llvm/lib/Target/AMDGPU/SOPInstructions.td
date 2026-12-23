@@ -1721,6 +1721,19 @@ let SubtargetPredicate = HasWaitXcnt in {
   def S_WAIT_XCNT_soft : SOPP_Pseudo<"", (ins s16imm:$simm16), "$simm16">;
 }
 
+let SubtargetPredicate = isGFX1250Plus, hasSideEffects = 1 in {
+  // Keep the hard wait's counter operands and memory flags, since
+  // SIInsertWaitcnts promotes this in place by swapping the descriptor.
+  def S_WAIT_TENSORCNT_soft :
+    SOPP_Pseudo<"s_soft_wait_tensorcnt", (ins s16imm:$simm16), "$simm16"> {
+      let mayLoad = 1;
+      let mayStore = 1;
+      let maybeAtomic = 0;
+      let Uses = [TENSORcnt];
+      let Defs = [TENSORcnt];
+    }
+}
+
 // Represents the point at which a wave must wait for all outstanding direct loads to LDS.
 // Typically inserted by the memory legalizer and consumed by SIInsertWaitcnts.
 def S_WAITCNT_lds_direct : SPseudoInstSI<(outs), (ins)> {
