@@ -1958,13 +1958,12 @@ void SplitPtrStructs::insertPostMemOpFence(Instruction *I,
   // counter that can't change later. A load always returns a value, and an
   // RMW or cmpxchg whose result is already unused can't become returning.
   // A used RMW result can still die during selection, though, so that fence
-  // keeps draining both counters.
+  // asks the legalizer to resolve the counter from the selected access.
   StringRef FenceWait;
   if (isa<LoadInst>(I))
     FenceWait = "load";
-  else if ((isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I)) &&
-           I->use_empty())
-    FenceWait = "store";
+  else if (isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I))
+    FenceWait = I->use_empty() ? "store" : "paired";
   switch (Order) {
   case AtomicOrdering::Acquire:
   case AtomicOrdering::AcquireRelease:
