@@ -2,6 +2,9 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu9.50-amd-amdhsa < %s | FileCheck -check-prefix=GFX950-SDAG %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.00-amd-amdhsa < %s | FileCheck -check-prefix=GFX1200-SDAG %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.50-amd-amdhsa < %s | FileCheck -check-prefix=GFX1250-SDAG %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu9.50-amd-amdhsa < %s | FileCheck -check-prefix=GFX950-GISEL %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.00-amd-amdhsa < %s | FileCheck -check-prefix=GFX1200-GISEL %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.50-amd-amdhsa < %s | FileCheck -check-prefix=GFX1250-GISEL %s
 
 ; A block address is materialized relative to the PC. It must not fold
 ; into a consumer as a literal, since operands such as store data cannot
@@ -56,6 +59,52 @@ define amdgpu_kernel void @store_blockaddress(ptr addrspace(1) %p) {
 ; GFX1250-SDAG-NEXT:  .Ltmp0: ; Block address taken
 ; GFX1250-SDAG-NEXT:  ; %bb.1: ; %bb
 ; GFX1250-SDAG-NEXT:    s_endpgm
+;
+; GFX950-GISEL-LABEL: store_blockaddress:
+; GFX950-GISEL:       ; %bb.0: ; %entry
+; GFX950-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX950-GISEL-NEXT:    s_getpc_b64 s[2:3]
+; GFX950-GISEL-NEXT:    s_add_u32 s2, s2, .Ltmp0@rel32@lo+4
+; GFX950-GISEL-NEXT:    s_addc_u32 s3, s3, .Ltmp0@rel32@hi+12
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX950-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-GISEL-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; GFX950-GISEL-NEXT:  .Ltmp0: ; Block address taken
+; GFX950-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX950-GISEL-NEXT:    s_endpgm
+;
+; GFX1200-GISEL-LABEL: store_blockaddress:
+; GFX1200-GISEL:       ; %bb.0: ; %entry
+; GFX1200-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
+; GFX1200-GISEL-NEXT:    s_getpc_b64 s[2:3]
+; GFX1200-GISEL-NEXT:    s_sext_i32_i16 s3, s3
+; GFX1200-GISEL-NEXT:    s_add_co_u32 s2, s2, .Ltmp0@rel32@lo+8
+; GFX1200-GISEL-NEXT:    s_add_co_ci_u32 s3, s3, .Ltmp0@rel32@hi+16
+; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1200-GISEL-NEXT:  .Ltmp0: ; Block address taken
+; GFX1200-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX1200-GISEL-NEXT:    s_endpgm
+;
+; GFX1250-GISEL-LABEL: store_blockaddress:
+; GFX1250-GISEL:       ; %bb.0: ; %entry
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0 nv
+; GFX1250-GISEL-NEXT:    s_get_pc_i64 s[2:3]
+; GFX1250-GISEL-NEXT:    s_add_nc_u64 s[2:3], s[2:3], .Ltmp0+4
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1250-GISEL-NEXT:  .Ltmp0: ; Block address taken
+; GFX1250-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX1250-GISEL-NEXT:    s_endpgm
 entry:
   store ptr blockaddress(@store_blockaddress, %bb), ptr addrspace(1) %p, align 8
   br label %bb
@@ -115,6 +164,60 @@ define amdgpu_kernel void @store_blockaddress_offset(ptr addrspace(1) %p) {
 ; GFX1250-SDAG-NEXT:  .Ltmp1: ; Block address taken
 ; GFX1250-SDAG-NEXT:  ; %bb.1: ; %bb
 ; GFX1250-SDAG-NEXT:    s_endpgm
+;
+; GFX950-GISEL-LABEL: store_blockaddress_offset:
+; GFX950-GISEL:       ; %bb.0: ; %entry
+; GFX950-GISEL-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x0
+; GFX950-GISEL-NEXT:    s_getpc_b64 s[0:1]
+; GFX950-GISEL-NEXT:    s_add_u32 s0, s0, .Ltmp1@rel32@lo+4
+; GFX950-GISEL-NEXT:    s_addc_u32 s1, s1, .Ltmp1@rel32@hi+12
+; GFX950-GISEL-NEXT:    s_add_u32 s0, s0, 16
+; GFX950-GISEL-NEXT:    s_addc_u32 s1, s1, 0
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX950-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-GISEL-NEXT:    global_store_dwordx2 v2, v[0:1], s[2:3]
+; GFX950-GISEL-NEXT:  .Ltmp1: ; Block address taken
+; GFX950-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX950-GISEL-NEXT:    s_endpgm
+;
+; GFX1200-GISEL-LABEL: store_blockaddress_offset:
+; GFX1200-GISEL:       ; %bb.0: ; %entry
+; GFX1200-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
+; GFX1200-GISEL-NEXT:    s_getpc_b64 s[2:3]
+; GFX1200-GISEL-NEXT:    s_sext_i32_i16 s3, s3
+; GFX1200-GISEL-NEXT:    s_add_co_u32 s2, s2, .Ltmp1@rel32@lo+8
+; GFX1200-GISEL-NEXT:    s_add_co_ci_u32 s3, s3, .Ltmp1@rel32@hi+16
+; GFX1200-GISEL-NEXT:    s_add_co_u32 s2, s2, 16
+; GFX1200-GISEL-NEXT:    s_add_co_ci_u32 s3, s3, 0
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1200-GISEL-NEXT:  .Ltmp1: ; Block address taken
+; GFX1200-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX1200-GISEL-NEXT:    s_endpgm
+;
+; GFX1250-GISEL-LABEL: store_blockaddress_offset:
+; GFX1250-GISEL:       ; %bb.0: ; %entry
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0 nv
+; GFX1250-GISEL-NEXT:    s_get_pc_i64 s[2:3]
+; GFX1250-GISEL-NEXT:    s_add_nc_u64 s[2:3], s[2:3], .Ltmp1+4
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s2, s2, 16
+; GFX1250-GISEL-NEXT:    s_add_co_ci_u32 s3, s3, 0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1250-GISEL-NEXT:  .Ltmp1: ; Block address taken
+; GFX1250-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX1250-GISEL-NEXT:    s_endpgm
 entry:
   %a = getelementptr i8, ptr blockaddress(@store_blockaddress_offset, %bb), i64 16
   store ptr %a, ptr addrspace(1) %p, align 8
@@ -185,6 +288,67 @@ define amdgpu_kernel void @store_blockaddress_backward(ptr addrspace(1) %p, i32 
 ; GFX1250-SDAG-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
 ; GFX1250-SDAG-NEXT:  .LBB2_2: ; %exit
 ; GFX1250-SDAG-NEXT:    s_endpgm
+;
+; GFX950-GISEL-LABEL: store_blockaddress_backward:
+; GFX950-GISEL:       ; %bb.0: ; %entry
+; GFX950-GISEL-NEXT:    s_load_dword s0, s[4:5], 0x8
+; GFX950-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX950-GISEL-NEXT:    s_cbranch_scc1 .LBB2_2
+; GFX950-GISEL-NEXT:  .Ltmp2: ; Block address taken
+; GFX950-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX950-GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX950-GISEL-NEXT:    s_getpc_b64 s[2:3]
+; GFX950-GISEL-NEXT:    s_add_u32 s2, s2, .Ltmp2@rel32@lo+4
+; GFX950-GISEL-NEXT:    s_addc_u32 s3, s3, .Ltmp2@rel32@hi+12
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX950-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-GISEL-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; GFX950-GISEL-NEXT:  .LBB2_2: ; %exit
+; GFX950-GISEL-NEXT:    s_endpgm
+;
+; GFX1200-GISEL-LABEL: store_blockaddress_backward:
+; GFX1200-GISEL:       ; %bb.0: ; %entry
+; GFX1200-GISEL-NEXT:    s_load_b32 s0, s[4:5], 0x8
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1200-GISEL-NEXT:    s_cbranch_scc1 .LBB2_2
+; GFX1200-GISEL-NEXT:  .Ltmp2: ; Block address taken
+; GFX1200-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX1200-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
+; GFX1200-GISEL-NEXT:    s_getpc_b64 s[2:3]
+; GFX1200-GISEL-NEXT:    s_sext_i32_i16 s3, s3
+; GFX1200-GISEL-NEXT:    s_add_co_u32 s2, s2, .Ltmp2@rel32@lo+8
+; GFX1200-GISEL-NEXT:    s_add_co_ci_u32 s3, s3, .Ltmp2@rel32@hi+16
+; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1200-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1200-GISEL-NEXT:  .LBB2_2: ; %exit
+; GFX1200-GISEL-NEXT:    s_endpgm
+;
+; GFX1250-GISEL-LABEL: store_blockaddress_backward:
+; GFX1250-GISEL:       ; %bb.0: ; %entry
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_load_b32 s0, s[4:5], 0x8 nv
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB2_2
+; GFX1250-GISEL-NEXT:  .Ltmp2: ; Block address taken
+; GFX1250-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX1250-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0 nv
+; GFX1250-GISEL-NEXT:    s_get_pc_i64 s[2:3]
+; GFX1250-GISEL-NEXT:    s_add_nc_u64 s[2:3], s[2:3], .Ltmp2+4
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX1250-GISEL-NEXT:  .LBB2_2: ; %exit
+; GFX1250-GISEL-NEXT:    s_endpgm
 entry:
   %c = icmp ne i32 %cond, 0
   br i1 %c, label %bb, label %exit

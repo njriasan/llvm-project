@@ -982,7 +982,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   getActionDefinitionsBuilder(G_GLOBAL_VALUE)
     .customIf(typeIsNot(0, PrivatePtr));
 
-  getActionDefinitionsBuilder(G_BLOCK_ADDR).legalFor({CodePtr});
+  getActionDefinitionsBuilder(G_BLOCK_ADDR).customFor({CodePtr});
 
   auto &FPOpActions =
       getActionDefinitionsBuilder({G_FADD, G_FMUL, G_FMA}).legalFor({F32, F64});
@@ -2436,6 +2436,8 @@ bool AMDGPULegalizerInfo::legalizeCustom(
     return legalizeSinCos(MI, MRI, B);
   case TargetOpcode::G_GLOBAL_VALUE:
     return legalizeGlobalValue(MI, MRI, B);
+  case TargetOpcode::G_BLOCK_ADDR:
+    return legalizeBlockAddress(MI, MRI, B);
   case TargetOpcode::G_LOAD:
   case TargetOpcode::G_SEXTLOAD:
   case TargetOpcode::G_ZEXTLOAD:
@@ -3415,6 +3417,38 @@ void AMDGPULegalizerInfo::buildAbsGlobalAddress(
   } else {
     B.buildCast(DstReg, AddrLo);
   }
+}
+
+bool AMDGPULegalizerInfo::legalizeBlockAddress(MachineInstr &MI,
+                                               MachineRegisterInfo &MRI,
+                                               MachineIRBuilder &B) const {
+  Register DstReg = MI.getOperand(0).getReg();
+  const MachineOperand &MO = MI.getOperand(1);
+  const BlockAddress *BA = MO.getBlockAddress();
+  int64_t Offset = MO.getOffset();
+
+  // Materialize the address relative to the PC, choosing the sequence here
+  // because the two rel32 halves need different target flags and a pattern
+  // cannot set them. The 64-bit-literal pseudo is not available on every
+  // target: it expands to an s_add_u64 that older encodings do not have, and
+  // on GFX12 its eight-byte fixup overruns a four-byte literal when the
+  // offset is negative. Mirrors SITargetLowering::LowerBlockAddress.
+  Register PCReg = MRI.createVirtualRegister(
+      {&AMDGPU::SReg_64RegClass, MRI.getType(DstReg)});
+  if (ST.has64BitLiterals()) {
+    B.buildInstr(AMDGPU::SI_PC_ADD_REL_OFFSET64)
+        .addDef(PCReg)
+        .addBlockAddress(BA, Offset);
+  } else {
+    MachineInstrBuilder MIB =
+        B.buildInstr(AMDGPU::SI_PC_ADD_REL_OFFSET).addDef(PCReg);
+    MIB.addBlockAddress(BA, Offset, SIInstrInfo::MO_REL32_LO);
+    MIB.addBlockAddress(BA, Offset, SIInstrInfo::MO_REL32_HI);
+    MIB.setOperandDead(3); // $scc
+  }
+  B.buildCopy(DstReg, PCReg);
+  MI.eraseFromParent();
+  return true;
 }
 
 bool AMDGPULegalizerInfo::legalizeGlobalValue(
