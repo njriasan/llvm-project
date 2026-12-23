@@ -224,6 +224,9 @@ public:
     // wrapping ADDs, and drop poison-generating annotations everywhere else.
     SmallVector<Instruction *> DropList;
 
+    // Whether this candidate's multiplicand is an OR modeled as an ADD.
+    bool IsOrBased = false;
+
     /// Cost model: Evaluate the computational efficiency of the candidate.
     ///
     /// Efficiency levels (higher is better):
@@ -443,6 +446,11 @@ private:
 
   // Instructions from the DropLists of bases used by executed rewrites.
   SmallSetVector<Instruction *, 8> ToRelax;
+
+  // Whether an OR-based candidate was rewritten. The OR may only be known to
+  // be disjoint from its flag, so the rewritten value need not be poison where
+  // the original was.
+  bool RewroteOrCandidate = false;
 
   // Classify candidates against Delta kind
   class CandidateDictTy {
@@ -1074,6 +1082,7 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
   // Ensure that we rewrite C with a existing IR that reproduces delta value.
 
   Candidate C(CT, B, Idx, S, I, getAndRecordSCEV(S));
+  C.IsOrBased = DisjointOr != nullptr;
   // If we can fold I into an addressing mode, computing I is likely free or
   // takes only one instruction. So, we don't need to analyze or rewrite it.
   //
@@ -1110,7 +1119,8 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
                        ? SE->getMulExpr(SE->getAddExpr(B, SE->getConstant(Idx)),
                                         C.StrideSCEV)
                        : SCEVUse(SE->getSCEV(I));
-    if (!SE->canReuseInstruction(Expr, I, Stored.DropList, DisjointOr))
+    if (!SE->canReuseInstruction(Expr, I, Stored.DropList, DisjointOr,
+                                 /*ConvertDisjointOrs=*/CT == Candidate::Mul))
       return;
   }
   // Preserve the modeled addition even if another rewrite drops the flags
@@ -1183,7 +1193,7 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasisForMul(
     allocateCandidatesAndFindBasis(Candidate::Mul, SE->getSCEV(B), Idx, RHS, I);
   } else if (auto *Or = dyn_cast<PossiblyDisjointInst>(LHS);
              Or && match(Or, m_c_Or(m_Value(B), m_ConstantInt(Idx))) &&
-             haveNoCommonBitsSet(B, Idx, *DL)) {
+             (Or->isDisjoint() || haveNoCommonBitsSet(B, Idx, *DL))) {
     // If LHS is in the form of "Base | Index" and Base and Index have no common
     // bits set, then
     //   Base | Index = Base + Index
@@ -1359,6 +1369,7 @@ Value *StraightLineStrengthReduce::emitBump(const Candidate &Basis,
 void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
   if (!DebugCounter::shouldExecute(StraightLineStrengthReduceCounter))
     return;
+  RewroteOrCandidate |= C.IsOrBased;
 
   const Candidate &Basis = *C.Basis;
   assert(C.Delta && C.CandidateKind == Basis.CandidateKind &&
@@ -1464,9 +1475,10 @@ StraightLineStrengthReduce::runOnFunction(Function &F) {
       RecursivelyDeleteTriviallyDeadInstructions(DeadIns);
 
   bool Ret = !DeadInstructions.empty();
-  bool Relaxed = !ToRelax.empty();
+  bool Relaxed = !ToRelax.empty() || RewroteOrCandidate;
   DeadInstructions.clear();
   ToRelax.clear();
+  RewroteOrCandidate = false;
   DependencyGraph.clear();
   RewriteCandidates.clear();
   SortedCandidateInsts.clear();
