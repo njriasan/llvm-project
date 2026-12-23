@@ -81,7 +81,7 @@ private:
   // for unpacking.
   void collectUnpackingCandidates(MachineInstr &BeginMI,
                                   SetVector<MachineInstr *> &InstrsToUnpack,
-                                  uint16_t NumMFMACycles);
+                                  uint16_t NumMFMACycles) const;
   // Returns true if unpacking \p MI into two \p UnpackedOpcode instructions
   // would be incorrect or illegal:
   //
@@ -100,23 +100,24 @@ private:
   // instruction reads two registers on a constant bus that carries one on
   // gfx942 and gfx950. A source may also have no register for a half, as an
   // aperture register selected with op_sel does.
-  bool isUnpackingUnsafe(const MachineInstr &MI, uint32_t UnpackedOpcode);
+  bool isUnpackingUnsafe(const MachineInstr &MI, unsigned UnpackedOpcode) const;
   SmallVector<PackedSource, 3> getPackedSources(const MachineInstr &MI) const;
   // Unpack and insert F32 packed instructions, such as V_PK_MUL, V_PK_ADD, and
   // V_PK_FMA. Currently, only V_PK_MUL, V_PK_ADD, V_PK_FMA are supported for
   // this transformation.
-  void performF32Unpacking(MachineInstr &I);
-  // Select corresponding unpacked instruction
-  uint32_t mapToUnpackedOpcode(MachineInstr &I);
+  void performF32Unpacking(MachineInstr &I) const;
+  // Returns the unpacked opcode for \p I, or nothing if this pass does not
+  // unpack its opcode.
+  std::optional<unsigned> mapToUnpackedOpcode(const MachineInstr &I) const;
   // Creates the unpacked instruction to be inserted. Adds source modifiers to
   // the unpacked instructions based on the source modifiers in the packed
   // instruction.
-  MachineInstrBuilder createUnpackedMI(MachineInstr &I, uint32_t UnpackedOpcode,
-                                       bool IsHiBits);
+  MachineInstrBuilder createUnpackedMI(MachineInstr &I, unsigned UnpackedOpcode,
+                                       bool IsHiBits) const;
   // Process operands/source modifiers from packed instructions and insert the
   // appropriate source modifers and operands into the unpacked instructions.
   void addOperandAndMods(MachineInstrBuilder &NewMI, unsigned SrcMods,
-                         bool IsHiBits, const MachineOperand &SrcMO);
+                         bool IsHiBits, const MachineOperand &SrcMO) const;
   Register getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
                              bool IsHiBits) const;
 
@@ -721,8 +722,15 @@ SIPreEmitPeephole::getPackedSources(const MachineInstr &MI) const {
   return Sources;
 }
 
+Register SIPreEmitPeephole::getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
+                                              bool IsHiBits) const {
+  unsigned OpSelModifier = IsHiBits ? SISrcMods::OP_SEL_1 : SISrcMods::OP_SEL_0;
+  return (SrcMods & OpSelModifier) ? TRI->getSubReg(SrcReg, AMDGPU::sub1)
+                                   : TRI->getSubReg(SrcReg, AMDGPU::sub0);
+}
+
 bool SIPreEmitPeephole::isUnpackingUnsafe(const MachineInstr &MI,
-                                          uint32_t UnpackedOpcode) {
+                                          unsigned UnpackedOpcode) const {
   SmallVector<PackedSource, 3> Sources = getPackedSources(MI);
   // These targets have no VOP3 literal.
   for (const PackedSource &Source : Sources)
@@ -761,30 +769,30 @@ bool SIPreEmitPeephole::isUnpackingUnsafe(const MachineInstr &MI,
   return false;
 }
 
-uint32_t SIPreEmitPeephole::mapToUnpackedOpcode(MachineInstr &I) {
-  unsigned Opcode = I.getOpcode();
+std::optional<unsigned>
+SIPreEmitPeephole::mapToUnpackedOpcode(const MachineInstr &I) const {
   // Use 64 bit encoding to allow use of VOP3 instructions.
   // VOP3 e64 instructions allow source modifiers
   // e32 instructions don't allow source modifiers.
-  switch (Opcode) {
+  //
+  // run() only looks for candidates where hasGFX940Insts() holds, so the
+  // gfx1250 forms of these opcodes cannot reach here. Widening that gate
+  // would also have to teach isUnpackingUnsafe about VOP3 literals.
+  switch (I.getOpcode()) {
   case AMDGPU::V_PK_ADD_F32:
-  case AMDGPU::V_PK_ADD_F32_gfx1250:
     return AMDGPU::V_ADD_F32_e64;
   case AMDGPU::V_PK_MUL_F32:
-  case AMDGPU::V_PK_MUL_F32_gfx1250:
     return AMDGPU::V_MUL_F32_e64;
   case AMDGPU::V_PK_FMA_F32:
-  case AMDGPU::V_PK_FMA_F32_gfx1250:
     return AMDGPU::V_FMA_F32_e64;
   default:
-    return std::numeric_limits<uint32_t>::max();
+    return std::nullopt;
   }
-  llvm_unreachable("Fully covered switch");
 }
 
 void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
                                           unsigned SrcMods, bool IsHiBits,
-                                          const MachineOperand &SrcMO) {
+                                          const MachineOperand &SrcMO) const {
   unsigned NewSrcMods = 0;
   unsigned NegModifier = IsHiBits ? SISrcMods::NEG_HI : SISrcMods::NEG;
   // Packed instructions (VOP3P) do not support ABS. Hence, no checks are done
@@ -834,16 +842,9 @@ void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
   NewMI.add(UnpackedSrcMO);
 }
 
-Register SIPreEmitPeephole::getUnpackedSrcReg(Register SrcReg, unsigned SrcMods,
-                                              bool IsHiBits) const {
-  unsigned OpSelModifier = IsHiBits ? SISrcMods::OP_SEL_1 : SISrcMods::OP_SEL_0;
-  return (SrcMods & OpSelModifier) ? TRI->getSubReg(SrcReg, AMDGPU::sub1)
-                                   : TRI->getSubReg(SrcReg, AMDGPU::sub0);
-}
-
 void SIPreEmitPeephole::collectUnpackingCandidates(
     MachineInstr &BeginMI, SetVector<MachineInstr *> &InstrsToUnpack,
-    uint16_t NumMFMACycles) {
+    uint16_t NumMFMACycles) const {
   auto *BB = BeginMI.getParent();
   auto E = BB->end();
   int TotalCyclesBetweenCandidates = 0;
@@ -852,11 +853,10 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
 
   for (auto I = std::next(BeginMI.getIterator()); I != E; ++I) {
     MachineInstr &Instr = *I;
-    uint32_t UnpackedOpCode = mapToUnpackedOpcode(Instr);
+    std::optional<unsigned> UnpackedOpcode = mapToUnpackedOpcode(Instr);
     // Unsafe packed ops still can't co-issue, so they end the scan below.
     bool IsUnpackable =
-        UnpackedOpCode != std::numeric_limits<uint32_t>::max() &&
-        !isUnpackingUnsafe(Instr, UnpackedOpCode);
+        UnpackedOpcode && !isUnpackingUnsafe(Instr, *UnpackedOpcode);
     if (Instr.isMetaInstruction())
       continue;
     if ((Instr.isTerminator()) ||
@@ -899,21 +899,20 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
   }
 }
 
-void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) {
+void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) const {
   const MachineOperand &DstOp = I.getOperand(0);
 
-  uint32_t UnpackedOpcode = mapToUnpackedOpcode(I);
-  assert(UnpackedOpcode != std::numeric_limits<uint32_t>::max() &&
-         "Unsupported Opcode");
+  std::optional<unsigned> UnpackedOpcode = mapToUnpackedOpcode(I);
+  assert(UnpackedOpcode && "Unsupported Opcode");
 
   MachineInstrBuilder Op0LOp1L =
-      createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/false);
+      createUnpackedMI(I, *UnpackedOpcode, /*IsHiBits=*/false);
   MachineOperand &LoDstOp = Op0LOp1L->getOperand(0);
 
   LoDstOp.setIsUndef(DstOp.isUndef());
 
   MachineInstrBuilder Op0HOp1H =
-      createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/true);
+      createUnpackedMI(I, *UnpackedOpcode, /*IsHiBits=*/true);
   MachineOperand &HiDstOp = Op0HOp1H->getOperand(0);
 
   uint32_t IFlags = I.getFlags();
@@ -926,8 +925,8 @@ void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) {
 }
 
 MachineInstrBuilder SIPreEmitPeephole::createUnpackedMI(MachineInstr &I,
-                                                        uint32_t UnpackedOpcode,
-                                                        bool IsHiBits) {
+                                                        unsigned UnpackedOpcode,
+                                                        bool IsHiBits) const {
   MachineBasicBlock &MBB = *I.getParent();
   const DebugLoc &DL = I.getDebugLoc();
   Register DstReg = I.getOperand(0).getReg();
