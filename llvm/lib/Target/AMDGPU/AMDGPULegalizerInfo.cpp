@@ -1223,6 +1223,19 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   }
   FPTruncActions.scalarize(0);
 
+  // A strict truncation needs the hardware conversion, because the integer
+  // lowerings round to nearest and raise no FP exceptions. The packed f16
+  // conversion doesn't raise them either, so packed f16 scalarizes instead.
+  // That leaves a strict f64-to-f16 truncation unsupported, as it is in
+  // SelectionDAG.
+  auto &StrictFPTruncActions = getActionDefinitionsBuilder(G_STRICT_FPTRUNC);
+  StrictFPTruncActions.legalFor({{F32, F64}, {F16, F32}});
+  if (ST.hasBF16ConversionInsts())
+    StrictFPTruncActions.legalFor({{BF16, F32}, {V2BF16, V2F32}})
+        .clampMaxNumElements(0, BF16, 2)
+        .lowerFor({{BF16, F64}});
+  StrictFPTruncActions.scalarize(0);
+
   getActionDefinitionsBuilder(G_FPEXT)
       .legalFor({{F64, F32}, {F32, F16}})
       .narrowScalarFor({{F64, F16}}, changeElementSizeTo(0, F32))

@@ -447,7 +447,7 @@ let SubtargetPredicate = HasSALUFloatInsts, Uses = [MODE],
     def S_RNDNE_F32 : SOP1_F32_Inst<"s_rndne_f32", froundeven>;
 
     let FPDPRounding = 1 in
-      def S_CVT_F16_F32 : SOP1_F32_Inst<"s_cvt_f16_f32", fpround, f16, f32>;
+      def S_CVT_F16_F32 : SOP1_F32_Inst<"s_cvt_f16_f32", any_fpround, f16, f32>;
 
     def S_CEIL_F16  : SOP1_F32_Inst<"s_ceil_f16", fceil, f16>;
     def S_FLOOR_F16 : SOP1_F32_Inst<"s_floor_f16", ffloor, f16>;

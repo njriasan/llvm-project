@@ -5075,6 +5075,7 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
   case G_FPEXT:
     return lowerFPEXT(MI);
   case G_FPTRUNC:
+  case G_STRICT_FPTRUNC:
     return lowerFPTRUNC(MI);
   case G_FPOWI:
     return lowerFPOWI(MI);
@@ -6064,6 +6065,7 @@ LegalizerHelper::fewerElementsVector(MachineInstr &MI, unsigned TypeIdx,
   case G_STRICT_FMUL:
   case G_STRICT_FMA:
   case G_STRICT_FLDEXP:
+  case G_STRICT_FPTRUNC:
   case G_FFREXP:
   case G_TRUNC_SSAT_S:
   case G_TRUNC_SSAT_U:
@@ -9450,7 +9452,9 @@ LegalizerHelper::lowerFPTRUNC_F64_TO_BF16(MachineInstr &MI) {
 
   LLT F32Ty = SrcTy.changeElementType(LLT::float32());
   Register OddF32 = lowerRoundInexactToOdd(F32Ty, SrcReg);
-  MIRBuilder.buildFPTrunc(DstReg, OddF32, MI.getFlags());
+  // The final truncation carries the original opcode, so a strict
+  // truncation still selects as one.
+  MIRBuilder.buildInstr(MI.getOpcode(), {DstReg}, {OddF32}, MI.getFlags());
   MI.eraseFromParent();
   return Legalized;
 }
@@ -9458,6 +9462,15 @@ LegalizerHelper::lowerFPTRUNC_F64_TO_BF16(MachineInstr &MI) {
 LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerFPTRUNC(MachineInstr &MI) {
   auto [DstTy, SrcTy] = MI.getFirst2LLTs();
+  if (MI.getOpcode() == TargetOpcode::G_STRICT_FPTRUNC) {
+    // Only the double-rounding correction lowers here, because it ends in a
+    // strict truncation of its own. The integer lowerings below round to
+    // nearest and raise no FP exceptions, so they can't stand in for a
+    // strict truncation.
+    if (DstTy.getScalarType().isBFloat16() && SrcTy.getScalarType().isFloat64())
+      return lowerFPTRUNC_F64_TO_BF16(MI);
+    return UnableToLegalize;
+  }
   if (DstTy.getScalarType().isFloat16() && SrcTy.getScalarType().isFloat64())
     return lowerFPTRUNC_F64_TO_F16(MI);
 

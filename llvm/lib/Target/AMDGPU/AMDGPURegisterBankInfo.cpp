@@ -4074,6 +4074,7 @@ AMDGPURegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     return getDefaultMappingVOP(MI);
   }
   case AMDGPU::G_FPTRUNC:
+  case AMDGPU::G_STRICT_FPTRUNC:
   case AMDGPU::G_FPEXT: {
     LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
     LLT SrcTy = MRI.getType(MI.getOperand(1).getReg());
