@@ -12,6 +12,10 @@ define amdgpu_kernel void @high_vgpr_arrive() #0 {
 ; CHECK: ds_atomic_async_barrier_arrive_b64 v0 /*v256*/
 ; CHECK-NEXT: s_wait_alu depctr_vm_vsrc(0)
 ; CHECK-NEXT: s_set_vgpr_msb 0x4100
+; CHECK-NEXT: s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT: s_wait_expcnt 0x0
+; CHECK-NEXT: s_wait_samplecnt 0x0
+; CHECK-NEXT: s_wait_bvhcnt 0x0
 ; CHECK-NEXT: s_mov_b32 [[SAVED:s[0-9]+]], exec_lo
 ; CHECK-NEXT: s_mov_b32 exec_lo, 0
 ; CHECK-NEXT: global_load_async_to_lds_b8 v0, v[0:1], off

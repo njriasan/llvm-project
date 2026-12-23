@@ -452,6 +452,7 @@ define void @ds_write2_b32_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def v[0:31]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    buffer_store_dword v0, off, s[0:3], s32 ; 4-byte Folded Spill
 ; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
@@ -525,6 +526,7 @@ define void @ds_write2_b32_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use v[0:31]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_accvgpr_read_b32 v63, a18 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v62, a17 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v61, a16 ; Reload Reuse
@@ -1001,6 +1003,7 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def v[0:31]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    buffer_store_dword v0, off, s[0:3], s32 ; 4-byte Folded Spill
 ; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
@@ -1076,6 +1079,7 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use v[0:31]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_accvgpr_read_b32 v63, a20 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v62, a19 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v61, a18 ; Reload Reuse

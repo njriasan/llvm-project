@@ -138,8 +138,9 @@ body: |
 
 # CHECK-LABEL: name: inlineasm_def_vcc_lo
 # CHECK: INLINEASM &"; def vcc_lo", sideeffect attdialect, regdef, implicit-def $vcc_lo
-# SI:    $vcc = S_MOV_B64 $vcc
-# GFX9:  $vcc = S_MOV_B64 $vcc
+# CHECK-NEXT: S_WAITCNT .Lgkmcnt_0
+# SI-NEXT:    $vcc = S_MOV_B64 $vcc
+# GFX9-NEXT:  $vcc = S_MOV_B64 $vcc
 # CHECK-NEXT: S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
 
 name: inlineasm_def_vcc_lo
@@ -157,6 +158,7 @@ body: |
 
 # CHECK-LABEL: name: inlineasm_def_vcc
 # CHECK: INLINEASM &"; def vcc", sideeffect attdialect, regdef, implicit-def $vcc
+# CHECK-NEXT: S_WAITCNT .Lgkmcnt_0
 # CHECK-NEXT: S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
 
 name: inlineasm_def_vcc

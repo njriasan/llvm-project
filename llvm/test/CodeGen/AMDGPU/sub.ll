@@ -917,6 +917,7 @@ define amdgpu_ps void @sub_select_vop3(i32 inreg %s, i32 %v) {
 ; GFX6-NEXT:    v_subrev_i32_e64 v0, s[0:1], s0, v0
 ; GFX6-NEXT:    s_mov_b32 m0, -1
 ; GFX6-NEXT:    ds_write_b32 v0, v0
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX6-NEXT:    ;;#ASMSTART
 ; GFX6-NEXT:    ; use vcc
 ; GFX6-NEXT:    ;;#ASMEND
@@ -930,6 +931,7 @@ define amdgpu_ps void @sub_select_vop3(i32 inreg %s, i32 %v) {
 ; GFX8-NEXT:    v_subrev_u32_e64 v0, s[0:1], s0, v0
 ; GFX8-NEXT:    s_mov_b32 m0, -1
 ; GFX8-NEXT:    ds_write_b32 v0, v0
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-NEXT:    ;;#ASMSTART
 ; GFX8-NEXT:    ; use vcc
 ; GFX8-NEXT:    ;;#ASMEND
@@ -942,6 +944,7 @@ define amdgpu_ps void @sub_select_vop3(i32 inreg %s, i32 %v) {
 ; GFX9-NEXT:    ;;#ASMEND
 ; GFX9-NEXT:    v_subrev_u32_e32 v0, s0, v0
 ; GFX9-NEXT:    ds_write_b32 v0, v0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-NEXT:    ;;#ASMSTART
 ; GFX9-NEXT:    ; use vcc
 ; GFX9-NEXT:    ;;#ASMEND
@@ -954,6 +957,7 @@ define amdgpu_ps void @sub_select_vop3(i32 inreg %s, i32 %v) {
 ; GFX12-NEXT:    ; def vcc
 ; GFX12-NEXT:    ;;#ASMEND
 ; GFX12-NEXT:    ds_store_b32 v0, v0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-NEXT:    ;;#ASMSTART
 ; GFX12-NEXT:    ; use vcc
 ; GFX12-NEXT:    ;;#ASMEND

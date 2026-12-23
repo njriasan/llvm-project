@@ -80,6 +80,7 @@ define amdgpu_ps half @interp_p1_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX9-32BANK-NEXT:    ;;#ASMSTART
 ; GFX9-32BANK-NEXT:    s_mov_b32 m0, 0
 ; GFX9-32BANK-NEXT:    ;;#ASMEND
+; GFX9-32BANK-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-32BANK-NEXT:    s_mov_b32 s3, m0
 ; GFX9-32BANK-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX9-32BANK-NEXT:    s_mov_b32 m0, s2
@@ -96,6 +97,7 @@ define amdgpu_ps half @interp_p1_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX8-32BANK-NEXT:    ;;#ASMSTART
 ; GFX8-32BANK-NEXT:    s_mov_b32 m0, 0
 ; GFX8-32BANK-NEXT:    ;;#ASMEND
+; GFX8-32BANK-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-32BANK-NEXT:    s_mov_b32 s3, m0
 ; GFX8-32BANK-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-32BANK-NEXT:    s_mov_b32 m0, s2
@@ -112,6 +114,7 @@ define amdgpu_ps half @interp_p1_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX8-16BANK-SDAG-NEXT:    ;;#ASMSTART
 ; GFX8-16BANK-SDAG-NEXT:    s_mov_b32 m0, 0
 ; GFX8-16BANK-SDAG-NEXT:    ;;#ASMEND
+; GFX8-16BANK-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-16BANK-SDAG-NEXT:    s_mov_b32 s3, m0
 ; GFX8-16BANK-SDAG-NEXT:    s_mov_b32 m0, s2
 ; GFX8-16BANK-SDAG-NEXT:    v_interp_mov_f32_e32 v0, p0, attr2.y
@@ -129,6 +132,7 @@ define amdgpu_ps half @interp_p1_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX8-16BANK-GISEL-NEXT:    ;;#ASMSTART
 ; GFX8-16BANK-GISEL-NEXT:    s_mov_b32 m0, 0
 ; GFX8-16BANK-GISEL-NEXT:    ;;#ASMEND
+; GFX8-16BANK-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-16BANK-GISEL-NEXT:    s_mov_b32 s3, m0
 ; GFX8-16BANK-GISEL-NEXT:    s_mov_b32 m0, s2
 ; GFX8-16BANK-GISEL-NEXT:    v_mov_b32_e32 v0, s0
@@ -161,6 +165,7 @@ define amdgpu_ps half @interp_p2_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX9-32BANK-NEXT:    ;;#ASMSTART
 ; GFX9-32BANK-NEXT:    s_mov_b32 m0, 0
 ; GFX9-32BANK-NEXT:    ;;#ASMEND
+; GFX9-32BANK-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-32BANK-NEXT:    s_mov_b32 s0, m0
 ; GFX9-32BANK-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX9-32BANK-NEXT:    s_mov_b32 m0, s2
@@ -178,6 +183,7 @@ define amdgpu_ps half @interp_p2_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX8-32BANK-NEXT:    ;;#ASMSTART
 ; GFX8-32BANK-NEXT:    s_mov_b32 m0, 0
 ; GFX8-32BANK-NEXT:    ;;#ASMEND
+; GFX8-32BANK-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-32BANK-NEXT:    s_mov_b32 s0, m0
 ; GFX8-32BANK-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-32BANK-NEXT:    s_mov_b32 m0, s2
@@ -196,6 +202,7 @@ define amdgpu_ps half @interp_p2_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX8-16BANK-SDAG-NEXT:    ;;#ASMSTART
 ; GFX8-16BANK-SDAG-NEXT:    s_mov_b32 m0, 0
 ; GFX8-16BANK-SDAG-NEXT:    ;;#ASMEND
+; GFX8-16BANK-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-16BANK-SDAG-NEXT:    s_mov_b32 s0, m0
 ; GFX8-16BANK-SDAG-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-16BANK-SDAG-NEXT:    s_mov_b32 m0, s2
@@ -214,6 +221,7 @@ define amdgpu_ps half @interp_p2_m0_setup(float inreg %i, float inreg %j, i32 in
 ; GFX8-16BANK-GISEL-NEXT:    ;;#ASMSTART
 ; GFX8-16BANK-GISEL-NEXT:    s_mov_b32 m0, 0
 ; GFX8-16BANK-GISEL-NEXT:    ;;#ASMEND
+; GFX8-16BANK-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX8-16BANK-GISEL-NEXT:    s_mov_b32 s0, m0
 ; GFX8-16BANK-GISEL-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-16BANK-GISEL-NEXT:    s_mov_b32 m0, s2

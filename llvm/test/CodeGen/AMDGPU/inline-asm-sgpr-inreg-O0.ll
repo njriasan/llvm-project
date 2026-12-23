@@ -217,6 +217,7 @@ define void @tied_sgpr_constraint_inreg_dynamic_extract(<4 x i32> inreg %v, i32 
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; in s0 out s0
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_xor_saveexec_b64 s[0:1], -1
 ; CHECK-NEXT:    scratch_load_dword v7, off, s32 ; 4-byte Folded Reload
 ; CHECK-NEXT:    s_mov_b64 exec, s[0:1]

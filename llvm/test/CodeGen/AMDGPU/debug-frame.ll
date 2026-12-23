@@ -443,6 +443,7 @@ define void @callee_need_to_spill_fp_to_memory() #1 {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; clobber all VGPRs
 ; GFX900-NEXT:    ;;#ASMEND
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX900-NEXT:    buffer_load_dword v255, off, s[0:3], s33 ; 4-byte Folded Reload
 ; GFX900-NEXT:    buffer_load_dword v254, off, s[0:3], s33 offset:4 ; 4-byte Folded Reload
 ; GFX900-NEXT:    buffer_load_dword v253, off, s[0:3], s33 offset:8 ; 4-byte Folded Reload
@@ -973,6 +974,7 @@ define void @callee_need_to_spill_fp_to_memory() #1 {
 ; GFX90A-V2A-DIS-NEXT:    ;;#ASMSTART
 ; GFX90A-V2A-DIS-NEXT:    ; clobber all VGPRs
 ; GFX90A-V2A-DIS-NEXT:    ;;#ASMEND
+; GFX90A-V2A-DIS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword v255, off, s[0:3], s33 ; 4-byte Folded Reload
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword v254, off, s[0:3], s33 offset:4 ; 4-byte Folded Reload
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword v253, off, s[0:3], s33 offset:8 ; 4-byte Folded Reload
@@ -1535,6 +1537,7 @@ define void @callee_need_to_spill_fp_to_memory() #1 {
 ; GFX90A-V2A-EN-NEXT:    ;;#ASMSTART
 ; GFX90A-V2A-EN-NEXT:    ; clobber all VGPRs
 ; GFX90A-V2A-EN-NEXT:    ;;#ASMEND
+; GFX90A-V2A-EN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-V2A-EN-NEXT:    buffer_load_dword v255, off, s[0:3], s33 ; 4-byte Folded Reload
 ; GFX90A-V2A-EN-NEXT:    buffer_load_dword v254, off, s[0:3], s33 offset:4 ; 4-byte Folded Reload
 ; GFX90A-V2A-EN-NEXT:    buffer_load_dword v253, off, s[0:3], s33 offset:8 ; 4-byte Folded Reload
@@ -2065,6 +2068,7 @@ define void @callee_need_to_spill_fp_to_memory() #1 {
 ; WAVE32-NEXT:    ;;#ASMSTART
 ; WAVE32-NEXT:    ; clobber all VGPRs
 ; WAVE32-NEXT:    ;;#ASMEND
+; WAVE32-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; WAVE32-NEXT:    s_clause 0x3e ; 252-byte Folded Reload
 ; WAVE32-NEXT:    buffer_load_dword v255, off, s[0:3], s33
 ; WAVE32-NEXT:    buffer_load_dword v254, off, s[0:3], s33 offset:4
@@ -3286,6 +3290,7 @@ define hidden void @func_spill_vgpr_to_vmem() #0 {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; clobber
 ; GFX900-NEXT:    ;;#ASMEND
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX900-NEXT:    buffer_load_dword v41, off, s[0:3], s32 ; 4-byte Folded Reload
 ; GFX900-NEXT:    buffer_load_dword v40, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
@@ -3318,6 +3323,7 @@ define hidden void @func_spill_vgpr_to_vmem() #0 {
 ; GFX90A-V2A-DIS-NEXT:    ;;#ASMSTART
 ; GFX90A-V2A-DIS-NEXT:    ; clobber
 ; GFX90A-V2A-DIS-NEXT:    ;;#ASMEND
+; GFX90A-V2A-DIS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword a33, off, s[0:3], s32 ; 4-byte Folded Reload
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword a32, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword v41, off, s[0:3], s32 offset:8 ; 4-byte Folded Reload
@@ -3356,6 +3362,7 @@ define hidden void @func_spill_vgpr_to_vmem() #0 {
 ; GFX90A-V2A-EN-NEXT:    ;;#ASMSTART
 ; GFX90A-V2A-EN-NEXT:    ; clobber
 ; GFX90A-V2A-EN-NEXT:    ;;#ASMEND
+; GFX90A-V2A-EN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-V2A-EN-NEXT:    v_accvgpr_write_b32 a33, v1 ; Reload Reuse
 ; GFX90A-V2A-EN-NEXT:    v_accvgpr_write_b32 a32, v0 ; Reload Reuse
 ; GFX90A-V2A-EN-NEXT:    v_accvgpr_read_b32 v41, a1 ; Reload Reuse
@@ -3385,6 +3392,7 @@ define hidden void @func_spill_vgpr_to_vmem() #0 {
 ; WAVE32-NEXT:    ;;#ASMSTART
 ; WAVE32-NEXT:    ; clobber
 ; WAVE32-NEXT:    ;;#ASMEND
+; WAVE32-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; WAVE32-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; WAVE32-NEXT:    buffer_load_dword v41, off, s[0:3], s32
 ; WAVE32-NEXT:    buffer_load_dword v40, off, s[0:3], s32 offset:4
@@ -3422,6 +3430,7 @@ define hidden void @func_spill_vgpr_to_agpr() #2 {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; clobber
 ; GFX900-NEXT:    ;;#ASMEND
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX900-NEXT:    buffer_load_dword v41, off, s[0:3], s32 ; 4-byte Folded Reload
 ; GFX900-NEXT:    buffer_load_dword v40, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
@@ -3454,6 +3463,7 @@ define hidden void @func_spill_vgpr_to_agpr() #2 {
 ; GFX90A-V2A-DIS-NEXT:    ;;#ASMSTART
 ; GFX90A-V2A-DIS-NEXT:    ; clobber
 ; GFX90A-V2A-DIS-NEXT:    ;;#ASMEND
+; GFX90A-V2A-DIS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword a33, off, s[0:3], s32 ; 4-byte Folded Reload
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword a32, off, s[0:3], s32 offset:4 ; 4-byte Folded Reload
 ; GFX90A-V2A-DIS-NEXT:    buffer_load_dword v41, off, s[0:3], s32 offset:8 ; 4-byte Folded Reload
@@ -3492,6 +3502,7 @@ define hidden void @func_spill_vgpr_to_agpr() #2 {
 ; GFX90A-V2A-EN-NEXT:    ;;#ASMSTART
 ; GFX90A-V2A-EN-NEXT:    ; clobber
 ; GFX90A-V2A-EN-NEXT:    ;;#ASMEND
+; GFX90A-V2A-EN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-V2A-EN-NEXT:    v_accvgpr_write_b32 a33, v1 ; Reload Reuse
 ; GFX90A-V2A-EN-NEXT:    v_accvgpr_write_b32 a32, v0 ; Reload Reuse
 ; GFX90A-V2A-EN-NEXT:    v_accvgpr_read_b32 v41, a1 ; Reload Reuse
@@ -3521,6 +3532,7 @@ define hidden void @func_spill_vgpr_to_agpr() #2 {
 ; WAVE32-NEXT:    ;;#ASMSTART
 ; WAVE32-NEXT:    ; clobber
 ; WAVE32-NEXT:    ;;#ASMEND
+; WAVE32-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; WAVE32-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; WAVE32-NEXT:    buffer_load_dword v41, off, s[0:3], s32
 ; WAVE32-NEXT:    buffer_load_dword v40, off, s[0:3], s32 offset:4

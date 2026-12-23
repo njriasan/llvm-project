@@ -748,7 +748,9 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    ;;#ASMSTART
 ; WAVE64-NEXT:    ; clobber all VGPRs except v39
 ; WAVE64-NEXT:    ;;#ASMEND
+; WAVE64-NEXT:    s_waitcnt lgkmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
+; WAVE64-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:316 ; 4-byte Folded Reload
@@ -1383,6 +1385,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE32-NEXT:    ;;#ASMSTART
 ; WAVE32-NEXT:    ; clobber all VGPRs except v39
 ; WAVE32-NEXT:    ;;#ASMEND
+; WAVE32-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; WAVE32-NEXT:    s_clause 0x2f ; 192-byte Folded Reload
 ; WAVE32-NEXT:    buffer_load_dword v127, off, s[0:3], s33
 ; WAVE32-NEXT:    buffer_load_dword v126, off, s[0:3], s33 offset:4
@@ -3143,6 +3146,7 @@ define void @spill_exec_to_vcc_hi() #3 {
 ; WAVE64-NEXT:    ;;#ASMSTART
 ; WAVE64-NEXT:    ; clobber scratch SGPRs
 ; WAVE64-NEXT:    ;;#ASMEND
+; WAVE64-NEXT:    s_waitcnt lgkmcnt(0)
 ; WAVE64-NEXT:    s_xor_saveexec_b64 s[4:5], -1
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s32 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]

@@ -26,6 +26,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr3 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 2
@@ -37,6 +38,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 8
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 9
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 10
@@ -48,6 +50,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 16
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 17
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 18
@@ -59,6 +62,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 24
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 25
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 26
@@ -70,6 +74,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 32
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 33
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 34
@@ -81,6 +86,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 40
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 41
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 42
@@ -92,6 +98,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 48
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 49
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 50
@@ -103,6 +110,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 56
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 57
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 58
@@ -118,6 +126,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr3 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 2
@@ -129,6 +138,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 8
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 9
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 10
@@ -140,6 +150,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 16
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 17
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 18
@@ -151,6 +162,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 24
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 25
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 26
@@ -162,6 +174,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 32
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 33
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 34
@@ -173,6 +186,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 40
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 41
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 42
@@ -184,6 +198,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 48
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 49
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 50
@@ -195,6 +210,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 56
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 57
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 58
@@ -210,6 +226,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr3 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v3, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v3, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v3, s6, 2
@@ -222,7 +239,6 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    buffer_store_dword v3, off, s[96:99], 0 ; 4-byte Folded Spill
 ; GCN-NEXT:    s_mov_b64 exec, s[100:101]
 ; GCN-NEXT:    s_mov_b32 s1, 0
-; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    s_cmp_eq_u32 s0, s1
 ; GCN-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; GCN-NEXT:    s_mov_b64 s[2:3], -1
@@ -237,7 +253,7 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    s_or_saveexec_b64 s[100:101], -1
 ; GCN-NEXT:    buffer_load_dword v2, off, s[96:99], 0 offset:8 ; 4-byte Folded Reload
 ; GCN-NEXT:    s_mov_b64 exec, s[100:101]
-; GCN-NEXT:    s_waitcnt vmcnt(1)
+; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    v_readlane_b32 s8, v1, 56
 ; GCN-NEXT:    v_readlane_b32 s9, v1, 57
 ; GCN-NEXT:    v_readlane_b32 s10, v1, 58
@@ -302,7 +318,6 @@ define amdgpu_kernel void @spill_sgprs_to_multiple_vgprs(ptr addrspace(1) %out, 
 ; GCN-NEXT:    v_readlane_b32 s73, v1, 5
 ; GCN-NEXT:    v_readlane_b32 s74, v1, 6
 ; GCN-NEXT:    v_readlane_b32 s75, v1, 7
-; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    v_readlane_b32 s76, v2, 56
 ; GCN-NEXT:    v_readlane_b32 s77, v2, 57
 ; GCN-NEXT:    v_readlane_b32 s78, v2, 58
@@ -1162,6 +1177,7 @@ define amdgpu_kernel void @split_sgpr_spill_2_vgprs(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr2 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v2, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v2, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v2, s6, 2
@@ -1181,6 +1197,7 @@ define amdgpu_kernel void @split_sgpr_spill_2_vgprs(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v2, s4, 16
 ; GCN-NEXT:    v_writelane_b32 v2, s5, 17
 ; GCN-NEXT:    v_writelane_b32 v2, s6, 18
@@ -1200,6 +1217,7 @@ define amdgpu_kernel void @split_sgpr_spill_2_vgprs(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v2, s4, 32
 ; GCN-NEXT:    v_writelane_b32 v2, s5, 33
 ; GCN-NEXT:    v_writelane_b32 v2, s6, 34
@@ -1219,6 +1237,7 @@ define amdgpu_kernel void @split_sgpr_spill_2_vgprs(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v2, s4, 48
 ; GCN-NEXT:    v_writelane_b32 v2, s5, 49
 ; GCN-NEXT:    v_writelane_b32 v2, s6, 50
@@ -1242,6 +1261,7 @@ define amdgpu_kernel void @split_sgpr_spill_2_vgprs(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ; def s[4:11]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr2 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v2, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v2, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v2, s6, 2
@@ -1253,13 +1273,13 @@ define amdgpu_kernel void @split_sgpr_spill_2_vgprs(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[2:3]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v2, s2, 8
 ; GCN-NEXT:    v_writelane_b32 v2, s3, 9
 ; GCN-NEXT:    s_or_saveexec_b64 s[58:59], -1
 ; GCN-NEXT:    buffer_store_dword v2, off, s[60:63], 0 ; 4-byte Folded Spill
 ; GCN-NEXT:    s_mov_b64 exec, s[58:59]
 ; GCN-NEXT:    s_mov_b32 s1, 0
-; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    s_cmp_eq_u32 s0, s1
 ; GCN-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; GCN-NEXT:    s_mov_b64 s[2:3], -1
@@ -1789,6 +1809,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr32 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 2
@@ -1808,6 +1829,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 16
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 17
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 18
@@ -1827,6 +1849,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 32
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 33
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 34
@@ -1846,6 +1869,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 48
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 49
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 50
@@ -1869,13 +1893,13 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    ; def s[2:3]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr32 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s2, 0
 ; GCN-NEXT:    v_writelane_b32 v32, s3, 1
 ; GCN-NEXT:    s_or_saveexec_b64 s[68:69], -1
 ; GCN-NEXT:    buffer_store_dword v32, off, s[64:67], 0 ; 4-byte Folded Spill
 ; GCN-NEXT:    s_mov_b64 exec, s[68:69]
 ; GCN-NEXT:    s_mov_b32 s1, 0
-; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    s_cmp_eq_u32 s0, s1
 ; GCN-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; GCN-NEXT:    s_mov_b64 s[2:3], -1
@@ -1940,6 +1964,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill(ptr addrspace(1) %out, i32 %
 ; GCN-NEXT:    buffer_load_dword v31, off, s[64:67], 0 ; 4-byte Folded Reload
 ; GCN-NEXT:    s_mov_b64 exec, s[68:69]
 ; GCN-NEXT:    s_mov_b32 s33, s31
+; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    v_mov_b32_e32 v0, s33
 ; GCN-NEXT:    v_readfirstlane_b32 s33, v0
 ; GCN-NEXT:    s_mov_b32 s34, s30
@@ -2358,6 +2383,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr32 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 0
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 1
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 2
@@ -2377,6 +2403,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 16
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 17
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 18
@@ -2396,6 +2423,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 32
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 33
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 34
@@ -2415,6 +2443,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def s[4:19]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s4, 48
 ; GCN-NEXT:    v_writelane_b32 v32, s5, 49
 ; GCN-NEXT:    v_writelane_b32 v32, s6, 50
@@ -2438,13 +2467,13 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    ; def s[2:3]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ; implicit-def: $vgpr32 : SGPR spill to VGPR lane
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v32, s2, 0
 ; GCN-NEXT:    v_writelane_b32 v32, s3, 1
 ; GCN-NEXT:    s_or_saveexec_b64 s[68:69], -1
 ; GCN-NEXT:    buffer_store_dword v32, off, s[64:67], 0 ; 4-byte Folded Spill
 ; GCN-NEXT:    s_mov_b64 exec, s[68:69]
 ; GCN-NEXT:    s_mov_b32 s1, 0
-; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    s_cmp_eq_u32 s0, s1
 ; GCN-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; GCN-NEXT:    s_mov_b64 s[2:3], -1
@@ -2508,6 +2537,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    s_or_saveexec_b64 s[68:69], -1
 ; GCN-NEXT:    buffer_load_dword v31, off, s[64:67], 0 ; 4-byte Folded Reload
 ; GCN-NEXT:    s_mov_b64 exec, s[68:69]
+; GCN-NEXT:    s_waitcnt expcnt(0)
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def v0
 ; GCN-NEXT:    ;;#ASMEND
@@ -2870,6 +2900,7 @@ define amdgpu_kernel void @no_vgprs_last_sgpr_spill_live_v0(i32 %in) #1 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use s[0:1]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_waitcnt expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use v0
 ; GCN-NEXT:    ;;#ASMEND

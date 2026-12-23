@@ -44,6 +44,7 @@ define amdgpu_kernel void @max_12regs_13a_used(i32 %cond, ptr addrspace(1) %arg,
 ; GFX908-NEXT:    v_accvgpr_write_b32 a7, v4
 ; GFX908-NEXT:    v_accvgpr_write_b32 a6, v3
 ; GFX908-NEXT:    v_accvgpr_write_b32 a5, v2
+; GFX908-NEXT:    s_waitcnt expcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a4, v1
 ; GFX908-NEXT:    v_mov_b32_e32 v1, v0
 ; GFX908-NEXT:    v_mov_b32_e32 v2, v0
@@ -90,6 +91,7 @@ define amdgpu_kernel void @max_12regs_13a_used(i32 %cond, ptr addrspace(1) %arg,
 ; GFX90A-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt expcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a4, v6
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a5, v7
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a6, v8
@@ -127,6 +129,7 @@ define amdgpu_kernel void @max_10_vgprs_used_9a() #1 {
 ; GFX908:       ; %bb.0:
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v0, a0
 ; GFX908-NEXT:    v_accvgpr_read_b32 v1, a1
 ; GFX908-NEXT:    v_accvgpr_read_b32 v2, a2
@@ -137,6 +140,7 @@ define amdgpu_kernel void @max_10_vgprs_used_9a() #1 {
 ; GFX908-NEXT:    ;;#ASMEND
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v5, a2
 ; GFX908-NEXT:    v_accvgpr_read_b32 v4, a1
 ; GFX908-NEXT:    v_accvgpr_write_b32 a4, v3
@@ -145,8 +149,9 @@ define amdgpu_kernel void @max_10_vgprs_used_9a() #1 {
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
+; GFX908-NEXT:    s_waitcnt expcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, v4
-; GFX908-NEXT:    s_nop 1
+; GFX908-NEXT:    s_nop 0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, v5
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
@@ -156,6 +161,7 @@ define amdgpu_kernel void @max_10_vgprs_used_9a() #1 {
 ; GFX90A:       ; %bb.0:
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_read_b32 v0, a0
 ; GFX90A-NEXT:    v_accvgpr_read_b32 v1, a1
 ; GFX90A-NEXT:    v_accvgpr_read_b32 v2, a2
@@ -166,6 +172,7 @@ define amdgpu_kernel void @max_10_vgprs_used_9a() #1 {
 ; GFX90A-NEXT:    ;;#ASMEND
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_read_b32 v5, a3
 ; GFX90A-NEXT:    v_accvgpr_read_b32 v4, a2
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a5, v3
@@ -174,6 +181,7 @@ define amdgpu_kernel void @max_10_vgprs_used_9a() #1 {
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a2, v0
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt expcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a0, v4
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a1, v5
 ; GFX90A-NEXT:    ;;#ASMSTART
@@ -248,6 +256,7 @@ define amdgpu_kernel void @max_32regs_mfma32(ptr addrspace(1) %arg) #3 {
 ; GFX908-NEXT:    v_mov_b32_e32 v3, 1.0
 ; GFX908-NEXT:    ;;#ASMSTART
 ; GFX908-NEXT:    ;;#ASMEND
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_read_b32 v4, a0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a0, 1.0
 ; GFX908-NEXT:    v_accvgpr_write_b32 a1, 2.0
@@ -330,8 +339,10 @@ define amdgpu_kernel void @max_32regs_mfma32(ptr addrspace(1) %arg) #3 {
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a1, 2.0
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a29, v1
 ; GFX90A-NEXT:    v_mov_b32_e32 v1, 0x41f80000
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt expcnt(0)
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a0, 1.0
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a3, 4.0
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a30, v1
@@ -370,8 +381,8 @@ define amdgpu_kernel void @max_6regs_used_8a(ptr addrspace(1) %arg) #4 {
 ; GFX908-NEXT:    ; def a[0:3]
 ; GFX908-NEXT:    ;;#ASMEND
 ; GFX908-NEXT:    s_mov_b32 s8, SCRATCH_RSRC_DWORD0
+; GFX908-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX908-NEXT:    v_accvgpr_write_b32 a4, v1
-; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    global_load_dwordx4 v[0:3], v4, s[2:3]
 ; GFX908-NEXT:    s_mov_b32 s9, SCRATCH_RSRC_DWORD1
 ; GFX908-NEXT:    s_mov_b32 s10, -1
@@ -434,13 +445,13 @@ define amdgpu_kernel void @max_6regs_used_8a(ptr addrspace(1) %arg) #4 {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def a[0:3]
 ; GFX90A-NEXT:    ;;#ASMEND
+; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-NEXT:    buffer_store_dword a0, off, s[8:11], 0 ; 4-byte Folded Spill
 ; GFX90A-NEXT:    s_nop 0
 ; GFX90A-NEXT:    buffer_store_dword a1, off, s[8:11], 0 offset:4 ; 4-byte Folded Spill
 ; GFX90A-NEXT:    buffer_store_dword a2, off, s[8:11], 0 offset:8 ; 4-byte Folded Spill
 ; GFX90A-NEXT:    buffer_store_dword a3, off, s[8:11], 0 offset:12 ; 4-byte Folded Spill
 ; GFX90A-NEXT:    v_lshlrev_b32_e32 v0, 4, v0
-; GFX90A-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX90A-NEXT:    global_load_dwordx4 a[0:3], v0, s[2:3]
 ; GFX90A-NEXT:    v_mov_b32_e32 v2, 1.0
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)

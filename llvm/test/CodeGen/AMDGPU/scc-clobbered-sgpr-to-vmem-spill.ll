@@ -23,6 +23,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:7]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s2, 0
 ; CHECK-NEXT:    v_writelane_b32 v22, s3, 1
 ; CHECK-NEXT:    v_writelane_b32 v22, s4, 2
@@ -33,6 +34,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:11]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s4, 6
 ; CHECK-NEXT:    v_writelane_b32 v22, s5, 7
 ; CHECK-NEXT:    v_writelane_b32 v22, s6, 8
@@ -44,6 +46,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[16:31]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s16, 14
 ; CHECK-NEXT:    v_writelane_b32 v22, s17, 15
 ; CHECK-NEXT:    v_writelane_b32 v22, s18, 16
@@ -66,6 +69,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[16:19]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s16, 30
 ; CHECK-NEXT:    v_writelane_b32 v22, s17, 31
 ; CHECK-NEXT:    v_writelane_b32 v22, s18, 32
@@ -73,6 +77,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[16:23]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s16, 34
 ; CHECK-NEXT:    v_writelane_b32 v22, s17, 35
 ; CHECK-NEXT:    v_writelane_b32 v22, s18, 36
@@ -84,6 +89,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:19]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s4, 42
 ; CHECK-NEXT:    v_writelane_b32 v22, s5, 43
 ; CHECK-NEXT:    v_writelane_b32 v22, s6, 44
@@ -106,6 +112,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[36:39]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s36, 58
 ; CHECK-NEXT:    v_writelane_b32 v22, s37, 59
 ; CHECK-NEXT:    v_writelane_b32 v22, s38, 60
@@ -114,6 +121,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ; def s[36:43]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    ; implicit-def: $vgpr23 : SGPR spill to VGPR lane
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v22, s36, 62
 ; CHECK-NEXT:    v_writelane_b32 v23, s38, 0
 ; CHECK-NEXT:    v_writelane_b32 v23, s39, 1
@@ -131,6 +139,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:7]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v23, s4, 6
 ; CHECK-NEXT:    v_writelane_b32 v23, s5, 7
 ; CHECK-NEXT:    v_writelane_b32 v23, s6, 8
@@ -138,6 +147,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:11]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v23, s4, 10
 ; CHECK-NEXT:    v_writelane_b32 v23, s5, 11
 ; CHECK-NEXT:    v_writelane_b32 v23, s6, 12
@@ -149,6 +159,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:19]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v23, s4, 18
 ; CHECK-NEXT:    v_writelane_b32 v23, s5, 19
 ; CHECK-NEXT:    v_writelane_b32 v23, s6, 20
@@ -164,7 +175,6 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    v_writelane_b32 v23, s16, 30
 ; CHECK-NEXT:    v_writelane_b32 v23, s17, 31
 ; CHECK-NEXT:    v_writelane_b32 v23, s18, 32
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_cmp_lg_u32 s0, 0
 ; CHECK-NEXT:    v_writelane_b32 v23, s19, 33
 ; CHECK-NEXT:    ;;#ASMSTART
@@ -179,6 +189,7 @@ define amdgpu_kernel void @kernel0(ptr addrspace(1) %out, i32 %in) #1 {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; def s[4:19]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_writelane_b32 v23, s4, 34
 ; CHECK-NEXT:    v_writelane_b32 v23, s5, 35
 ; CHECK-NEXT:    v_writelane_b32 v23, s6, 36

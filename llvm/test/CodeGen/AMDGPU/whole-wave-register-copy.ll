@@ -46,6 +46,7 @@ define void @vector_reg_liverange_split() #0 {
 ; GFX90A-NEXT:    v_writelane_b32 v39, s5, 11
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a33, v31
 ; GFX90A-NEXT:    s_mov_b32 s4, 0
+; GFX90A-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX90A-NEXT:    v_writelane_b32 v39, s20, 12
 ; GFX90A-NEXT:  .LBB0_1: ; %loop
 ; GFX90A-NEXT:    ; =>This Inner Loop Header: Depth=1
