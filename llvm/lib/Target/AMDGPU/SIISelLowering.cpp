@@ -21733,6 +21733,14 @@ getPrivateAtomicExpansionKind(const GCNSubtarget &STI) {
 TargetLowering::AtomicExpansionKind
 SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   unsigned AS = RMW->getPointerAddressSpace();
+  // Both buffer pointers become buffer atomics in
+  // AMDGPULowerBufferFatPointers, so they reach the same instructions and
+  // need the same answers here.  Leaving the strided one out wouldn't just
+  // lose the packed floating point forms: an integer operation at system
+  // scope would stay native over an interconnect that can't do it, instead
+  // of expanding to a cmpxchg loop.
+  bool IsBufferPtr = AS == AMDGPUAS::BUFFER_FAT_POINTER ||
+                     AS == AMDGPUAS::BUFFER_STRIDED_POINTER;
   if (AS == AMDGPUAS::PRIVATE_ADDRESS)
     return getPrivateAtomicExpansionKind(*getSubtarget());
 
@@ -21808,8 +21816,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
         return AtomicExpansionKind::CmpXChg;
     }
 
-    if (AMDGPU::isFlatGlobalAddrSpace(AS) ||
-        AS == AMDGPUAS::BUFFER_FAT_POINTER) {
+    if (AMDGPU::isFlatGlobalAddrSpace(AS) || IsBufferPtr) {
       if (Subtarget->hasEmulatedSystemScopeAtomics())
         return atomicSupportedIfLegalIntType(RMW);
 
@@ -21935,7 +21942,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
         // gfx942, gfx12
         if (Subtarget->hasAtomicGlobalPkAddBF16Inst() && isV2BF16(Ty))
           return ReportHWInst(AtomicExpansionKind::None);
-      } else if (AS == AMDGPUAS::BUFFER_FAT_POINTER) {
+      } else if (IsBufferPtr) {
         // gfx90a, gfx942, gfx12
         if (Subtarget->hasAtomicBufferGlobalPkAddF16Insts() && isV2F16(Ty))
           return ReportHWInst(AtomicExpansionKind::None);
@@ -22016,8 +22023,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
           return ReportHWInst(AtomicExpansionKind::None);
         if (Subtarget->hasAtomicFMinFMaxF64FlatInsts() && Ty->isDoubleTy())
           return ReportHWInst(AtomicExpansionKind::None);
-      } else if (AMDGPU::isExtendedGlobalAddrSpace(AS) ||
-                 AS == AMDGPUAS::BUFFER_FAT_POINTER) {
+      } else if (AMDGPU::isExtendedGlobalAddrSpace(AS) || IsBufferPtr) {
         if (Subtarget->hasAtomicFMinFMaxF32GlobalInsts() && Ty->isFloatTy())
           return ReportHWInst(AtomicExpansionKind::None);
         if (Subtarget->hasAtomicFMinFMaxF64GlobalInsts() && Ty->isDoubleTy())

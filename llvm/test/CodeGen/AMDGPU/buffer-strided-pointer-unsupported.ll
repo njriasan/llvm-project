@@ -1,15 +1,15 @@
 ; RUN: split-file %s %t
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/argument.ll 2>&1 | FileCheck %s --check-prefix=CHECK
-; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/atomic.ll 2>&1 | FileCheck %s --check-prefix=CHECK
+; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-ptrtoint.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/phi.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/memcpy.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/mixed-use.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/bad-structured-gep.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 ; RUN: not llc -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-index.ll 2>&1 | FileCheck %s --check-prefix=CHECK
 
-; Non-atomic loads and stores through locally built strided
-; pointers get lowered; the rest should keep saying so instead of
+; Loads, stores and atomics through locally built strided pointers
+; get lowered; the rest should keep saying so instead of
 ; asserting in instruction selection. The mixed case matters as
 ; much as the plain ones, since lowering the load and leaving the
 ; comparison behind would crash just the same.
@@ -22,14 +22,17 @@ define i32 @load_strided(ptr addrspace(9) inreg %p) {
   ret i32 %v
 }
 
-;--- atomic.ll
-define i32 @atomic_strided(ptr addrspace(8) inreg %rsrc, i32 %index) {
+;--- wide-ptrtoint.ll
+define i64 @wide_ptrtoint(ptr addrspace(8) inreg %rsrc, i32 %index) {
   %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
-  %q = call ptr addrspace(9) (ptr addrspace(9), ...) @llvm.structured.gep.p9(ptr addrspace(9) elementtype([0 x target("amdgpu.stridemark")]) %p, i32 %index)
-  %v = atomicrmw add ptr addrspace(9) %q, i32 1 monotonic, align 4
-  ret i32 %v
+  %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
+  %v = load i32, ptr addrspace(9) %q, align 4
+  %n = ptrtoint ptr addrspace(9) %q to i64
+  %e = zext i32 %v to i64
+  %s = add i64 %n, %e
+  ret i64 %s
 }
-declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
+declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
 ;--- phi.ll
 define i32 @phi_strided(ptr addrspace(8) inreg %rsrc, i32 %index, i1 %c) {
