@@ -2050,6 +2050,28 @@ supported for the `amdgcn` target.
   a buffer strided pointer, this means that the base pointer is `align(4)`, that
   the offset is a multiple of 4 bytes, and that the stride is a multiple of 4.
 
+  The backend lowers a non-atomic `load` or `store` whose pointer the
+  function built itself, from one of the two constructions above. A
+  {ref}`strided buffer marker <amdgpu-types-strided-buffer-marker>`
+  `llvm.structured.gep` with an `i32` index adds to the index component,
+  and an ordinary `getelementptr` adds to the offset, in either order. The
+  access becomes a structured buffer instruction with the index in
+  `vindex` and the whole offset in `voffset`, even when the index is zero,
+  because setting `idxen` changes how the bounds check reads the
+  descriptor. The offset wraps on its own and never carries into the
+  index, so an access that runs past the end of a record is out of bounds
+  for that record rather than landing in the next one, subject to the
+  {ref}`out of bounds handling <amdgpu-fat-buffer-oob-handling>` the module
+  asked for. Note that this doesn't relax what `llvm.structured.gep`
+  itself promises about its index being in bounds.
+
+  The rest of the address space isn't implemented yet, and a function that
+  accesses memory through a strided pointer while also doing one of these
+  things gets a diagnostic instead: taking or returning a strided pointer,
+  moving one through memory or an aggregate, joining pointers with a `phi`
+  or `select`, atomics and memory intrinsics, comparisons, and conversions
+  to or from integers.
+
 **VGPR**
 
 : The VGPR address space presents a memory view of the wave's vector registers.
@@ -2415,6 +2437,8 @@ as the pointer operand of a regular memory access instruction or intrinsic.
 Pointers to named barrier objects are intended to be used with dedicated
 intrinsics. Reading from or writing to such pointers is undefined behavior.
 
+(amdgpu-types-strided-buffer-marker)=
+
 #### Strided Buffer Marker (`stridemark`)
 
 The strided buffer marker type `target("amdgpu.stridemark")` is a type used to
@@ -2438,20 +2462,23 @@ Example usage:
 
 ```llvm
 ;; A 2-D array of unknown length and stride.
-%q1 = call ptr addrspace(9) (ptr addrspace(9), ...)
+%q1 = call ptr addrspace(9) (ptr addrspace(9), ...) @llvm.structured.gep.p9
   (ptr addrspace(9) elementtype([0 x target("amdgpu.stridemark") ]) %p,
   i32 %index)
 %q = getelementptr i8, ptr addrspace(9) %q1, i32 %offset
 
 ;; Known bounds on index and offset.
-%y1 = call ptr addrspace(9) (ptr addrspace(9), ...)
+%y1 = call ptr addrspace(9) (ptr addrspace(9), ...) @llvm.structured.gep.p9
   (ptr addrspace(9) elementtype([256 x target("amdgpu.stridemark", 16) ]) %p,
   i32 %index)
-%y = getelementptr ptr addrspace(9) %y1, i32 %offset
+%y = getelementptr i8, ptr addrspace(9) %y1, i32 %offset
 ```
 
-Note that the lowering for these examples is not yet implemented and will
-be added in future changes.
+The backend lowers non-atomic loads and stores through pointers built
+this way, using the index as the `vindex` of a structured buffer
+instruction. The stride parameter doesn't change that lowering: the
+descriptor carries the same stride, and the instruction reads it from
+there, so a stride of zero still gets an index field.
 
 ### LLVM IR Intrinsics
 
