@@ -219,6 +219,95 @@ entry:
 declare i32 @llvm.amdgcn.workitem.id.x()
 
 !0 = !{}
+
+define i32 @raw_buffer_add_in_bounds(i32 %v, ptr addrspace(8) inreg %rsrc, i32 inreg %off) {
+; IR-ITER-LABEL: define i32 @raw_buffer_add_in_bounds(
+; IR-ITER-SAME: i32 [[V:%.*]], ptr addrspace(8) inreg [[RSRC:%.*]], i32 inreg [[OFF:%.*]]) {
+; IR-ITER-NEXT:    [[TMP1:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
+; IR-ITER-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
+; IR-ITER-NEXT:    [[TMP3:%.*]] = lshr i64 [[TMP1]], 32
+; IR-ITER-NEXT:    [[TMP4:%.*]] = trunc i64 [[TMP3]] to i32
+; IR-ITER-NEXT:    [[TMP5:%.*]] = call i32 @llvm.amdgcn.mbcnt.lo(i32 [[TMP2]], i32 0)
+; IR-ITER-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.mbcnt.hi(i32 [[TMP4]], i32 [[TMP5]])
+; IR-ITER-NEXT:    [[TMP7:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
+; IR-ITER-NEXT:    br label %[[COMPUTELOOP:.*]]
+; IR-ITER:       [[BB8:.*]]:
+; IR-ITER-NEXT:    [[TMP9:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[TMP18:%.*]], ptr addrspace(8) [[RSRC]], i32 0, i32 [[OFF]], i32 0), !amdgpu.in.bounds [[META0]]
+; IR-ITER-NEXT:    br label %[[BB10:.*]]
+; IR-ITER:       [[BB10]]:
+; IR-ITER-NEXT:    [[TMP11:%.*]] = phi i32 [ poison, %[[COMPUTEEND:.*]] ], [ [[TMP9]], %[[BB8]] ]
+; IR-ITER-NEXT:    [[TMP12:%.*]] = call i32 @llvm.amdgcn.readfirstlane.i32(i32 [[TMP11]])
+; IR-ITER-NEXT:    [[TMP13:%.*]] = add i32 [[TMP12]], [[TMP17:%.*]]
+; IR-ITER-NEXT:    ret i32 [[TMP13]]
+; IR-ITER:       [[COMPUTELOOP]]:
+; IR-ITER-NEXT:    [[ACCUMULATOR:%.*]] = phi i32 [ 0, [[TMP0:%.*]] ], [ [[TMP18]], %[[COMPUTELOOP]] ]
+; IR-ITER-NEXT:    [[OLDVALUEPHI:%.*]] = phi i32 [ poison, [[TMP0]] ], [ [[TMP17]], %[[COMPUTELOOP]] ]
+; IR-ITER-NEXT:    [[ACTIVEBITS:%.*]] = phi i64 [ [[TMP7]], [[TMP0]] ], [ [[TMP21:%.*]], %[[COMPUTELOOP]] ]
+; IR-ITER-NEXT:    [[TMP14:%.*]] = call i64 @llvm.cttz.i64(i64 [[ACTIVEBITS]], i1 true)
+; IR-ITER-NEXT:    [[TMP15:%.*]] = trunc i64 [[TMP14]] to i32
+; IR-ITER-NEXT:    [[TMP16:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[V]], i32 [[TMP15]])
+; IR-ITER-NEXT:    [[TMP17]] = call i32 @llvm.amdgcn.writelane.i32(i32 [[ACCUMULATOR]], i32 [[TMP15]], i32 [[OLDVALUEPHI]])
+; IR-ITER-NEXT:    [[TMP18]] = add i32 [[ACCUMULATOR]], [[TMP16]]
+; IR-ITER-NEXT:    [[TMP19:%.*]] = shl i64 1, [[TMP14]]
+; IR-ITER-NEXT:    [[TMP20:%.*]] = xor i64 [[TMP19]], -1
+; IR-ITER-NEXT:    [[TMP21]] = and i64 [[ACTIVEBITS]], [[TMP20]]
+; IR-ITER-NEXT:    [[TMP22:%.*]] = icmp eq i64 [[TMP21]], 0
+; IR-ITER-NEXT:    br i1 [[TMP22]], label %[[COMPUTEEND]], label %[[COMPUTELOOP]]
+; IR-ITER:       [[COMPUTEEND]]:
+; IR-ITER-NEXT:    [[TMP23:%.*]] = icmp eq i32 [[TMP6]], 0
+; IR-ITER-NEXT:    br i1 [[TMP23]], label %[[BB8]], label %[[BB10]]
+;
+; IR-DPP-LABEL: define i32 @raw_buffer_add_in_bounds(
+; IR-DPP-SAME: i32 [[V:%.*]], ptr addrspace(8) inreg [[RSRC:%.*]], i32 inreg [[OFF:%.*]]) {
+; IR-DPP-NEXT:    [[TMP1:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
+; IR-DPP-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
+; IR-DPP-NEXT:    [[TMP3:%.*]] = lshr i64 [[TMP1]], 32
+; IR-DPP-NEXT:    [[TMP4:%.*]] = trunc i64 [[TMP3]] to i32
+; IR-DPP-NEXT:    [[TMP5:%.*]] = call i32 @llvm.amdgcn.mbcnt.lo(i32 [[TMP2]], i32 0)
+; IR-DPP-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.mbcnt.hi(i32 [[TMP4]], i32 [[TMP5]])
+; IR-DPP-NEXT:    [[TMP7:%.*]] = call i32 @llvm.amdgcn.set.inactive.i32(i32 [[V]], i32 0)
+; IR-DPP-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP7]], i32 273, i32 15, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP9:%.*]] = add i32 [[TMP7]], [[TMP8]]
+; IR-DPP-NEXT:    [[TMP10:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP9]], i32 274, i32 15, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP11:%.*]] = add i32 [[TMP9]], [[TMP10]]
+; IR-DPP-NEXT:    [[TMP12:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP11]], i32 276, i32 15, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP13:%.*]] = add i32 [[TMP11]], [[TMP12]]
+; IR-DPP-NEXT:    [[TMP14:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP13]], i32 280, i32 15, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP15:%.*]] = add i32 [[TMP13]], [[TMP14]]
+; IR-DPP-NEXT:    [[TMP16:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP15]], i32 322, i32 10, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP17:%.*]] = add i32 [[TMP15]], [[TMP16]]
+; IR-DPP-NEXT:    [[TMP18:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP17]], i32 323, i32 12, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP19:%.*]] = add i32 [[TMP17]], [[TMP18]]
+; IR-DPP-NEXT:    [[TMP20:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 0, i32 [[TMP19]], i32 312, i32 15, i32 15, i1 false)
+; IR-DPP-NEXT:    [[TMP21:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[TMP19]], i32 63)
+; IR-DPP-NEXT:    [[TMP22:%.*]] = call i32 @llvm.amdgcn.strict.wwm.i32(i32 [[TMP21]])
+; IR-DPP-NEXT:    [[TMP23:%.*]] = icmp eq i32 [[TMP6]], 0
+; IR-DPP-NEXT:    br i1 [[TMP23]], label %[[BB24:.*]], label %[[BB26:.*]]
+; IR-DPP:       [[BB24]]:
+; IR-DPP-NEXT:    [[TMP25:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[TMP22]], ptr addrspace(8) [[RSRC]], i32 0, i32 [[OFF]], i32 0), !amdgpu.in.bounds [[META0]]
+; IR-DPP-NEXT:    br label %[[BB26]]
+; IR-DPP:       [[BB26]]:
+; IR-DPP-NEXT:    [[TMP27:%.*]] = phi i32 [ poison, [[TMP0:%.*]] ], [ [[TMP25]], %[[BB24]] ]
+; IR-DPP-NEXT:    [[TMP28:%.*]] = call i32 @llvm.amdgcn.readfirstlane.i32(i32 [[TMP27]])
+; IR-DPP-NEXT:    [[TMP29:%.*]] = call i32 @llvm.amdgcn.strict.wwm.i32(i32 [[TMP20]])
+; IR-DPP-NEXT:    [[TMP30:%.*]] = add i32 [[TMP28]], [[TMP29]]
+; IR-DPP-NEXT:    ret i32 [[TMP30]]
+;
+  %x = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 %v, ptr addrspace(8) %rsrc, i32 0, i32 %off, i32 0), !amdgpu.in.bounds !{}
+  ret i32 %x
+}
+
+define i32 @raw_buffer_add_unknown(i32 %v, ptr addrspace(8) inreg %rsrc, i32 inreg %off) {
+; IR-LABEL: define i32 @raw_buffer_add_unknown(
+; IR-SAME: i32 [[V:%.*]], ptr addrspace(8) inreg [[RSRC:%.*]], i32 inreg [[OFF:%.*]]) {
+; IR-NEXT:    [[X:%.*]] = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 [[V]], ptr addrspace(8) [[RSRC]], i32 0, i32 [[OFF]], i32 0)
+; IR-NEXT:    ret i32 [[X]]
+;
+  %x = call i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32 %v, ptr addrspace(8) %rsrc, i32 0, i32 %off, i32 0)
+  ret i32 %x
+}
+
+declare i32 @llvm.amdgcn.raw.ptr.buffer.atomic.add.i32(i32, ptr addrspace(8), i32, i32, i32)
 ;.
 ; IR-ITER: [[META0]] = !{}
 ;.
