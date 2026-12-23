@@ -275,6 +275,7 @@ define amdgpu_kernel void @test_call_void_func_void_mayclobber_v31(ptr addrspace
 ; FLATSCR-NEXT:    v_mov_b32_e32 v40, v31
 ; FLATSCR-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; FLATSCR-NEXT:    v_mov_b32_e32 v31, v40
+; FLATSCR-NEXT:    s_nop 1
 ; FLATSCR-NEXT:    ;;#ASMSTART
 ; FLATSCR-NEXT:    ; use v31
 ; FLATSCR-NEXT:    ;;#ASMEND
@@ -345,6 +346,7 @@ define amdgpu_kernel void @test_call_void_func_void_preserves_v40(ptr addrspace(
 ; FLATSCR-NEXT:    ; def v40
 ; FLATSCR-NEXT:    ;;#ASMEND
 ; FLATSCR-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; FLATSCR-NEXT:    s_nop 0
 ; FLATSCR-NEXT:    ;;#ASMSTART
 ; FLATSCR-NEXT:    ; use v40
 ; FLATSCR-NEXT:    ;;#ASMEND
@@ -545,50 +547,6 @@ define amdgpu_kernel void @callee_saved_sgpr_kernel() #2 {
 
 ; First call preserved VGPR is used so it can't be used for SGPR spills.
 define void @callee_saved_sgpr_vgpr_func() #2 {
-; MUBUF-LABEL: callee_saved_sgpr_vgpr_func:
-; MUBUF:       ; %bb.0:
-; MUBUF-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; MUBUF-NEXT:    s_mov_b32 s4, s33
-; MUBUF-NEXT:    s_mov_b32 s33, s32
-; MUBUF-NEXT:    s_or_saveexec_b64 s[6:7], -1
-; MUBUF-NEXT:    buffer_store_dword v41, off, s[0:3], s33 offset:4 ; 4-byte Folded Spill
-; MUBUF-NEXT:    s_mov_b64 exec, s[6:7]
-; MUBUF-NEXT:    v_writelane_b32 v41, s4, 3
-; MUBUF-NEXT:    s_addk_i32 s32, 0x400
-; MUBUF-NEXT:    buffer_store_dword v40, off, s[0:3], s33 ; 4-byte Folded Spill
-; MUBUF-NEXT:    v_writelane_b32 v41, s34, 0
-; MUBUF-NEXT:    v_writelane_b32 v41, s30, 1
-; MUBUF-NEXT:    v_writelane_b32 v41, s31, 2
-; MUBUF-NEXT:    ;;#ASMSTART
-; MUBUF-NEXT:    ; def s40
-; MUBUF-NEXT:    ;;#ASMEND
-; MUBUF-NEXT:    s_getpc_b64 s[4:5]
-; MUBUF-NEXT:    s_add_u32 s4, s4, external_void_func_void@rel32@lo+4
-; MUBUF-NEXT:    s_addc_u32 s5, s5, external_void_func_void@rel32@hi+12
-; MUBUF-NEXT:    s_mov_b32 s34, s40
-; MUBUF-NEXT:    ;;#ASMSTART
-; MUBUF-NEXT:    ; def v40
-; MUBUF-NEXT:    ;;#ASMEND
-; MUBUF-NEXT:    s_swappc_b64 s[30:31], s[4:5]
-; MUBUF-NEXT:    ;;#ASMSTART
-; MUBUF-NEXT:    ; use s34
-; MUBUF-NEXT:    ;;#ASMEND
-; MUBUF-NEXT:    ;;#ASMSTART
-; MUBUF-NEXT:    ; use v40
-; MUBUF-NEXT:    ;;#ASMEND
-; MUBUF-NEXT:    buffer_load_dword v40, off, s[0:3], s33 ; 4-byte Folded Reload
-; MUBUF-NEXT:    v_readlane_b32 s30, v41, 1
-; MUBUF-NEXT:    v_readlane_b32 s31, v41, 2
-; MUBUF-NEXT:    v_readlane_b32 s34, v41, 0
-; MUBUF-NEXT:    s_mov_b32 s32, s33
-; MUBUF-NEXT:    v_readlane_b32 s4, v41, 3
-; MUBUF-NEXT:    s_or_saveexec_b64 s[6:7], -1
-; MUBUF-NEXT:    buffer_load_dword v41, off, s[0:3], s33 offset:4 ; 4-byte Folded Reload
-; MUBUF-NEXT:    s_mov_b64 exec, s[6:7]
-; MUBUF-NEXT:    s_mov_b32 s33, s4
-; MUBUF-NEXT:    s_waitcnt vmcnt(0)
-; MUBUF-NEXT:    s_setpc_b64 s[30:31]
-;
 ; FLATSCR-LABEL: callee_saved_sgpr_vgpr_func:
 ; FLATSCR:       ; %bb.0:
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
@@ -617,6 +575,7 @@ define void @callee_saved_sgpr_vgpr_func() #2 {
 ; FLATSCR-NEXT:    ;;#ASMSTART
 ; FLATSCR-NEXT:    ; use s34
 ; FLATSCR-NEXT:    ;;#ASMEND
+; FLATSCR-NEXT:    s_nop 0
 ; FLATSCR-NEXT:    ;;#ASMSTART
 ; FLATSCR-NEXT:    ; use v40
 ; FLATSCR-NEXT:    ;;#ASMEND
@@ -661,6 +620,7 @@ define amdgpu_kernel void @callee_saved_sgpr_vgpr_kernel() #2 {
 ; FLATSCR-NEXT:    ;;#ASMSTART
 ; FLATSCR-NEXT:    ; use s33
 ; FLATSCR-NEXT:    ;;#ASMEND
+; FLATSCR-NEXT:    s_nop 0
 ; FLATSCR-NEXT:    ;;#ASMSTART
 ; FLATSCR-NEXT:    ; use v40
 ; FLATSCR-NEXT:    ;;#ASMEND

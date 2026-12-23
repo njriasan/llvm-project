@@ -2518,19 +2518,30 @@ define amdgpu_kernel void @store_literal_imm_f64(ptr addrspace(1) %out) {
 }
 
 define amdgpu_vs void @literal_folding(float %arg) {
-; GCN-LABEL: literal_folding:
-; GCN:       ; %bb.0: ; %main_body
-; GCN-NEXT:    v_mul_f32_e32 v1, 0x3f4353f8, v0
-; GCN-NEXT:    v_mul_f32_e32 v0, 0xbf4353f8, v0
-; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; use v1, v0
-; GCN-NEXT:    ;;#ASMEND
-; GCN-NEXT:    s_endpgm
+; SI-LABEL: literal_folding:
+; SI:       ; %bb.0: ; %main_body
+; SI-NEXT:    v_mul_f32_e32 v1, 0x3f4353f8, v0
+; SI-NEXT:    v_mul_f32_e32 v0, 0xbf4353f8, v0
+; SI-NEXT:    ;;#ASMSTART
+; SI-NEXT:    ; use v1, v0
+; SI-NEXT:    ;;#ASMEND
+; SI-NEXT:    s_endpgm
+;
+; VI-LABEL: literal_folding:
+; VI:       ; %bb.0: ; %main_body
+; VI-NEXT:    v_mul_f32_e32 v1, 0x3f4353f8, v0
+; VI-NEXT:    v_mul_f32_e32 v0, 0xbf4353f8, v0
+; VI-NEXT:    s_nop 1
+; VI-NEXT:    ;;#ASMSTART
+; VI-NEXT:    ; use v1, v0
+; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_endpgm
 ;
 ; GFX942-LABEL: literal_folding:
 ; GFX942:       ; %bb.0: ; %main_body
 ; GFX942-NEXT:    v_mul_f32_e32 v1, 0x3f4353f8, v0
 ; GFX942-NEXT:    v_mul_f32_e32 v0, 0xbf4353f8, v0
+; GFX942-NEXT:    s_nop 1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use v1, v0
 ; GFX942-NEXT:    ;;#ASMEND

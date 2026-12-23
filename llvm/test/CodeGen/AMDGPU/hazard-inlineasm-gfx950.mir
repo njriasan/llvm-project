@@ -17,7 +17,7 @@ body: |
     ; CHECK: liveins: $vgpr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: $vgpr1 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
-    ; CHECK-NEXT: S_NOP 0
+    ; CHECK-NEXT: S_NOP 1
     ; CHECK-NEXT: INLINEASM &"; use $0", sideeffect attdialect, reguse:VGPR_32, $vgpr1
     ; CHECK-NEXT: S_ENDPGM 0
     $vgpr1 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
@@ -49,6 +49,7 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: $vgpr1 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr2 = V_MOV_B32_e32 0, implicit $exec
+    ; CHECK-NEXT: S_NOP 0
     ; CHECK-NEXT: INLINEASM &"; use $0", sideeffect attdialect, reguse:VGPR_32, $vgpr1
     ; CHECK-NEXT: S_ENDPGM 0
     $vgpr1 = V_RCP_F32_e32 $vgpr0, implicit $mode, implicit $exec
@@ -214,7 +215,7 @@ body: |
     ; CHECK: liveins: $vgpr0, $vgpr1
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: $vgpr0 = V_MOV_B32_sdwa 0, $vgpr1, 0, 5, 2, 5, implicit $vgpr0(tied-def 0), implicit $exec
-    ; CHECK-NEXT: S_NOP 0
+    ; CHECK-NEXT: S_NOP 1
     ; CHECK-NEXT: INLINEASM &"; use $0", sideeffect attdialect, reguse:VGPR_32, $vgpr0
     ; CHECK-NEXT: S_ENDPGM 0
     $vgpr0 = V_MOV_B32_sdwa 0, $vgpr1, 0, 5, 2, 5, implicit $vgpr0(tied-def 0), implicit $exec
@@ -234,7 +235,7 @@ body: |
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   liveins: $vgpr1
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   S_NOP 0
+  ; CHECK-NEXT:   S_NOP 1
   ; CHECK-NEXT:   INLINEASM &"; use $0", sideeffect attdialect, reguse:VGPR_32, $vgpr1
   ; CHECK-NEXT:   S_ENDPGM 0
   bb.0:

@@ -248,7 +248,7 @@ entry:
 ; CHECK-NEXT: s_waitcnt
 ; CHECK-NEXT: buffer_load_ubyte v1
 ; CHECK-NEXT: s_waitcnt
-; CHECK-NEXT: ASMSTART
+; CHECK: ASMSTART
 define amdgpu_kernel void @i1_input_phys_vgpr_x2() {
 entry:
   %val0 = load volatile i1, ptr addrspace(1) poison
