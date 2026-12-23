@@ -191,6 +191,10 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
     return;
   case AMDGPUAS::GLOBAL_ADDRESS:
   case AMDGPUAS::LOCAL_ADDRESS:
+  // Fat pointers only become buffer intrinsics much later, well after this
+  // pass, so address space 7 has to be recognized here or a uniform atomic
+  // never folds.
+  case AMDGPUAS::BUFFER_FAT_POINTER:
     break;
   }
 
