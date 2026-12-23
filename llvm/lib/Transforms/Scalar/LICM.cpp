@@ -165,6 +165,9 @@ static void eraseInstruction(Instruction &I, const LICMDependencies &Deps);
 static void moveInstructionBefore(Instruction &I, BasicBlock::iterator Dest,
                                   const LICMDependencies &Deps);
 
+static void collectAnchoredInstructions(
+    ArrayRef<Instruction *> Anchors, Loop *L,
+    SmallPtrSetImpl<const Instruction *> &Anchored);
 static void foreachMemoryAccess(MemorySSA *MSSA, Loop *L,
                                 function_ref<void(Instruction *)> Fn);
 using PointersAndHasReadsOutsideSet =
@@ -175,7 +178,7 @@ static SmallVector<PointersAndHasReadsOutsideSet, 0> collectPromotionCandidates(
 
 namespace {
 struct LoopInvariantCodeMotion {
-  bool runOnLoop(Loop *L, const LICMDependencies &Deps,
+  bool runOnLoop(Loop *L, LICMDependencies &Deps,
                  bool LoopNestMode = false);
 
   LoopInvariantCodeMotion(const ScalarOptions &Opts, const LICMOptions &LO)
@@ -370,10 +373,50 @@ llvm::SinkAndHoistLICMFlags::SinkAndHoistLICMFlags(
       }
 }
 
+/// Fill \p Anchored with \p Anchors and with every instruction in \p L that
+/// produces one of their operands, directly or transitively.
+///
+/// A value-consuming instruction cannot keep its producer in a loop on its
+/// own, because LICM examines the producer itself. Starting from the
+/// anchors and walking operands once gives LICM the whole set up front;
+/// asking the same question for each hoist candidate would walk a use graph
+/// per candidate.
+///
+/// The walk stops at PHI nodes and at values defined outside \p L. A PHI is
+/// the loop's boundary: following one would pull the recurrence that feeds
+/// it, and usually most of the loop, into the set, while LICM cannot hoist
+/// the PHI anyway. Everything else in the loop is included, loads and calls
+/// among them, and so is a value that other, unanchored code also uses.
+/// Stopping at a shared value would let exactly the common part of a chain
+/// hoist, which is what an anchor exists to prevent; the cost is that the
+/// other users keep using an in-loop value.
+///
+/// Anchors in a subloop count, because \p L contains them. That is what
+/// keeps a producer in an outer loop when the anchor that needs it sits in
+/// an inner one: the inner loop's own closure stops at that producer, since
+/// it is defined outside the inner loop, and the outer loop's includes it.
+static void collectAnchoredInstructions(
+    ArrayRef<Instruction *> Anchors, Loop *L,
+    SmallPtrSetImpl<const Instruction *> &Anchored) {
+  SmallVector<Instruction *, 8> Worklist(Anchors);
+  for (Instruction *Anchor : Anchors)
+    Anchored.insert(Anchor);
+  while (!Worklist.empty()) {
+    Instruction *I = Worklist.pop_back_val();
+    for (Value *Op : I->operand_values()) {
+      auto *Producer = dyn_cast<Instruction>(Op);
+      if (!Producer || isa<PHINode>(Producer) || !L->contains(Producer))
+        continue;
+      if (Anchored.insert(Producer).second)
+        Worklist.push_back(Producer);
+    }
+  }
+}
+
 /// Hoist expressions out of the specified loop. Note, alias info for inner
 /// loop is not preserved so it is not a good idea to run LICM multiple
 /// times on one loop.
-bool LoopInvariantCodeMotion::runOnLoop(Loop *L, const LICMDependencies &Deps,
+bool LoopInvariantCodeMotion::runOnLoop(Loop *L, LICMDependencies &Deps,
                                         bool LoopNestMode) {
   bool Changed = false;
 
@@ -399,17 +442,26 @@ bool LoopInvariantCodeMotion::runOnLoop(Loop *L, const LICMDependencies &Deps,
   // AA metadata declared to be local to each iteration cannot be used to infer
   // alias information when promoting stores.
   SmallPtrSet<const MDNode *, 4> LoopLocalAliasScopes;
+  SmallVector<Instruction *, 4> Anchors;
 
   for (BasicBlock *BB : L->getBlocks()) {
     for (Instruction &I : *BB) {
       using namespace PatternMatch;
       HasCoroSuspendInst |= match(&I, m_Intrinsic<Intrinsic::coro_suspend>());
 
+      // Only an intrinsic can be an anchor, so a loop without one never
+      // reaches the target query, let alone the closure.
+      if (auto *II = dyn_cast<IntrinsicInst>(&I);
+          II && Deps.TTI.anchorsOperandsInLoop(*II))
+        Anchors.push_back(&I);
+
       if (auto *Decl = dyn_cast<NoAliasScopeDeclInst>(&I))
         for (const MDOperand &Op : Decl->getScopeList()->operands())
           LoopLocalAliasScopes.insert(cast<MDNode>(Op.get()));
     }
   }
+  if (!Anchors.empty())
+    collectAnchoredInstructions(Anchors, L, Deps.AnchoredInstructions);
 
   MemorySSA *MSSA = Deps.MSSAU.getMemorySSA();
   SinkAndHoistLICMFlags Flags(LicmMssaOptCap, LicmMssaNoAccForPromotionCap,
@@ -564,7 +616,8 @@ bool llvm::sinkRegion(DomTreeNode *N, const LICMDependencies &Deps,
       //
       bool FoldableInLoop = false;
       bool LoopNestMode = OutermostLoop != nullptr;
-      if (!I.mayHaveSideEffects() &&
+      if (!Deps.AnchoredInstructions.contains(&I) &&
+          !I.mayHaveSideEffects() &&
           isNotUsedOrFoldableInLoop(I, LoopNestMode ? OutermostLoop : CurLoop,
                                     &Deps.SafetyInfo, &Deps.TTI, FoldableInLoop,
                                     LoopNestMode) &&
@@ -624,6 +677,17 @@ bool llvm::hoistRegion(DomTreeNode *N, const LICMDependencies &Deps,
       continue;
 
     for (Instruction &I : llvm::make_early_inc_range(*BB)) {
+      // An anchored instruction stays where it is. Skipping it here covers
+      // every transform below, not just the plain hoist: the reciprocal,
+      // insertelement and reassociation forms would each rebuild part of the
+      // chain in the preheader and erase the in-loop original. They cannot
+      // reach an anchored instruction through an unanchored one either,
+      // because each of them needs the inner instruction to have one use
+      // (which makes the outer one anchored too) or, for a shared
+      // floating-point operand, leaves the inner instruction in place.
+      if (Deps.AnchoredInstructions.contains(&I))
+        continue;
+
       // Try hoisting the instruction out to the preheader.  We can only do
       // this if all of the operands of the instruction are loop invariant and
       // if it is safe to hoist the instruction.
@@ -1848,6 +1912,15 @@ bool llvm::promoteLoopAccessesToScalars(
       LoopUses.push_back(UI);
     }
   }
+
+  // Promotion deletes the in-loop accesses and rebuilds the value from a
+  // load in the preheader, so it would defeat an anchor on a load just as
+  // surely as hoisting the load would. The whole location has to stay,
+  // because the accesses are rewritten together.
+  if (llvm::any_of(LoopUses, [&](Instruction *I) {
+        return Deps.AnchoredInstructions.contains(I);
+      }))
+    return false;
 
   // If we found both an unordered atomic instruction and a non-atomic memory
   // access, bail.  We can't blindly promote non-atomic to atomic since we

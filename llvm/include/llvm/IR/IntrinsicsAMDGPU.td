@@ -2410,9 +2410,9 @@ def int_amdgcn_ds_gws_sema_release_all :
 // The side effect is deliberately only an optimization barrier. It does not
 // synchronize memory, wait on a hardware counter, or keep a loop-invariant
 // producer of the operand inside the loop; that producer may still be
-// hoisted, just as it may be hoisted above an empty asm pin. If the producer
-// itself has to stay in the loop, pin a value that is genuinely
-// loop-variant or give the producer its own ordering dependency.
+// hoisted, just as it may be hoisted above an empty asm pin. Use
+// llvm.amdgcn.opaque.anchored.copy when the producer chain itself has to
+// stay in the loop.
 //
 // The backend selects this to a side-effecting, non-rematerializable pseudo
 // instruction whose operands are tied, exactly as the input and output of
@@ -2428,6 +2428,46 @@ def int_amdgcn_ds_gws_sema_release_all :
 // them; a buffer pointer, for instance, has to be bitcast to <4 x i32>
 // first.
 def int_amdgcn_opaque_copy : Intrinsic<[llvm_any_ty],
+  [LLVMMatchType<0>],
+  [IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]
+>;
+
+// Like llvm.amdgcn.opaque.copy, but LICM and machine LICM also leave the
+// instructions that produce the operand in the loop that contains the copy.
+//
+// A copy cannot do this by itself, however opaque it is: LICM examines a
+// producer on its own, and a pure invariant instruction is hoistable no
+// matter who uses it. These two passes therefore look for anchors
+// explicitly, through TargetTransformInfo::anchorsOperandsInLoop and
+// TargetInstrInfo::anchorsOperandsInLoop, and refuse every hoist they would
+// otherwise make from the transitive in-loop operand closure. That closure
+// stops at PHI nodes and at values defined outside the loop being
+// processed. It includes loads, calls, and values that unanchored code also
+// uses, so anchoring a value that was loaded keeps the load in the loop,
+// and anchoring one user of a shared computation keeps that computation in
+// the loop for its other users too. An anchor in an inner loop keeps a
+// producer in an outer loop from leaving the outer loop, because the anchor
+// is inside that loop as well.
+//
+// The promise ends there, and it is not a promise that nothing will ever
+// move the chain. Loop rotation hoists invariant instructions out of a
+// header it is duplicating, and loop simplification does the same for some
+// exiting blocks, so an anchor does not hold a chain that sits in either
+// place. Redundancy elimination can still replace an in-loop producer with
+// an identical value that dominates the loop, GVN can still rewrite an
+// invariant load, loop strength reduction can still rebuild an
+// induction-variable expression from a preheader start value, and
+// instruction selection can still fold a producer into its use. Unrolling,
+// peeling, unswitching and jump threading can all clone the chain, anchors
+// included. The schedulers stay inside a block, so they do not move a
+// producer across a loop boundary.
+//
+// Everything else matches opaque.copy: the side effect, the per-lane copy,
+// the accepted types, and the tied pseudo instruction that expands to a
+// COPY after register allocation. The two intrinsics stay separate because
+// quietly making the existing copy strand shared computations would change
+// what its users already get.
+def int_amdgcn_opaque_anchored_copy : Intrinsic<[llvm_any_ty],
   [LLVMMatchType<0>],
   [IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]
 >;

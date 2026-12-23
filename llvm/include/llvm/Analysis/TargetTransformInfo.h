@@ -1080,6 +1080,18 @@ public:
   /// then/else to before if.
   LLVM_ABI bool isProfitableToHoist(Instruction *I) const;
 
+  /// Return true if \p I asks LICM to keep the instructions that produce
+  /// its operands in the loop that contains \p I.
+  ///
+  /// LICM honors this by computing, once for a loop that contains such an
+  /// intrinsic, the transitive in-loop operand closure of every anchor in
+  /// the loop. The closure stops at PHI nodes and at values defined outside
+  /// the loop. LICM then neither hoists, sinks, nor promotes an instruction
+  /// in that set. The intrinsic itself still has to prevent its own motion,
+  /// for example with an unmodeled side effect, and no pass other than LICM
+  /// is bound by this query.
+  LLVM_ABI bool anchorsOperandsInLoop(const IntrinsicInst &I) const;
+
   LLVM_ABI bool useAA() const;
 
   /// Return true if this type is legal.

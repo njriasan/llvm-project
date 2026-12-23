@@ -611,6 +611,11 @@ bool TargetTransformInfo::isProfitableToHoist(Instruction *I) const {
   return TTIImpl->isProfitableToHoist(I);
 }
 
+bool TargetTransformInfo::anchorsOperandsInLoop(
+    const IntrinsicInst &I) const {
+  return TTIImpl->anchorsOperandsInLoop(I);
+}
+
 bool TargetTransformInfo::useAA() const { return TTIImpl->useAA(); }
 
 bool TargetTransformInfo::isTypeLegal(Type *Ty) const {
