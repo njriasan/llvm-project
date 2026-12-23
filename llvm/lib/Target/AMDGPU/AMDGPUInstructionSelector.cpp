@@ -98,7 +98,10 @@ bool AMDGPUInstructionSelector::constrainCopyLikeIntrin(MachineInstr &MI,
                                                         unsigned NewOpc) const {
   MI.setDesc(TII.get(NewOpc));
   MI.removeOperand(1); // Remove intrinsic ID.
-  MI.addOperand(*MF, MachineOperand::CreateReg(AMDGPU::EXEC, false, true));
+  // ARITH_FENCE is a target-independent meta instruction and doesn't use
+  // EXEC; the AMDGPU copy-like pseudos do.
+  if (is_contained(MI.getDesc().implicit_uses(), AMDGPU::EXEC))
+    MI.addOperand(*MF, MachineOperand::CreateReg(AMDGPU::EXEC, false, true));
 
   Register DstReg = MI.getOperand(0).getReg();
   Register SrcReg = MI.getOperand(1).getReg();
@@ -1270,6 +1273,11 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC(MachineInstr &I) const {
   }
   case Intrinsic::amdgcn_interp_p1_f16:
     return selectInterpP1F16(I);
+  case Intrinsic::arithmetic_fence:
+    // SelectionDAG has always selected this to the tied ARITH_FENCE pseudo,
+    // but GlobalISel had no rules for it at all, so enabling the Clang
+    // builtin would otherwise have made -global-isel crash on it.
+    return constrainCopyLikeIntrin(I, AMDGPU::ARITH_FENCE);
   case Intrinsic::amdgcn_wqm:
     return constrainCopyLikeIntrin(I, AMDGPU::WQM);
   case Intrinsic::amdgcn_softwqm:

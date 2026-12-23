@@ -1744,6 +1744,17 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
 
+- `__arithmetic_fence` and `-fprotect-parens` are now supported. The backend
+  already lowered the intrinsic in SelectionDAG, but Clang rejected both
+  spellings for AMDGPU, GlobalISel had no rules for the intrinsic at all, and
+  a uniform fenced value produced an illegal VGPR to SGPR copy on targets
+  without scalar floating point.
+- Added `__builtin_amdgcn_s_wait_loadcnt`, `_storecnt`, `_dscnt`, `_kmcnt`,
+  `_samplecnt`, `_bvhcnt`, and `_expcnt` for the gfx12 wait instructions. The
+  intrinsics already existed, so kernels no longer need inline assembly that
+  the waitcnt pass can't see. Each builtin requires the same features as the
+  instruction it emits, which keeps the graphics counters off gfx1250.
+
 - Removed support for the `r600` target (TeraScale GPUs), including the
   `__R600__` predefined macro and the `__builtin_r600_*` builtins.
 

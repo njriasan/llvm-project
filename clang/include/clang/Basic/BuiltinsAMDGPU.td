@@ -800,6 +800,20 @@ def __builtin_amdgcn_cvt_scalef32_2xpk16_bf6_f32 : AMDGPUBuiltin<"_ExtVector<6, 
 // GFX12+ only builtins.
 //===----------------------------------------------------------------------===//
 
+// The gfx12 counters each have their own wait instruction, and until now
+// none of them was reachable from C: kernels that needed one wrote inline
+// assembly, which the waitcnt pass can't see or merge. The argument is the
+// count to wait until, so 0 drains the counter. Feature requirements follow
+// the instruction predicates, which is why the graphics counters aren't
+// available on gfx1250 while the compute ones are.
+def __builtin_amdgcn_s_wait_loadcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts">;
+def __builtin_amdgcn_s_wait_storecnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts">;
+def __builtin_amdgcn_s_wait_dscnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts">;
+def __builtin_amdgcn_s_wait_kmcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts">;
+def __builtin_amdgcn_s_wait_samplecnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts,image-insts">;
+def __builtin_amdgcn_s_wait_bvhcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts,image-insts,(bvh-ray-tracing-insts|bvh-dual-bvh-8-insts)">;
+def __builtin_amdgcn_s_wait_expcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [], "gfx12-insts,export-insts">;
+
 def __builtin_amdgcn_s_sleep_var : AMDGPUBuiltin<"void(unsigned int)", [], "gfx12-insts">;
 def __builtin_amdgcn_permlane16_var : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx12-insts">;
 def __builtin_amdgcn_permlanex16_var : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx12-insts">;

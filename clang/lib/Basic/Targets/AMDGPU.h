@@ -418,6 +418,11 @@ public:
 
   bool hasBitIntType() const override { return true; }
 
+  // Both selectors lower llvm.arithmetic.fence to the tied ARITH_FENCE
+  // pseudo instruction, so __arithmetic_fence and -fprotect-parens can have
+  // the meaning they have on other targets instead of being rejected.
+  bool checkArithmeticFenceSupported() const override { return true; }
+
   // Record offload arch features since they are needed for defining the
   // pre-defined macros.
   bool handleTargetFeatures(std::vector<std::string> &Features,
