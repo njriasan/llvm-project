@@ -386,22 +386,36 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
       if (!Kill)
         continue;
 
+      // The recomputed interval can fall apart into separate components when
+      // an earlier pass left it overestimated, e.g. after the scheduler moved
+      // a sub-register def below the last read of the other lanes.
+      bool Split = false;
+      auto RecomputeInterval = [&](Register Reg) {
+        LIS->removeInterval(Reg);
+        LiveInterval &LI = LIS->createAndComputeVirtRegInterval(Reg);
+        SmallVector<LiveInterval *, 4> SplitLIs;
+        LIS->splitSeparateComponents(LI, SplitLIs);
+        Split |= !SplitLIs.empty();
+      };
+
       for (auto &&R : Defs) {
         Register Reg = R.first;
         Uses.erase(Reg);
         if (Reg.isPhysical())
           continue;
-        LIS->removeInterval(Reg);
-        LIS->createAndComputeVirtRegInterval(Reg);
+        RecomputeInterval(Reg);
       }
 
       for (auto &&R : Uses) {
         Register Reg = R.first;
         if (Reg.isPhysical())
           continue;
-        LIS->removeInterval(Reg);
-        LIS->createAndComputeVirtRegInterval(Reg);
+        RecomputeInterval(Reg);
       }
+
+      // The saved live registers still name the registers that were split.
+      if (Split)
+        RPT.reset(MI, MBB.end());
     }
   }
 
