@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -std=c++23 -verify %s
+// RUN: %clang_cc1 -std=c++23 -verify -verify-directives %s
 
 namespace t1 {
   template<bool> struct enable_if { typedef void type; };
@@ -7,38 +7,41 @@ namespace t1 {
   template <class X, class Enable = void> struct Bar {};
 
   namespace param {
-    template<class X> void func(Bar<X, typename enable_if<check<X>()>::type>) {}
-    // expected-note@-1 2{{candidate function}}
-    template<class T> void func(Bar<Foo<T>>) {}
-    // expected-note@-1 2{{candidate function}}
+    template<class X> void func(Bar<X, typename enable_if<check<X>()>::type>) {} // #t1-param-x
+    template<class T> void func(Bar<Foo<T>>) {} // #t1-param-t
 
     void g() {
-      func(Bar<Foo<int>>()); // expected-error {{call to 'func' is ambiguous}}
+      func(Bar<Foo<int>>());
+      // expected-error@-1 {{call to 'func' is ambiguous}}
+      //   expected-note@#t1-param-x {{candidate function [with X = t1::Foo<int>]}}
+      //   expected-note@#t1-param-t {{candidate function [with T = int]}}
       void (*ptr)(Bar<Foo<int>>){func};
       // expected-error@-1 {{address of overloaded function 'func' is ambiguous}}
+      //   expected-note@#t1-param-t {{candidate function [with T = int]}}
+      //   expected-note@#t1-param-x {{candidate function [with X = t1::Foo<int>]}}
     }
   } // namespace param
   namespace ret {
-    template<class X> Bar<X, typename enable_if<check<X>()>::type> func();
-    // expected-note@-1 {{candidate function}}
-    template<class T> Bar<Foo<T>> func();
-    // expected-note@-1 {{candidate function}}
+    template<class X> Bar<X, typename enable_if<check<X>()>::type> func(); // #t1-ret-x
+    template<class T> Bar<Foo<T>> func(); // #t1-ret-t
 
     void g() {
       Bar<Foo<int>> (*ptr)(){func};
       // expected-error@-1 {{address of overloaded function 'func' is ambiguous}}
+      //   expected-note@#t1-ret-t {{candidate function [with T = int]}}
+      //   expected-note@#t1-ret-x {{candidate function [with X = t1::Foo<int>]}}
     }
   } // namespace ret
   namespace conv {
     struct A {
-      template<class X> operator Bar<X, typename enable_if<check<X>()>::type>();
-      // expected-note@-1 {{candidate function}}
-      template<class T> operator Bar<Foo<T>>();
-      // expected-note@-1 {{candidate function}}
+      template<class X> operator Bar<X, typename enable_if<check<X>()>::type>(); // #t1-conv-x
+      template<class T> operator Bar<Foo<T>>(); // #t1-conv-t
     };
     void g() {
       Bar<Foo<int>> x = A();
       // expected-error@-1 {{conversion from 'A' to 'Bar<Foo<int>>' is ambiguous}}
+      //   expected-note@#t1-conv-x {{candidate function [with X = t1::Foo<int>]}}
+      //   expected-note@#t1-conv-t {{candidate function [with T = int]}}
     }
   } // namespace conv
 } // namespace t1
@@ -140,9 +143,9 @@ namespace static_vs_nonstatic {
         requires(sizeof...(Args) > 0)
       static void constrained_static(Args *...);
 
-      template <class...> static void defaulted_trailing_pack(int, int = 0); // expected-note {{candidate function}}
+      template <class...> static void defaulted_trailing_pack(int, int = 0); // #defaulted-trailing-pack-static
       template <class... Args>
-      void defaulted_trailing_pack(this D &, int, Args...) = delete; // expected-note {{candidate function}}
+      void defaulted_trailing_pack(this D &, int, Args...) = delete; // #defaulted-trailing-pack-member
 
       template <class T> static void constrained_no_pack(T *) = delete;
       template <class T>
@@ -153,16 +156,16 @@ namespace static_vs_nonstatic {
       template <class...> void trailing_pack_object(this D &, int);
 
       template <class...>
-      static void extra_default(int, int = 0, int = 0); // expected-note {{candidate function}}
+      static void extra_default(int, int = 0, int = 0); // #extra-default-static
       template <class... Args>
-      void extra_default(this D &, int, Args...); // expected-note {{candidate function}}
+      void extra_default(this D &, int, Args...); // #extra-default-member
 
       template <class...> struct List {};
 
       template <class T>
-      static void nested_pack(int = 0, List<T> = {}); // expected-note {{candidate function}}
+      static void nested_pack(int = 0, List<T> = {}); // #nested-pack-static
       template <class T, class... Args>
-      void nested_pack(this D &, List<T, Args...> = {}) = delete; // expected-note {{candidate function}}
+      void nested_pack(this D &, List<T, Args...> = {}) = delete; // #nested-pack-member
 
       // The List argument sits after an empty pack, so it isn't in the list
       // deduction truncated to the number of call arguments.
@@ -194,11 +197,20 @@ namespace static_vs_nonstatic {
       d.constrained_object(p);
       d.constrained_object();
       d.constrained_static(p);
-      d.defaulted_trailing_pack(0); // expected-error {{call to member function 'defaulted_trailing_pack' is ambiguous}}
+      d.defaulted_trailing_pack(0);
+      // expected-error@-1 {{call to member function 'defaulted_trailing_pack' is ambiguous}}
+      //   expected-note@#defaulted-trailing-pack-static {{candidate function [with $0 = <>]}}
+      //   expected-note@#defaulted-trailing-pack-member {{candidate function [with Args = <>] has been explicitly deleted}}
       d.constrained_no_pack(p);
       d.trailing_pack_object(0);
-      d.extra_default(0); // expected-error {{call to member function 'extra_default' is ambiguous}}
-      d.nested_pack<int>(); // expected-error {{call to member function 'nested_pack' is ambiguous}}
+      d.extra_default(0);
+      // expected-error@-1 {{call to member function 'extra_default' is ambiguous}}
+      //   expected-note@#extra-default-static {{candidate function [with $0 = <>]}}
+      //   expected-note@#extra-default-member {{candidate function [with Args = <>]}}
+      d.nested_pack<int>();
+      // expected-error@-1 {{call to member function 'nested_pack' is ambiguous}}
+      //   expected-note@#nested-pack-static {{candidate function [with T = int]}}
+      //   expected-note@#nested-pack-member {{candidate function [with T = int, Args = <>] has been explicitly deleted}}
       d.supplied_after_pack(D::List<int>{});
       d.constrained_nested_pack(D::List<int>{}, D::List<int>{}, p);
       d.constrained_nested_pack_reversed(D::List<int>{}, D::List<int>{}, p);
