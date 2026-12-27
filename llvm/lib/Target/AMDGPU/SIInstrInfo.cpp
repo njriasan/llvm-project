@@ -12531,22 +12531,28 @@ bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {
 }
 
 bool SIInstrInfo::isXDLWMMA(const MachineInstr &MI) const {
-  if (!isWMMA(MI) && !isSWMMAC(MI))
+  return isXDLWMMA(MI.getOpcode());
+}
+
+bool SIInstrInfo::isXDLWMMA(unsigned Opcode) const {
+  if (!isWMMA(Opcode) && !isSWMMAC(Opcode))
     return false;
 
   if (ST.hasGFX1250Insts())
-    return AMDGPU::getWMMAIsXDL(MI.getOpcode());
+    return AMDGPU::getWMMAIsXDL(Opcode);
 
   return true;
 }
 
 bool SIInstrInfo::isXDL(const MachineInstr &MI) const {
-  unsigned Opcode = MI.getOpcode();
+  return isXDL(MI.getOpcode());
+}
 
+bool SIInstrInfo::isXDL(unsigned Opcode) const {
   if (AMDGPU::isGFX12Plus(ST))
-    return isDOT(MI) || isXDLWMMA(MI);
+    return isDOT(Opcode) || isXDLWMMA(Opcode);
 
-  if (!isMAI(MI) || isDGEMM(Opcode) ||
+  if (!isMAI(Opcode) || isDGEMM(Opcode) ||
       Opcode == AMDGPU::V_ACCVGPR_WRITE_B32_e64 ||
       Opcode == AMDGPU::V_ACCVGPR_READ_B32_e64)
     return false;

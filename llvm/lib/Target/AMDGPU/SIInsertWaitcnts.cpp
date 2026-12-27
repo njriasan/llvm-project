@@ -576,7 +576,10 @@ public:
   void applyWaitcnt(const AMDGPU::Waitcnt &Wait);
   void applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count);
   void applyWaitcnt(const AMDGPU::Waitcnt &Wait, AMDGPU::InstCounterType T);
-  void updateByEvent(HWEvents E, MachineInstr &MI);
+  // Update one counter for \p MI. \p E holds every event of the
+  // instruction on that counter, which is more than one only for a VOPD
+  // whose components complete on different pipes.
+  void updateByEvents(HWEvents E, MachineInstr &MI);
   void recordAsyncMark(MachineInstr &MI, AMDGPU::AsyncStages Stages);
 
   HWEvents getPendingEvents() const { return PendingEvents; }
@@ -926,10 +929,12 @@ bool WaitcntBrackets::hasPointSamplePendingVmemTypes(const MachineInstr &MI,
   return hasDifferentVGPRPendingEvents(Reg, HWEvents::VMEM_READ_ACCESS);
 }
 
-void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
-  assert(E.size() == 1 && "Expected singular event!");
-  AMDGPU::InstCounterType T = Context->getCounterFromEvent(E);
+void WaitcntBrackets::updateByEvents(HWEvents E, MachineInstr &Inst) {
+  assert(E.any() && "Expected at least one event!");
+  AMDGPU::InstCounterType T = Context->getCounterFromEvent(*E.begin());
   assert(T < Context->MaxCounter);
+  assert((E & ~Context->getWaitEvents(T)).none() &&
+         "Expected events on a single counter!");
 
   unsigned UB = getScoreUB(T);
   unsigned Increment = 1;
@@ -952,7 +957,8 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
   // Count this write before recording its own destination, so the
   // destination does not count itself. A VOP3PX2 WMMA counts once even though
   // it increments VA_VDST twice: only its WMMA half is an ordered XDL write.
-  if (E == HWEvents::VGPR_XDL_WRITE && Context->TII.isVAVDSTOrderedXDL(Inst))
+  if (E.contains(HWEvents::VGPR_XDL_WRITE) &&
+      Context->TII.isVAVDSTOrderedXDL(Inst))
     ++OrderedXDLCount;
 
   const SIRegisterInfo &TRI = Context->TRI;
@@ -2851,8 +2857,15 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
                                                WaitcntBrackets *ScoreBrackets) {
 
   HWEvents InstEvents = AMDGPU::getEventsFor(Inst, ST, IsExpertMode, TgSplit);
-  for (HWEvents E : InstEvents)
-    ScoreBrackets->updateByEvent(E, Inst);
+  // Update each counter once, with all of the instruction's events on it.
+  // A mixed VOPD carries two events on a VA_VDST view but increments the
+  // counter once; scaled WMMA still increments it twice in updateByEvents.
+  for (HWEvents Remaining = InstEvents; Remaining.any();) {
+    AMDGPU::InstCounterType T = getCounterFromEvent(*Remaining.begin());
+    HWEvents CounterEvents = Remaining & getWaitEvents(T);
+    Remaining -= CounterEvents;
+    ScoreBrackets->updateByEvents(CounterEvents, Inst);
+  }
 
   if (TII.isDS(Inst) && TII.usesLGKM_CNT(Inst)) {
     if (TII.isAlwaysGDS(Inst.getOpcode()) ||
