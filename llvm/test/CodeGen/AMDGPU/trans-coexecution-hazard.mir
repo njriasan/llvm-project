@@ -718,10 +718,10 @@ body:            |
     ; GFX125X: liveins: $vgpr2, $vgpr4
     ; GFX125X-NEXT: {{  $}}
     ; GFX125X-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
     ; GFX125X-NEXT: BUNDLE implicit-def $vgpr0, implicit-def $vgpr3, implicit $vgpr1, implicit $vgpr4, implicit $mode, implicit $exec {
     ; GFX125X-NEXT:   S_CLAUSE 1
     ; GFX125X-NEXT:   INLINEASM &"v_exp_f32 $0, $1", attdialect, regdef:VGPR_32, def $vgpr0, reguse:VGPR_32, $vgpr4
-    ; GFX125X-NEXT:   V_NOP_e32 implicit $exec
     ; GFX125X-NEXT:   $vgpr3 = V_ADD_F32_e32 internal $vgpr0, $vgpr1, implicit $mode, implicit $exec
     ; GFX125X-NEXT: }
     ; GFX125X-NEXT: S_ENDPGM 0
@@ -844,6 +844,110 @@ body:            |
     ; GFX1200-NEXT: S_ENDPGM 0
     $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
     GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    S_ENDPGM 0
+...
+
+# A pseudo-scalar TRANS feeding a scalar DMA operand in a hard clause gets
+# its cover before the bundle.
+---
+name:            pseudo_scalar_trans_clause_saddr_reads_hazard
+tracksRegLiveness: true
+body:            |
+  bb.0:
+    liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1, $vgpr10
+    ; GFX125X-LABEL: name: pseudo_scalar_trans_clause_saddr_reads_hazard
+    ; GFX125X: liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1, $vgpr10
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $sgpr8_sgpr9, implicit killed $vgpr0, implicit killed $vgpr1, implicit killed $vgpr10, implicit $exec, implicit $asynccnt {
+    ; GFX125X-NEXT:   S_CLAUSE 1
+    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX125X-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr10, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX125X-NEXT: }
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: pseudo_scalar_trans_clause_saddr_reads_hazard
+    ; GFX1310: liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1, $vgpr10
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $sgpr8_sgpr9, implicit killed $vgpr0, implicit killed $vgpr1, implicit killed $vgpr10, implicit $exec, implicit $asynccnt {
+    ; GFX1310-NEXT:   S_CLAUSE 1
+    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1310-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr10, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1310-NEXT: }
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: pseudo_scalar_trans_clause_saddr_reads_hazard
+    ; GFX1200: liveins: $sgpr9, $sgpr20, $vgpr0, $vgpr1, $vgpr10
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: BUNDLE implicit-def dead $asynccnt, implicit killed $sgpr8_sgpr9, implicit killed $vgpr0, implicit killed $vgpr1, implicit killed $vgpr10, implicit $exec, implicit $asynccnt {
+    ; GFX1200-NEXT:   S_CLAUSE 1
+    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1200-NEXT:   GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr10, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    ; GFX1200-NEXT: }
+    ; GFX1200-NEXT: S_ENDPGM 0
+    $sgpr8 = V_S_EXP_F32_e64 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    BUNDLE implicit-def dead $asynccnt, implicit killed $sgpr8_sgpr9, implicit killed $vgpr0, implicit killed $vgpr1, implicit killed $vgpr10, implicit $exec, implicit $asynccnt {
+      S_CLAUSE 1
+      GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr8_sgpr9, $vgpr1, 0, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+      GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR killed $vgpr10, killed $sgpr8_sgpr9, killed $vgpr1, 4, 0, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt
+    }
+    S_ENDPGM 0
+...
+
+# The clause in the bundle ends before the consumer, so the cover stays
+# inside the bundle.
+---
+name:            trans_writes_ended_clause_bundle_reads_hazard
+tracksRegLiveness: true
+body:            |
+  bb.0:
+    liveins: $vgpr2, $vgpr10_vgpr11
+    ; GFX125X-LABEL: name: trans_writes_ended_clause_bundle_reads_hazard
+    ; GFX125X: liveins: $vgpr2, $vgpr10_vgpr11
+    ; GFX125X-NEXT: {{  $}}
+    ; GFX125X-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: BUNDLE implicit-def $vgpr3, implicit-def $vgpr5, implicit-def $vgpr6, implicit killed $vgpr1, implicit killed $vgpr10_vgpr11, implicit $mode, implicit $exec {
+    ; GFX125X-NEXT:   S_CLAUSE 1
+    ; GFX125X-NEXT:   $vgpr5 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
+    ; GFX125X-NEXT:   $vgpr6 = GLOBAL_LOAD_DWORD killed $vgpr10_vgpr11, 4, 0, implicit $exec
+    ; GFX125X-NEXT:   V_NOP_e32 implicit $exec
+    ; GFX125X-NEXT:   $vgpr3 = V_ADD_F32_e32 killed $vgpr1, killed $vgpr1, implicit $mode, implicit $exec
+    ; GFX125X-NEXT: }
+    ; GFX125X-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1310-LABEL: name: trans_writes_ended_clause_bundle_reads_hazard
+    ; GFX1310: liveins: $vgpr2, $vgpr10_vgpr11
+    ; GFX1310-NEXT: {{  $}}
+    ; GFX1310-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: BUNDLE implicit-def $vgpr3, implicit-def $vgpr5, implicit-def $vgpr6, implicit killed $vgpr1, implicit killed $vgpr10_vgpr11, implicit $mode, implicit $exec {
+    ; GFX1310-NEXT:   S_CLAUSE 1
+    ; GFX1310-NEXT:   $vgpr5 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
+    ; GFX1310-NEXT:   $vgpr6 = GLOBAL_LOAD_DWORD killed $vgpr10_vgpr11, 4, 0, implicit $exec
+    ; GFX1310-NEXT:   $vgpr3 = V_ADD_F32_e32 killed $vgpr1, killed $vgpr1, implicit $mode, implicit $exec
+    ; GFX1310-NEXT: }
+    ; GFX1310-NEXT: S_ENDPGM 0
+    ;
+    ; GFX1200-LABEL: name: trans_writes_ended_clause_bundle_reads_hazard
+    ; GFX1200: liveins: $vgpr2, $vgpr10_vgpr11
+    ; GFX1200-NEXT: {{  $}}
+    ; GFX1200-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: BUNDLE implicit-def $vgpr3, implicit-def $vgpr5, implicit-def $vgpr6, implicit killed $vgpr1, implicit killed $vgpr10_vgpr11, implicit $mode, implicit $exec {
+    ; GFX1200-NEXT:   S_CLAUSE 1
+    ; GFX1200-NEXT:   $vgpr5 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
+    ; GFX1200-NEXT:   $vgpr6 = GLOBAL_LOAD_DWORD killed $vgpr10_vgpr11, 4, 0, implicit $exec
+    ; GFX1200-NEXT:   $vgpr3 = V_ADD_F32_e32 killed $vgpr1, killed $vgpr1, implicit $mode, implicit $exec
+    ; GFX1200-NEXT: }
+    ; GFX1200-NEXT: S_ENDPGM 0
+    $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    BUNDLE implicit-def $vgpr3, implicit-def $vgpr5, implicit-def $vgpr6, implicit killed $vgpr1, implicit killed $vgpr10_vgpr11, implicit $mode, implicit $exec {
+      S_CLAUSE 1
+      $vgpr5 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
+      $vgpr6 = GLOBAL_LOAD_DWORD killed $vgpr10_vgpr11, 4, 0, implicit $exec
+      $vgpr3 = V_ADD_F32_e32 killed $vgpr1, killed $vgpr1, implicit $mode, implicit $exec
+    }
     S_ENDPGM 0
 ...
 
