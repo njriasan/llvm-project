@@ -12,10 +12,7 @@ define <2 x half> @cvt_pk_f16_f32(<2 x float> %src) {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr1
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-  ; CHECK-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[COPY1]], %subreg.sub0, [[COPY]], %subreg.sub1
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY [[REG_SEQUENCE]].sub1
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:vgpr_32 = COPY [[REG_SEQUENCE]].sub0
-  ; CHECK-NEXT:   [[V_CVT_PK_F16_F32_e64_:%[0-9]+]]:vgpr_32 = V_CVT_PK_F16_F32_e64 0, [[COPY3]], 0, [[COPY2]], 0, 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[V_CVT_PK_F16_F32_e64_:%[0-9]+]]:vgpr_32 = V_CVT_PK_F16_F32_e64 0, [[COPY1]], 0, [[COPY]], 0, 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   $vgpr0 = COPY [[V_CVT_PK_F16_F32_e64_]]
   ; CHECK-NEXT:   SI_RETURN implicit $vgpr0
   %cvt = fptrunc <2 x float> %src to <2 x half>

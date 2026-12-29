@@ -8917,8 +8917,8 @@ SDValue SITargetLowering::splitFP_ROUNDVectorOp(SDValue Op,
   SDValue Flags = Op.getOperand(1);
   EVT HalfDstVT =
       EVT::getVectorVT(*DAG.getContext(), DstVT.getScalarType(), NumElts / 2);
-  SDValue OpLo = DAG.getNode(Opc, DL, HalfDstVT, Lo, Flags);
-  SDValue OpHi = DAG.getNode(Opc, DL, HalfDstVT, Hi, Flags);
+  SDValue OpLo = DAG.getNode(Opc, DL, HalfDstVT, Lo, Flags, Op->getFlags());
+  SDValue OpHi = DAG.getNode(Opc, DL, HalfDstVT, Hi, Flags, Op->getFlags());
 
   return DAG.getNode(ISD::CONCAT_VECTORS, DL, DstVT, OpLo, OpHi);
 }
@@ -8931,9 +8931,24 @@ SDValue SITargetLowering::lowerFP_ROUND(SDValue Op, SelectionDAG &DAG) const {
 
   if (DstVT.isVectorOf(MVT::f16)) {
     assert(Subtarget->hasCvtPkF16F32Inst() && "support v_cvt_pk_f16_f32");
+    assert(!IsStrict && "strict vector fptrunc is expanded, not custom");
     if (SrcVT.getScalarType() != MVT::f32)
       return SDValue();
-    return SrcVT == MVT::v2f32 ? Op : splitFP_ROUNDVectorOp(Op, DAG);
+    if (SrcVT != MVT::v2f32)
+      return splitFP_ROUNDVectorOp(Op, DAG);
+
+    // v_cvt_pk_f16_f32 reads two independent f32 operands, so don't keep the
+    // pair in an aligned v2f32 tuple just to select it. A target node keeps
+    // the packed conversion as one operation: scalar FP_ROUNDs under a build
+    // vector would let the combiner split extracted lanes, constants and
+    // copysigns back into separate scalar converts and packs.
+    SDLoc DL(Op);
+    auto Elt = [&](unsigned I) {
+      return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f32, Src,
+                         DAG.getConstant(I, DL, MVT::i32));
+    };
+    return DAG.getNode(AMDGPUISD::CVT_PK_F16_F32, DL, DstVT, Elt(0), Elt(1),
+                       Op->getFlags());
   }
 
   if (SrcVT.getScalarType() != MVT::f64)
@@ -16487,6 +16502,7 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
   case AMDGPUISD::DIV_FIXUP:
   case AMDGPUISD::FDOT2:
   case AMDGPUISD::FRACT:
+  case AMDGPUISD::CVT_PK_F16_F32:
   case AMDGPUISD::CVT_PKRTZ_F16_F32:
   case AMDGPUISD::CVT_F32_UBYTE0:
   case AMDGPUISD::CVT_F32_UBYTE1:

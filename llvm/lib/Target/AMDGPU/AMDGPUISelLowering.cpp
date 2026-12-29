@@ -6397,6 +6397,7 @@ bool AMDGPUTargetLowering::isKnownNeverNaNForTargetNode(
     return DAG.isKnownNeverNaN(Op.getOperand(0), SNaN, Depth + 1) &&
            DAG.isKnownNeverNaN(Op.getOperand(1), SNaN, Depth + 1);
   case AMDGPUISD::FMUL_LEGACY:
+  case AMDGPUISD::CVT_PK_F16_F32:
   case AMDGPUISD::CVT_PKRTZ_F16_F32: {
     if (SNaN)
       return true;

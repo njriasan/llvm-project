@@ -1612,6 +1612,9 @@ let SubtargetPredicate = HasCvtPkF16F32Inst in {
   def : GCNPat<(v2f16 (build_vector (f16 (fpround (f32 (VOP3Mods f32:$src0, i32:$src0_modifiers)))),
                                     (f16 (fpround (f32 (VOP3Mods f32:$src1, i32:$src1_modifiers)))))),
                (V_CVT_PK_F16_F32_e64 $src0_modifiers, $src0, $src1_modifiers, $src1)>;
+  def : GCNPat<(v2f16 (AMDGPUcvt_pk_f16_f32 (f32 (VOP3Mods f32:$src0, i32:$src0_modifiers)),
+                                            (f32 (VOP3Mods f32:$src1, i32:$src1_modifiers)))),
+               (V_CVT_PK_F16_F32_e64 $src0_modifiers, $src0, $src1_modifiers, $src1)>;
 }
 
 class Cvt_Scale_FP4FP8BF8ToF16F32_Pat<SDPatternOperator node, VOP3_Pseudo inst, ValueType DstTy> : GCNPat<
