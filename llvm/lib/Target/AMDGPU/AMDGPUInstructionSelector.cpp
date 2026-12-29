@@ -4832,11 +4832,17 @@ std::pair<Register, unsigned> AMDGPUInstructionSelector::selectVOP3ModsImpl(
     Mods |= SISrcMods::NEG;
     MI = getDefIgnoringCopies(Src, *MRI);
   } else if (MI->getOpcode() == AMDGPU::G_FSUB && IsCanonicalizing) {
-    // Fold fsub [+-]0 into fneg. This may not have folded depending on the
-    // denormal mode, but we're implicitly canonicalizing in a source operand.
+    // Fold fsub -0 into fneg. A positive zero needs nsz, or a proof that
+    // the other operand can't be a logical +0: fsub +0, +0 is +0, not -0,
+    // and flushing can turn a positive denormal into that +0.
     const ConstantFP *LHS =
         getConstantFPVRegVal(MI->getOperand(1).getReg(), *MRI);
-    if (LHS && LHS->isZero()) {
+    if (LHS && LHS->isZero() &&
+        (LHS->getValueAPF().isNegative() || MI->getFlag(MachineInstr::FmNsz) ||
+         VT->computeKnownFPClass(MI->getOperand(2).getReg(),
+                                 fcZero | fcSubnormal)
+             .isKnownNeverLogicalPosZero(
+                 MF->getDenormalMode(LHS->getValueAPF().getSemantics())))) {
       Mods |= SISrcMods::NEG;
       Src = MI->getOperand(2).getReg();
     }

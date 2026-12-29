@@ -169,7 +169,8 @@ entry:
 ; GCN-LABEL: {{^}}mac_f16_neg_a_safe_fp_math:
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
-; SI: v_cvt_f16_f32_e64 v{{[0-9]+}}, -v{{[0-9]+}}
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
+; SI: v_cvt_f16_f32
 
 ; SI: v_mul_f32
 ; SI: v_cvt_f16_f32
@@ -202,6 +203,7 @@ entry:
 
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
 ; SI: v_mul_f32_e32
 ; SI: v_cvt_f16_f32
 ; SI: v_cvt_f32_f16
@@ -233,8 +235,9 @@ entry:
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
 ; SI: v_mul_f32_e32
-; SI: v_cvt_f16_f32_e64 v{{[0-9]+}}, -v{{[0-9]}}
+; SI: v_cvt_f16_f32
 ; SI: v_add_f32_e32
 ; SI: v_cvt_f16_f32
 
@@ -490,6 +493,8 @@ define <2 x half> @mac_v2f16_neg_c(<2 x half> %a, <2 x half> %b, <2 x half> %c) 
 ; GCN-LABEL: {{^}}mac_v2f16_neg_a_safe_fp_math:
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
 ; SI: v_mul_f32
 ; SI: v_cvt_f16_f32
 ; SI: v_mul_f32
@@ -516,6 +521,8 @@ define <2 x half> @mac_v2f16_neg_a_safe_fp_math(<2 x half> %a, <2 x half> %b, <2
 ; GCN-LABEL: {{^}}mac_v2f16_neg_b_safe_fp_math:
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
 ; SI: v_mul_f32
 ; SI: v_cvt_f16_f32
 ; SI: v_mul_f32
@@ -540,7 +547,9 @@ define <2 x half> @mac_v2f16_neg_b_safe_fp_math(<2 x half> %a, <2 x half> %b, <2
 ; GCN-LABEL: {{^}}mac_v2f16_neg_c_safe_fp_math:
 ; SI: v_cvt_f32_f16
 ; SI: v_cvt_f32_f16
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
 ; SI: v_mul_f32
+; SI: v_sub_f32_e32 v{{[0-9]+}}, 0, v{{[0-9]+}}
 ; SI: v_mul_f32
 ; SI: v_add_f32
 ; SI: v_add_f32

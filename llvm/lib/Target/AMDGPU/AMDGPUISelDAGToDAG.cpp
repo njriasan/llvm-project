@@ -3624,10 +3624,16 @@ bool AMDGPUDAGToDAGISel::SelectVOP3ModsImpl(SDValue In, SDValue &Src,
     Mods |= SISrcMods::NEG;
     Src = Src.getOperand(0);
   } else if (Src.getOpcode() == ISD::FSUB && IsCanonicalizing) {
-    // Fold fsub [+-]0 into fneg. This may not have folded depending on the
-    // denormal mode, but we're implicitly canonicalizing in a source operand.
+    // Fold fsub -0 into fneg. A positive zero needs nsz, or a proof that
+    // the other operand can't be a logical +0: fsub +0, +0 is +0, not -0,
+    // and flushing can turn a positive denormal into that +0.
     auto *LHS = dyn_cast<ConstantFPSDNode>(Src.getOperand(0));
-    if (LHS && LHS->isZero()) {
+    if (LHS && LHS->isZero() &&
+        (LHS->getValueAPF().isNegative() ||
+         Src->getFlags().hasNoSignedZeros() ||
+         CurDAG->computeKnownFPClass(Src.getOperand(1), fcZero | fcSubnormal)
+             .isKnownNeverLogicalPosZero(
+                 CurDAG->getDenormalMode(Src.getValueType())))) {
       Mods |= SISrcMods::NEG;
       Src = Src.getOperand(1);
     }

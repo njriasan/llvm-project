@@ -48,37 +48,25 @@ define float @no_fold_f32_fsub_into_fneg_modifier_ieee_commuted(float %v0, float
   ret float %mul
 }
 
-define float @fold_f32_fsub_into_fneg_modifier_ieee_pos0(float %v0, float %v1) #0 {
-; SDAG-LABEL: fold_f32_fsub_into_fneg_modifier_ieee_pos0:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_mul_f32_e64 v0, -v0, v1
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: fold_f32_fsub_into_fneg_modifier_ieee_pos0:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_sub_f32_e32 v0, 0, v0
-; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+define float @no_fold_f32_fsub_into_fneg_modifier_ieee_pos0(float %v0, float %v1) #0 {
+; CHECK-LABEL: no_fold_f32_fsub_into_fneg_modifier_ieee_pos0:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_sub_f32_e32 v0, 0, v0
+; CHECK-NEXT:    v_mul_f32_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %sub = fsub float 0.0, %v0
   %mul = fmul float %sub, %v1
   ret float %mul
 }
 
-define float @fold_f32_fsub_into_fneg_modifier_daz_pos0(float %v0, float %v1) #1 {
-; SDAG-LABEL: fold_f32_fsub_into_fneg_modifier_daz_pos0:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_mul_f32_e64 v0, -v0, v1
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: fold_f32_fsub_into_fneg_modifier_daz_pos0:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_sub_f32_e32 v0, 0, v0
-; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+define float @no_fold_f32_fsub_into_fneg_modifier_daz_pos0(float %v0, float %v1) #1 {
+; CHECK-LABEL: no_fold_f32_fsub_into_fneg_modifier_daz_pos0:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_sub_f32_e32 v0, 0, v0
+; CHECK-NEXT:    v_mul_f32_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %sub = fsub float 0.0, %v0
   %mul = fmul float %sub, %v1
   ret float %mul
@@ -1304,6 +1292,130 @@ define amdgpu_gfx float @fold_f16_fsub_into_fneg_modifier_interp_daz(float %v0, 
   %sub = fsub float -0.0, %v0
   %p1_0 = call float @llvm.amdgcn.interp.p1.f16(float %sub, i32 1, i32 2, i1 0, i32 %m0)
   ret float %p1_0
+}
+
+; Without nsz, fsub +0, x still folds when x provably isn't a logical +0.
+; A divergent GlobalISel fsub doesn't reach this fold, because register
+; bank selection copies the constant; the gfx1250 file covers the uniform
+; case that does.
+
+; NaNs and positive normals don't block the fold. Only +0 and the positive
+; denormals that flush to +0 matter.
+define float @fold_f32_fsub_pos0_known_no_pzero_psub_daz(float nofpclass(pzero psub) %x, float %y) #1 {
+; SDAG-LABEL: fold_f32_fsub_pos0_known_no_pzero_psub_daz:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SDAG-NEXT:    v_mul_f32_e64 v0, -v0, v1
+; SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GISEL-LABEL: fold_f32_fsub_pos0_known_no_pzero_psub_daz:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GISEL-NEXT:    v_sub_f32_e32 v0, 0, v0
+; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %sub = fsub float 0.000000e+00, %x
+  %mul = fmul float %sub, %y
+  ret float %mul
+}
+
+define float @no_fold_f32_fsub_pos0_known_never_zero_daz(float nofpclass(zero) %x, float %y) #1 {
+; CHECK-LABEL: no_fold_f32_fsub_pos0_known_never_zero_daz:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_sub_f32_e32 v0, 0, v0
+; CHECK-NEXT:    v_mul_f32_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %sub = fsub float 0.000000e+00, %x
+  %mul = fmul float %sub, %y
+  ret float %mul
+}
+
+define float @fold_f32_fsub_pos0_known_never_zero_ieee(float nofpclass(zero) %x, float %y) #0 {
+; SDAG-LABEL: fold_f32_fsub_pos0_known_never_zero_ieee:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SDAG-NEXT:    v_mul_f32_e64 v0, -v0, v1
+; SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GISEL-LABEL: fold_f32_fsub_pos0_known_never_zero_ieee:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GISEL-NEXT:    v_sub_f32_e32 v0, 0, v0
+; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %sub = fsub float 0.000000e+00, %x
+  %mul = fmul float %sub, %y
+  ret float %mul
+}
+
+define float @no_fold_f32_fsub_pos0_known_never_zero_dynamic(float nofpclass(zero) %x, float %y) #2 {
+; CHECK-LABEL: no_fold_f32_fsub_pos0_known_never_zero_dynamic:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_sub_f32_e32 v0, 0, v0
+; CHECK-NEXT:    v_mul_f32_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %sub = fsub float 0.000000e+00, %x
+  %mul = fmul float %sub, %y
+  ret float %mul
+}
+
+; A set exponent bit rules out zeros and denormals. NaNs are still possible.
+define float @fold_f32_fsub_pos0_bitcast_nonzero_exponent_daz(i32 %n, float %y) #1 {
+; SDAG-LABEL: fold_f32_fsub_pos0_bitcast_nonzero_exponent_daz:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SDAG-NEXT:    v_or_b32_e32 v0, 0x800000, v0
+; SDAG-NEXT:    v_mul_f32_e64 v0, -v0, v1
+; SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GISEL-LABEL: fold_f32_fsub_pos0_bitcast_nonzero_exponent_daz:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GISEL-NEXT:    v_or_b32_e32 v0, 0x800000, v0
+; GISEL-NEXT:    v_sub_f32_e32 v0, 0, v0
+; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %bits = or i32 %n, 8388608
+  %x = bitcast i32 %bits to float
+  %sub = fsub float 0.000000e+00, %x
+  %mul = fmul float %sub, %y
+  ret float %mul
+}
+
+; Nonzero bits aren't enough: this can be the smallest positive denormal.
+define float @no_fold_f32_fsub_pos0_bitcast_nonzero_bits_daz(i32 %n, float %y) #1 {
+; CHECK-LABEL: no_fold_f32_fsub_pos0_bitcast_nonzero_bits_daz:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_or_b32_e32 v0, 1, v0
+; CHECK-NEXT:    v_sub_f32_e32 v0, 0, v0
+; CHECK-NEXT:    v_mul_f32_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %bits = or i32 %n, 1
+  %x = bitcast i32 %bits to float
+  %sub = fsub float 0.000000e+00, %x
+  %mul = fmul float %sub, %y
+  ret float %mul
+}
+
+define half @fold_f16_fsub_pos0_known_never_zero_sub_daz(half nofpclass(zero sub) %x, half %y) #1 {
+; SDAG-LABEL: fold_f16_fsub_pos0_known_never_zero_sub_daz:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SDAG-NEXT:    v_mul_f16_e64 v0, -v0, v1
+; SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GISEL-LABEL: fold_f16_fsub_pos0_known_never_zero_sub_daz:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GISEL-NEXT:    v_sub_f16_e32 v0, 0, v0
+; GISEL-NEXT:    v_mul_f16_e32 v0, v0, v1
+; GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %sub = fsub half 0.000000e+00, %x
+  %mul = fmul half %sub, %y
+  ret half %mul
 }
 
 declare float @llvm.experimental.constrained.fmul.f32(float, float, metadata, metadata)
