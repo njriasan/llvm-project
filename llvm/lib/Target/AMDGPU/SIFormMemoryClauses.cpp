@@ -18,6 +18,7 @@
 #include "AMDGPU.h"
 #include "GCNRegPressure.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/InitializePasses.h"
 
 using namespace llvm;
@@ -67,6 +68,10 @@ public:
     AU.addRequired<LiveIntervalsWrapperPass>();
     AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoPHIs();
   }
 
   MachineFunctionProperties getClearedProperties() const override {
@@ -287,7 +292,7 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
         RPT.advanceBeforeNext();
       }
 
-      const GCNRPTracker::LiveRegSet LiveRegsCopy(RPT.getLiveRegs());
+      GCNRPTracker::LiveRegSet LiveRegsCopy(RPT.getLiveRegs());
       RegUse Defs, Uses;
       if (!processRegUses(MI, Defs, Uses, RPT)) {
         RPT.reset(MI, MBB.end(), &LiveRegsCopy);
@@ -380,28 +385,56 @@ bool SIFormMemoryClausesImpl::run(MachineFunction &MF) {
         Ind->insertMachineInstrInMaps(*Kill);
       }
 
-      // Restore the state after processing the end of the bundle.
-      RPT.reset(MI, MBB.end(), &LiveRegsCopy);
-
-      if (!Kill)
+      if (!Kill) {
+        RPT.reset(MI, MBB.end(), &LiveRegsCopy);
         continue;
+      }
+
+      // A recomputed interval can separate without a dead def or dead PHI,
+      // the only cases where computeDeadValues asks for a split.
+      SmallVector<Register, 4> SplitRegs;
+      auto RecomputeInterval = [&](Register Reg) {
+        if (Reg.isPhysical())
+          return;
+        LIS->removeInterval(Reg);
+        LiveInterval &LI = LIS->createAndComputeVirtRegInterval(Reg);
+        if (LI.getNumValNums() < 2)
+          return;
+        SmallVector<LiveInterval *, 4> SplitLIs;
+        LIS->splitSeparateComponents(LI, SplitLIs);
+        for (LiveInterval *SplitLI : SplitLIs)
+          SplitRegs.push_back(SplitLI->reg());
+      };
 
       for (auto &&R : Defs) {
-        Register Reg = R.first;
-        Uses.erase(Reg);
-        if (Reg.isPhysical())
-          continue;
-        LIS->removeInterval(Reg);
-        LIS->createAndComputeVirtRegInterval(Reg);
+        Uses.erase(R.first);
+        RecomputeInterval(R.first);
+      }
+      for (auto &&R : Uses)
+        RecomputeInterval(R.first);
+
+      if (!SplitRegs.empty()) {
+        // Only the clause registers changed, and the saved set still names
+        // the registers the split replaced.
+        auto RefreshLiveReg = [&](Register Reg) {
+          if (Reg.isPhysical())
+            return;
+          LaneBitmask Mask = getLiveLaneMask(Reg, ClauseLiveInIdx, *LIS, *MRI);
+          if (Mask.any())
+            LiveRegsCopy[Reg] = Mask;
+          else
+            LiveRegsCopy.erase(Reg);
+        };
+        for (auto &&R : Defs)
+          RefreshLiveReg(R.first);
+        for (auto &&R : Uses)
+          RefreshLiveReg(R.first);
+        for (Register Reg : SplitRegs)
+          RefreshLiveReg(Reg);
       }
 
-      for (auto &&R : Uses) {
-        Register Reg = R.first;
-        if (Reg.isPhysical())
-          continue;
-        LIS->removeInterval(Reg);
-        LIS->createAndComputeVirtRegInterval(Reg);
-      }
+      // Restore the state after processing the end of the bundle.
+      RPT.reset(MI, MBB.end(), &LiveRegsCopy);
     }
   }
 
@@ -419,6 +452,7 @@ bool SIFormMemoryClausesLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SIFormMemoryClausesPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
   SIFormMemoryClausesImpl(&LIS).run(MF);
   return PreservedAnalyses::all();
