@@ -288,8 +288,7 @@ private:
   bool processBaseWithConstOffset64(MachineInstr *AddDef,
                                     const MachineOperand &Base,
                                     MemAddress &Addr) const;
-  bool processBaseWithConstOffset32(MachineInstr *AddDef,
-                                    MemAddress &Addr) const;
+  bool processBaseWithConstOffset32(MachineInstr *Def, MemAddress &Addr) const;
   void processBaseWithConstOffset(const MachineOperand &Base, MemAddress &Addr) const;
   /// Promotes constant offset to the immediate by adjusting the base. It
   /// tries to use a base from the nearby instructions that allows it to have
@@ -2291,18 +2290,22 @@ bool SILoadStoreOptimizer::processBaseWithConstOffset64(
   return true;
 }
 
-// Helper to extract a 32-bit constant offset from a V_ADD_U32_e64 instruction.
-// This is the pattern used for the 32-bit vaddr of FLAT_SCRATCH instructions.
-// Returns true if successful, populating Addr with base register info and
-// offset.
+// Extract a 32-bit constant offset from a V_ADD_U32_e64 or a disjoint
+// V_OR_B32_e64, which equals the corresponding add. This is the
+// FLAT_SCRATCH vaddr pattern; Addr is populated on success.
 bool SILoadStoreOptimizer::processBaseWithConstOffset32(
-    MachineInstr *AddDef, MemAddress &Addr) const {
-  // A clamped add saturates, so its constant cannot be split off.
-  if (TII->getNamedOperand(*AddDef, AMDGPU::OpName::clamp)->getImm())
+    MachineInstr *Def, MemAddress &Addr) const {
+  bool IsAdd = Def->getOpcode() == AMDGPU::V_ADD_U32_e64;
+  if (!IsAdd && !(Def->getOpcode() == AMDGPU::V_OR_B32_e64 &&
+                  Def->getFlag(MachineInstr::Disjoint)))
     return false;
 
-  MachineOperand *Src0 = TII->getNamedOperand(*AddDef, AMDGPU::OpName::src0);
-  MachineOperand *Src1 = TII->getNamedOperand(*AddDef, AMDGPU::OpName::src1);
+  // A clamped add saturates.
+  if (IsAdd && TII->getNamedOperand(*Def, AMDGPU::OpName::clamp)->getImm())
+    return false;
+
+  MachineOperand *Src0 = TII->getNamedOperand(*Def, AMDGPU::OpName::src0);
+  MachineOperand *Src1 = TII->getNamedOperand(*Def, AMDGPU::OpName::src1);
 
   const MachineOperand *BaseOp = nullptr;
   std::optional<int64_t> Offset;
@@ -2365,10 +2368,9 @@ void SILoadStoreOptimizer::processBaseWithConstOffset(
       return;
   }
 
-  // Try V_ADD_U32_e64 pattern (32-bit base, used for FLAT_SCRATCH vaddr)
+  // Try the 32-bit base pattern used for FLAT_SCRATCH vaddr.
   // Not GLOBAL saddr: it zero-extends vaddr, so a 32-bit wrap cannot be split.
-  if (Def->getOpcode() == AMDGPU::V_ADD_U32_e64 &&
-      SIInstrInfo::isFLATScratch(*Base.getParent())) {
+  if (SIInstrInfo::isFLATScratch(*Base.getParent())) {
     if (processBaseWithConstOffset32(Def, Addr))
       return;
   }
