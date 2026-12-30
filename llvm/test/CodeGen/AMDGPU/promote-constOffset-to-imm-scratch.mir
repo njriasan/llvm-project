@@ -403,26 +403,15 @@ name: undef_vaddr
 body: |
   bb.0:
     liveins: $vgpr0
-    ; GFX942-LABEL: name: undef_vaddr
-    ; GFX942: liveins: $vgpr0
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef %1, 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[V_ADD_U32_e64_]]
-    ;
-    ; GFX11-LABEL: name: undef_vaddr
-    ; GFX11: liveins: $vgpr0
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 %2, 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef [[V_ADD_U32_e64_]], -16, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[V_ADD_U32_e64_1]]
+    ; CHECK-LABEL: name: undef_vaddr
+    ; CHECK: liveins: $vgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef %1, 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[V_ADD_U32_e64_]]
     %2:vgpr_32 = SCRATCH_LOAD_DWORD undef %1, 0, 0, implicit $exec, implicit $flat_scr
     %0:vgpr_32 = COPY $vgpr0
     %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
@@ -442,7 +431,7 @@ body: |
     ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
     ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
     ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef %4, 0, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 48, 0, implicit $exec
     ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 32, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
@@ -455,7 +444,7 @@ body: |
     ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
     ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 48, 0, implicit $exec
     ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -32, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef [[V_ADD_U32_e64_1]], -16, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD undef %4, 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 48, 0, implicit $exec
     ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
@@ -475,28 +464,16 @@ name: undef_offset
 body: |
   bb.0:
     liveins: $vgpr0
-    ; GFX942-LABEL: name: undef_offset
-    ; GFX942: liveins: $vgpr0
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX942-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 16
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], undef [[S_MOV_B32_]], 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[S_MOV_B32_]]
-    ;
-    ; GFX11-LABEL: name: undef_offset
-    ; GFX11: liveins: $vgpr0
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX11-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 16
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], undef [[S_MOV_B32_]], 0, implicit $exec
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -16, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[S_MOV_B32_]]
+    ; CHECK-LABEL: name: undef_offset
+    ; CHECK: liveins: $vgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 16
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], undef [[S_MOV_B32_]], 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[S_MOV_B32_]]
     %0:vgpr_32 = COPY $vgpr0
     %1:sreg_32 = S_MOV_B32 16
     %2:vgpr_32 = V_ADD_U32_e64 %0, undef %1, 0, implicit $exec
@@ -519,7 +496,7 @@ body: |
     ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 32
     ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], undef [[S_MOV_B32_]], 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 48, 0, implicit $exec
     ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 32, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]], implicit [[S_MOV_B32_]]
@@ -533,7 +510,7 @@ body: |
     ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -32, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 32
     ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], undef [[S_MOV_B32_]], 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -16, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_2]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 48, 0, implicit $exec
     ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]], implicit [[S_MOV_B32_]]
@@ -590,27 +567,16 @@ stack:
 body: |
   bb.0:
     liveins: $vgpr0, $sgpr0
-    ; GFX942-LABEL: name: saddr_reg_vs_frame_index
-    ; GFX942: liveins: $vgpr0, $sgpr0
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX942-NEXT: [[COPY1:%[0-9]+]]:sreg_32_xexec_hi = COPY $sgpr0
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], [[COPY1]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], %stack.0, 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]]
-    ;
-    ; GFX11-LABEL: name: saddr_reg_vs_frame_index
-    ; GFX11: liveins: $vgpr0, $sgpr0
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX11-NEXT: [[COPY1:%[0-9]+]]:sreg_32_xexec_hi = COPY $sgpr0
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], [[COPY1]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], %stack.0, 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]]
+    ; CHECK-LABEL: name: saddr_reg_vs_frame_index
+    ; CHECK: liveins: $vgpr0, $sgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:sreg_32_xexec_hi = COPY $sgpr0
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], [[COPY1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], %stack.0, 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]]
     %0:vgpr_32 = COPY $vgpr0
     %1:sreg_32_xexec_hi = COPY $sgpr0
     %2:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
@@ -628,25 +594,15 @@ stack:
 body: |
   bb.0:
     liveins: $vgpr0
-    ; GFX942-LABEL: name: saddr_different_frame_index
-    ; GFX942: liveins: $vgpr0
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], %stack.0, 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], %stack.1, 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]]
-    ;
-    ; GFX11-LABEL: name: saddr_different_frame_index
-    ; GFX11: liveins: $vgpr0
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], %stack.0, 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], %stack.1, 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]]
+    ; CHECK-LABEL: name: saddr_different_frame_index
+    ; CHECK: liveins: $vgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_]], %stack.0, 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], %stack.1, 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]]
     %0:vgpr_32 = COPY $vgpr0
     %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
     %2:vgpr_32 = SCRATCH_LOAD_DWORD_SVS %1, %stack.0, 0, 0, implicit $exec, implicit $flat_scr
@@ -673,7 +629,7 @@ body: |
     ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 48, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
     ; GFX942-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_2]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]]
     ;
     ; GFX11-LABEL: name: exec_trailing_candidate
@@ -687,7 +643,7 @@ body: |
     ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
     ; GFX11-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -32, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_3]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]]
     %0:vgpr_32 = COPY $vgpr0
     %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
@@ -705,28 +661,16 @@ name: exec_after_addr_def
 body: |
   bb.0:
     liveins: $vgpr0, $sgpr0_sgpr1
-    ; GFX942-LABEL: name: exec_after_addr_def
-    ; GFX942: liveins: $vgpr0, $sgpr0_sgpr1
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX942-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
-    ;
-    ; GFX11-LABEL: name: exec_after_addr_def
-    ; GFX11: liveins: $vgpr0, $sgpr0_sgpr1
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX11-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -16, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    ; CHECK-LABEL: name: exec_after_addr_def
+    ; CHECK: liveins: $vgpr0, $sgpr0_sgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
     %0:vgpr_32 = COPY $vgpr0
     %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
     $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
@@ -741,28 +685,16 @@ name: exec_candidate_before_barrier
 body: |
   bb.0:
     liveins: $vgpr0, $sgpr0_sgpr1
-    ; GFX942-LABEL: name: exec_candidate_before_barrier
-    ; GFX942: liveins: $vgpr0, $sgpr0_sgpr1
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX942-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
-    ;
-    ; GFX11-LABEL: name: exec_candidate_before_barrier
-    ; GFX11: liveins: $vgpr0, $sgpr0_sgpr1
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_2]], -16, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_2]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    ; CHECK-LABEL: name: exec_candidate_before_barrier
+    ; CHECK: liveins: $vgpr0, $sgpr0_sgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+    ; CHECK-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
     %0:vgpr_32 = COPY $vgpr0
     %3:vgpr_32 = V_ADD_U32_e64 %0, 32, 0, implicit $exec
     $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
@@ -783,13 +715,12 @@ body: |
     ; GFX942-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
     ; GFX942-NEXT: [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr0
     ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 32, 0, implicit $exec
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 16, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 64, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 48, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 64, 0, implicit $exec
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 32, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: $flat_scr = COPY [[COPY]]
-    ; GFX942-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 16, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; GFX942-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 16, 0, implicit $exec
+    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_2]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]]
     ;
     ; GFX11-LABEL: name: flat_scr_trailing_candidate
@@ -804,7 +735,7 @@ body: |
     ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: $flat_scr = COPY [[COPY]]
     ; GFX11-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY1]], 16, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -48, 0, implicit $exec, implicit $flat_scr
+    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_3]], 0, 0, implicit $exec, implicit $flat_scr
     ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]]
     %11:sreg_64_xexec = COPY $sgpr2_sgpr3
     %0:vgpr_32 = COPY $vgpr0
@@ -824,30 +755,82 @@ name: phys_between_defs
 body: |
   bb.0:
     liveins: $vgpr0
-    ; GFX942-LABEL: name: phys_between_defs
-    ; GFX942: liveins: $vgpr0
-    ; GFX942-NEXT: {{  $}}
-    ; GFX942-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 16, 0, implicit $exec
-    ; GFX942-NEXT: $vgpr0 = V_MOV_B32_e32 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 32, 0, implicit $exec
-    ; GFX942-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 16, 0, implicit $exec, implicit $flat_scr
-    ; GFX942-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit $vgpr0
-    ;
-    ; GFX11-LABEL: name: phys_between_defs
-    ; GFX11: liveins: $vgpr0
-    ; GFX11-NEXT: {{  $}}
-    ; GFX11-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 16, 0, implicit $exec
-    ; GFX11-NEXT: $vgpr0 = V_MOV_B32_e32 0, implicit $exec
-    ; GFX11-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], -16, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 32, 0, implicit $exec
-    ; GFX11-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
-    ; GFX11-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit $vgpr0
+    ; CHECK-LABEL: name: phys_between_defs
+    ; CHECK: liveins: $vgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 16, 0, implicit $exec
+    ; CHECK-NEXT: $vgpr0 = V_MOV_B32_e32 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 $vgpr0, 32, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit $vgpr0
     %1:vgpr_32 = V_ADD_U32_e64 $vgpr0, 16, 0, implicit $exec
     $vgpr0 = V_MOV_B32_e32 0, implicit $exec
     %2:vgpr_32 = SCRATCH_LOAD_DWORD %1, 0, 0, implicit $exec, implicit $flat_scr
     %3:vgpr_32 = V_ADD_U32_e64 $vgpr0, 32, 0, implicit $exec
     %4:vgpr_32 = SCRATCH_LOAD_DWORD %3, 0, 0, implicit $exec, implicit $flat_scr
     S_ENDPGM 0, implicit %2, implicit %4, implicit $vgpr0
+...
+---
+name: phys_vaddr_multi_def_nonzero_offset
+body: |
+  bb.0:
+    liveins: $vgpr0, $sgpr0_sgpr1
+    ; CHECK-LABEL: name: phys_vaddr_multi_def_nonzero_offset
+    ; CHECK: liveins: $vgpr0, $sgpr0_sgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: $vgpr5 = V_MOV_B32_e32 0, implicit $exec
+    ; CHECK-NEXT: $vgpr5 = V_MOV_B32_e32 1, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD $vgpr5, 16, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    %0:vgpr_32 = COPY $vgpr0
+    $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
+    %2:vgpr_32 = SCRATCH_LOAD_DWORD %1, 0, 0, implicit $exec, implicit $flat_scr
+    $vgpr5 = V_MOV_B32_e32 0, implicit $exec
+    $vgpr5 = V_MOV_B32_e32 1, implicit $exec
+    %3:vgpr_32 = SCRATCH_LOAD_DWORD $vgpr5, 16, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %2, implicit %3
+...
+---
+name: cross_block_exec_sched_barrier
+body: |
+  ; CHECK-LABEL: name: cross_block_exec_sched_barrier
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $vgpr0, $sgpr0_sgpr1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+  ; CHECK-NEXT:   [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 32, 0, implicit $exec
+  ; CHECK-NEXT:   $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+  ; CHECK-NEXT:   S_BRANCH %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+  ; CHECK-NEXT:   [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 48, 0, implicit $exec
+  ; CHECK-NEXT:   [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+  ; CHECK-NEXT:   SCHED_BARRIER 0
+  ; CHECK-NEXT:   [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+  ; CHECK-NEXT:   [[SCRATCH_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_2]], 0, 0, implicit $exec, implicit $flat_scr
+  ; CHECK-NEXT:   S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]], implicit [[SCRATCH_LOAD_DWORD2]]
+  bb.0:
+    successors: %bb.1(0x80000000)
+    liveins: $vgpr0, $sgpr0_sgpr1
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = V_ADD_U32_e64 %0, 32, 0, implicit $exec
+    $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    S_BRANCH %bb.1
+
+  bb.1:
+    %2:vgpr_32 = SCRATCH_LOAD_DWORD %1, 0, 0, implicit $exec, implicit $flat_scr
+    %3:vgpr_32 = V_ADD_U32_e64 %0, 48, 0, implicit $exec
+    %4:vgpr_32 = SCRATCH_LOAD_DWORD %3, 0, 0, implicit $exec, implicit $flat_scr
+    SCHED_BARRIER 0
+    %5:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
+    %6:vgpr_32 = SCRATCH_LOAD_DWORD %5, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %2, implicit %4, implicit %6
 ...
