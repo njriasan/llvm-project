@@ -2452,8 +2452,22 @@ bool SILoadStoreOptimizer::promoteConstantOffsetToImm(
   if (!STM->hasFlatInstOffsets() || !SIInstrInfo::isFLAT(MI))
     return false;
 
-  if (SIInstrInfo::isFLATScratch(MI) &&
-      !TII->getNamedOperand(MI, AMDGPU::OpName::vaddr))
+  if (!TII->getNamedOperand(MI, AMDGPU::OpName::vaddr) ||
+      !TII->getNamedOperand(MI, AMDGPU::OpName::offset))
+    return false;
+
+  // Outside ASYNC_CNT forms, the immediate also moves the LDS address.
+  if (SIInstrInfo::isLDSDMA(MI) && !TII->usesASYNC_CNT(MI))
+    return false;
+
+  // scale_offset scales vaddr but not the byte immediate.
+  auto HasScaleOffset = [this](const MachineInstr &I) {
+    if (!STM->hasScaleOffset())
+      return false;
+    const MachineOperand *CPol = TII->getNamedOperand(I, AMDGPU::OpName::cpol);
+    return CPol && (CPol->getImm() & AMDGPU::CPol::SCAL);
+  };
+  if (HasScaleOffset(MI))
     return false;
 
   // Moving part of vaddr into the offset can trigger the SVS swizzle bug.
@@ -2547,7 +2561,7 @@ bool SILoadStoreOptimizer::promoteConstantOffsetToImm(
     MachineInstr &MINext = *MBBI;
     // TODO: Support finding an anchor(with same base) from store addresses or
     // any other load addresses where the opcodes are different.
-    if (MINext.getOpcode() != MI.getOpcode() ||
+    if (MINext.getOpcode() != MI.getOpcode() || HasScaleOffset(MINext) ||
         TII->getNamedOperand(MINext, AMDGPU::OpName::offset)->getImm())
       continue;
 
