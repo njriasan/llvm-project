@@ -220,14 +220,25 @@ private:
   bool SelectVOP3ModsImpl(SDValue In, SDValue &Src, unsigned &SrcMods,
                           bool IsCanonicalizing = true,
                           bool AllowAbs = true) const;
+  bool SelectVOP3Mods(SDValue In, SDValue &Src, SDValue &SrcMods,
+                      bool IsCanonicalizing) const;
   bool SelectVOP3Mods(SDValue In, SDValue &Src, SDValue &SrcMods) const;
   bool SelectVOP3ModsNonCanonicalizing(SDValue In, SDValue &Src,
                                        SDValue &SrcMods) const;
+  bool SelectVOP3ModsMinMax(SDValue In, SDValue &Src, SDValue &SrcMods) const;
   bool SelectVOP3BMods(SDValue In, SDValue &Src, SDValue &SrcMods) const;
   bool SelectVOP3NoMods(SDValue In, SDValue &Src) const;
   bool SelectVOP3NoOpSelMods(SDValue In, SDValue &Src) const;
   bool SelectVOP3Mods0(SDValue In, SDValue &Src, SDValue &SrcMods,
+                       SDValue &Clamp, SDValue &Omod,
+                       bool IsCanonicalizing) const;
+  bool SelectVOP3Mods0(SDValue In, SDValue &Src, SDValue &SrcMods,
                        SDValue &Clamp, SDValue &Omod) const;
+  bool SelectVOP3Mods0NonCanonicalizing(SDValue In, SDValue &Src,
+                                        SDValue &SrcMods, SDValue &Clamp,
+                                        SDValue &Omod) const;
+  bool SelectVOP3Mods0MinMax(SDValue In, SDValue &Src, SDValue &SrcMods,
+                             SDValue &Clamp, SDValue &Omod) const;
   bool SelectVOP3BMods0(SDValue In, SDValue &Src, SDValue &SrcMods,
                         SDValue &Clamp, SDValue &Omod) const;
 
@@ -265,7 +276,13 @@ private:
 
   bool SelectVOP3OpSel(SDValue In, SDValue &Src, SDValue &SrcMods) const;
 
+  bool SelectVOP3OpSelMods(SDValue In, SDValue &Src, SDValue &SrcMods,
+                           bool IsCanonicalizing) const;
   bool SelectVOP3OpSelMods(SDValue In, SDValue &Src, SDValue &SrcMods) const;
+  bool SelectVOP3OpSelModsNonCanonicalizing(SDValue In, SDValue &Src,
+                                            SDValue &SrcMods) const;
+  bool SelectVOP3OpSelModsMinMax(SDValue In, SDValue &Src,
+                                 SDValue &SrcMods) const;
   bool SelectVOP3PMadMixModsImpl(SDValue In, SDValue &Src, unsigned &Mods,
                                  MVT VT) const;
   bool SelectVOP3PMadMixModsExt(SDValue In, SDValue &Src,

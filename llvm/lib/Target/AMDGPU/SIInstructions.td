@@ -1769,8 +1769,8 @@ def : GCNPat<
 
 
 class FPBinOpPat <SDPatternOperator node, ValueType vt, Instruction inst>
-  : GCNPat <(vt (node (vt (VOP3Mods vt:$src0, i32:$src0_mods)),
-                      (vt (VOP3Mods vt:$src1, i32:$src1_mods)))),
+  : GCNPat <(vt (node (vt (VOP3ModsMinMax vt:$src0, i32:$src0_mods)),
+                      (vt (VOP3ModsMinMax vt:$src1, i32:$src1_mods)))),
     (inst $src0_mods, $src0, $src1_mods, $src1, DSTCLAMP.NONE, DSTOMOD.NONE)
 >;
 
@@ -4575,11 +4575,11 @@ multiclass FPMed3Pat<ValueType vt,
   // This matches 16 permutations of max(min(x, y), min(max(x, y), z))
   def : GCNPat<
     (fmaxnum_like_nnan
-      (fminnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                    (VOP3Mods vt:$src1, i32:$src1_mods)),
-      (fminnum_like (fmaxnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                                  (VOP3Mods vt:$src1, i32:$src1_mods)),
-                    (vt (VOP3Mods vt:$src2, i32:$src2_mods)))),
+      (fminnum_like (VOP3ModsMinMax vt:$src0, i32:$src0_mods),
+                    (VOP3ModsMinMax vt:$src1, i32:$src1_mods)),
+      (fminnum_like (fmaxnum_like (VOP3ModsMinMax vt:$src0, i32:$src0_mods),
+                                  (VOP3ModsMinMax vt:$src1, i32:$src1_mods)),
+                    (vt (VOP3ModsMinMax vt:$src2, i32:$src2_mods)))),
     (med3Inst $src0_mods, $src0, $src1_mods, $src1, $src2_mods, $src2,
               DSTCLAMP.NONE, DSTOMOD.NONE)>;
 
@@ -4587,11 +4587,11 @@ multiclass FPMed3Pat<ValueType vt,
   // This matches 16 permutations of min(max(x, y), max(min(x, y), z))
   def : GCNPat<
     (fminnum_like_nnan
-      (fmaxnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                    (VOP3Mods vt:$src1, i32:$src1_mods)),
-      (fmaxnum_like (fminnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                                  (VOP3Mods vt:$src1, i32:$src1_mods)),
-                    (vt (VOP3Mods vt:$src2, i32:$src2_mods)))),
+      (fmaxnum_like (VOP3ModsMinMax vt:$src0, i32:$src0_mods),
+                    (VOP3ModsMinMax vt:$src1, i32:$src1_mods)),
+      (fmaxnum_like (fminnum_like (VOP3ModsMinMax vt:$src0, i32:$src0_mods),
+                                  (VOP3ModsMinMax vt:$src1, i32:$src1_mods)),
+                    (vt (VOP3ModsMinMax vt:$src2, i32:$src2_mods)))),
     (med3Inst $src0_mods, $src0, $src1_mods, $src1, $src2_mods, $src2,
               DSTCLAMP.NONE, DSTOMOD.NONE)>;
 }
@@ -4640,21 +4640,23 @@ IntMinMaxPat<Instruction minmaxInst, SDPatternOperator min_or_max,
 
 class
 FPMinMaxPat<Instruction minmaxInst, ValueType vt, SDPatternOperator min_or_max,
-            SDPatternOperator max_or_min_oneuse> : GCNPat <
-  (min_or_max (max_or_min_oneuse (VOP3Mods vt:$src0, i32:$src0_mods),
-                                 (VOP3Mods vt:$src1, i32:$src1_mods)),
-               (vt (VOP3Mods vt:$src2, i32:$src2_mods))),
+            SDPatternOperator max_or_min_oneuse,
+            ComplexPattern Mods = VOP3ModsMinMax> : GCNPat <
+  (min_or_max (max_or_min_oneuse (Mods vt:$src0, i32:$src0_mods),
+                                 (Mods vt:$src1, i32:$src1_mods)),
+               (vt (Mods vt:$src2, i32:$src2_mods))),
   (minmaxInst $src0_mods, $src0, $src1_mods, $src1, $src2_mods, $src2,
               DSTCLAMP.NONE, DSTOMOD.NONE)
 >;
 
 class
 FPMinCanonMaxPat<Instruction minmaxInst, ValueType vt, SDPatternOperator min_or_max,
-                 SDPatternOperator max_or_min_oneuse> : GCNPat <
+                 SDPatternOperator max_or_min_oneuse,
+                 ComplexPattern Mods = VOP3ModsMinMax> : GCNPat <
   (min_or_max (is_canonicalized_1<fcanonicalize>
-                  (max_or_min_oneuse (VOP3Mods vt:$src0, i32:$src0_mods),
-                                     (VOP3Mods vt:$src1, i32:$src1_mods))),
-               (vt (VOP3Mods vt:$src2, i32:$src2_mods))),
+                  (max_or_min_oneuse (Mods vt:$src0, i32:$src0_mods),
+                                     (Mods vt:$src1, i32:$src1_mods))),
+               (vt (Mods vt:$src2, i32:$src2_mods))),
   (minmaxInst $src0_mods, $src0, $src1_mods, $src1, $src2_mods, $src2,
               DSTCLAMP.NONE, DSTOMOD.NONE)
 >;
@@ -4700,24 +4702,24 @@ let True16Predicate = UseFakeTrue16Insts in {
 } // End SubtargetPredicate = [isGFX9Plus]
 
 let SubtargetPredicate = HasIEEEMinimumMaximumInsts in {
-def : FPMinMaxPat<V_MINIMUMMAXIMUM_F32_e64, f32, DivergentBinFrag<fmaximum>, fminimum_oneuse>;
-def : FPMinMaxPat<V_MAXIMUMMINIMUM_F32_e64, f32, DivergentBinFrag<fminimum>, fmaximum_oneuse>;
-def : FPMinCanonMaxPat<V_MINIMUMMAXIMUM_F32_e64, f32, DivergentBinFrag<fmaximum>, fminimum_oneuse>;
-def : FPMinCanonMaxPat<V_MAXIMUMMINIMUM_F32_e64, f32, DivergentBinFrag<fminimum>, fmaximum_oneuse>;
+def : FPMinMaxPat<V_MINIMUMMAXIMUM_F32_e64, f32, DivergentBinFrag<fmaximum>, fminimum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinMaxPat<V_MAXIMUMMINIMUM_F32_e64, f32, DivergentBinFrag<fminimum>, fmaximum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinCanonMaxPat<V_MINIMUMMAXIMUM_F32_e64, f32, DivergentBinFrag<fmaximum>, fminimum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinCanonMaxPat<V_MAXIMUMMINIMUM_F32_e64, f32, DivergentBinFrag<fminimum>, fmaximum_oneuse, VOP3ModsNonCanonicalizing>;
 }
 
 let True16Predicate = UseRealTrue16Insts, SubtargetPredicate = HasIEEEMinimumMaximumInsts in {
-def : FPMinMaxPat<V_MINIMUMMAXIMUM_F16_t16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse>;
-def : FPMinMaxPat<V_MAXIMUMMINIMUM_F16_t16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse>;
-def : FPMinCanonMaxPat<V_MINIMUMMAXIMUM_F16_t16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse>;
-def : FPMinCanonMaxPat<V_MAXIMUMMINIMUM_F16_t16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse>;
+def : FPMinMaxPat<V_MINIMUMMAXIMUM_F16_t16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinMaxPat<V_MAXIMUMMINIMUM_F16_t16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinCanonMaxPat<V_MINIMUMMAXIMUM_F16_t16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinCanonMaxPat<V_MAXIMUMMINIMUM_F16_t16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse, VOP3ModsNonCanonicalizing>;
 }
 
 let True16Predicate = UseFakeTrue16Insts, SubtargetPredicate = HasIEEEMinimumMaximumInsts in {
-def : FPMinMaxPat<V_MINIMUMMAXIMUM_F16_fake16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse>;
-def : FPMinMaxPat<V_MAXIMUMMINIMUM_F16_fake16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse>;
-def : FPMinCanonMaxPat<V_MINIMUMMAXIMUM_F16_fake16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse>;
-def : FPMinCanonMaxPat<V_MAXIMUMMINIMUM_F16_fake16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse>;
+def : FPMinMaxPat<V_MINIMUMMAXIMUM_F16_fake16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinMaxPat<V_MAXIMUMMINIMUM_F16_fake16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinCanonMaxPat<V_MINIMUMMAXIMUM_F16_fake16_e64, f16, DivergentBinFrag<fmaximum>, fminimum_oneuse, VOP3ModsNonCanonicalizing>;
+def : FPMinCanonMaxPat<V_MAXIMUMMINIMUM_F16_fake16_e64, f16, DivergentBinFrag<fminimum>, fmaximum_oneuse, VOP3ModsNonCanonicalizing>;
 }
 
 // Convert a floating-point power of 2 to the integer exponent.

@@ -1416,23 +1416,52 @@ class VOPBinOpClampPat<SDPatternOperator node, Instruction inst, ValueType vt> :
 // VOP3 Classes
 //===----------------------------------------------------------------------===//
 
+class getVOP3Mods<VOPProfile P> {
+  ComplexPattern ret = !cond(
+    !eq(P.Canonicalization, SrcModsCanonicalization.NonCanonicalizing) :
+      VOP3ModsNonCanonicalizing,
+    !eq(P.Canonicalization, SrcModsCanonicalization.MinMax) :
+      VOP3ModsMinMax,
+    1 : VOP3Mods);
+}
+
+class getVOP3Mods0<VOPProfile P> {
+  ComplexPattern ret = !cond(
+    !eq(P.Canonicalization, SrcModsCanonicalization.NonCanonicalizing) :
+      VOP3Mods0NonCanonicalizing,
+    !eq(P.Canonicalization, SrcModsCanonicalization.MinMax) :
+      VOP3Mods0MinMax,
+    1 : VOP3Mods0);
+}
+
+class getVOP3OpSelMods<VOPProfile P> {
+  ComplexPattern ret = !cond(
+    !eq(P.Canonicalization, SrcModsCanonicalization.NonCanonicalizing) :
+      VOP3OpSelModsNonCanonicalizing,
+    !eq(P.Canonicalization, SrcModsCanonicalization.MinMax) :
+      VOP3OpSelModsMinMax,
+    1 : VOP3OpSelMods);
+}
+
 class getVOP3ModPat<VOPProfile P, SDPatternOperator node> {
+  defvar Mods0 = getVOP3Mods0<P>.ret;
+  defvar Mods = getVOP3Mods<P>.ret;
   dag src0 = !if(P.HasOMod,
     !if(P.HasClamp,
-        (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp, i32:$omod),
-        (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i32:$omod)),
+        (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp, i32:$omod),
+        (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i32:$omod)),
     !if(P.HasClamp,
-        (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp),
-        (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers)));
+        (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp),
+        (Mods0 P.Src0VT:$src0, i32:$src0_modifiers)));
 
   list<dag> ret3 = [(set P.DstVT:$vdst,
     (DivergentFragOrOp<node, P>.ret (P.Src0VT src0),
-          (P.Src1VT (VOP3Mods P.Src1VT:$src1, i32:$src1_modifiers)),
-          (P.Src2VT (VOP3Mods P.Src2VT:$src2, i32:$src2_modifiers))))];
+          (P.Src1VT (Mods P.Src1VT:$src1, i32:$src1_modifiers)),
+          (P.Src2VT (Mods P.Src2VT:$src2, i32:$src2_modifiers))))];
 
   list<dag> ret2 = [(set P.DstVT:$vdst,
     (DivergentFragOrOp<node, P>.ret (P.Src0VT src0),
-          (P.Src1VT (VOP3Mods P.Src1VT:$src1, i32:$src1_modifiers))))];
+          (P.Src1VT (Mods P.Src1VT:$src1, i32:$src1_modifiers))))];
 
   list<dag> ret1 = [(set P.DstVT:$vdst,
     (DivergentFragOrOp<node, P>.ret (P.Src0VT src0)))];
@@ -1491,19 +1520,20 @@ class getVOP3OpSelPat<VOPProfile P, SDPatternOperator node> {
 }
 
 class getVOP3OpSelModPat<VOPProfile P, SDPatternOperator node> {
+  defvar Mods = getVOP3OpSelMods<P>.ret;
   list<dag> ret3 = [(set P.DstVT:$vdst,
-    (DivergentFragOrOp<node, P>.ret (P.Src0VT !if(P.HasClamp, (VOP3OpSelMods P.Src0VT:$src0, i32:$src0_modifiers),
-                                    (VOP3OpSelMods P.Src0VT:$src0, i32:$src0_modifiers))),
-          (P.Src1VT (VOP3OpSelMods P.Src1VT:$src1, i32:$src1_modifiers)),
-          (P.Src2VT (VOP3OpSelMods P.Src2VT:$src2, i32:$src2_modifiers))))];
+    (DivergentFragOrOp<node, P>.ret (P.Src0VT !if(P.HasClamp, (Mods P.Src0VT:$src0, i32:$src0_modifiers),
+                                    (Mods P.Src0VT:$src0, i32:$src0_modifiers))),
+          (P.Src1VT (Mods P.Src1VT:$src1, i32:$src1_modifiers)),
+          (P.Src2VT (Mods P.Src2VT:$src2, i32:$src2_modifiers))))];
 
   list<dag> ret2 = [(set P.DstVT:$vdst,
-    (DivergentFragOrOp<node, P>.ret !if(P.HasClamp, (P.Src0VT (VOP3OpSelMods P.Src0VT:$src0, i32:$src0_modifiers)),
-                          (P.Src0VT (VOP3OpSelMods P.Src0VT:$src0, i32:$src0_modifiers))),
-          (P.Src1VT (VOP3OpSelMods P.Src1VT:$src1, i32:$src1_modifiers))))];
+    (DivergentFragOrOp<node, P>.ret !if(P.HasClamp, (P.Src0VT (Mods P.Src0VT:$src0, i32:$src0_modifiers)),
+                          (P.Src0VT (Mods P.Src0VT:$src0, i32:$src0_modifiers))),
+          (P.Src1VT (Mods P.Src1VT:$src1, i32:$src1_modifiers))))];
 
   list<dag> ret1 = [(set P.DstVT:$vdst,
-    (DivergentFragOrOp<node, P>.ret (P.Src0VT (VOP3OpSelMods P.Src0VT:$src0, i32:$src0_modifiers))))];
+    (DivergentFragOrOp<node, P>.ret (P.Src0VT (Mods P.Src0VT:$src0, i32:$src0_modifiers))))];
 
   list<dag> ret = !if(!eq(P.NumSrcArgs, 3), ret3,
                   !if(!eq(P.NumSrcArgs, 2), ret2,
@@ -1515,14 +1545,15 @@ class getVOP3FromVOP2Pat<VOPProfile P, SDPatternOperator node> {
 }
 // In VOP1, we can have clamp and omod even if !HasModifiers
 class getVOP3Pat<VOPProfile P, SDPatternOperator node> {
+  defvar Mods0 = getVOP3Mods0<P>.ret;
   dag src0 =
     !if(P.HasOMod,
       !if(P.HasClamp,
-          (VOP3Mods0 P.Src0VT:$src0, i1:$clamp, i32:$omod),
-          (VOP3Mods0 P.Src0VT:$src0, i32:$omod)), // impossible?
+          (Mods0 P.Src0VT:$src0, i1:$clamp, i32:$omod),
+          (Mods0 P.Src0VT:$src0, i32:$omod)), // impossible?
       !if(P.HasClamp,
-          (VOP3Mods0 P.Src0VT:$src0, i1:$clamp),
-          (VOP3Mods0 P.Src0VT:$src0))
+          (Mods0 P.Src0VT:$src0, i1:$clamp),
+          (Mods0 P.Src0VT:$src0))
     );
   list<dag> ret3 = [(set P.DstVT:$vdst, (DivergentFragOrOp<node, P>.ret (P.Src0VT src0), P.Src1VT:$src1, P.Src2VT:$src2))];
 
@@ -1598,6 +1629,7 @@ def VOP3P_LD_SCALE : VOP3Features<0, 1, 1, 0>;
 
 class VOP3_Profile_Base<VOPProfile P, VOP3Features Features = VOP3_REGULAR> : VOPProfile<P.ArgVT> {
 
+  let Canonicalization = P.Canonicalization;
   let HasClamp = !if(Features.HasClamp, 1, P.HasClamp);
   let HasOpSel = !if(Features.HasOpSel, 1, P.HasOpSel);
   let IsMAI    = !if(Features.IsMAI,    1, P.IsMAI);

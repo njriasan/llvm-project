@@ -142,13 +142,15 @@ class VOP2_DPP_Pseudo <string OpName, VOPProfile P, list<dag> pattern=[]> :
 
 
 class getVOP2Pat64 <SDPatternOperator node, VOPProfile P> : LetDummies {
+  defvar Mods0 = getVOP3Mods0<P>.ret;
+  defvar Mods = getVOP3Mods<P>.ret;
   list<dag> ret = !if(P.HasModifiers,
     [(set P.DstVT:$vdst,
       (node (P.Src0VT
               !if(P.HasOMod,
-                  (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp, i32:$omod),
-                  (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp))),
-            (P.Src1VT (VOP3Mods P.Src1VT:$src1, i32:$src1_modifiers))))],
+                  (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp, i32:$omod),
+                  (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp))),
+            (P.Src1VT (Mods P.Src1VT:$src1, i32:$src1_modifiers))))],
     [(set P.DstVT:$vdst, (node P.Src0VT:$src0, P.Src1VT:$src1))]);
 }
 
@@ -899,8 +901,8 @@ let CoexecYounger = CoexecC, CoexecOlder = CoexecA in
 defm V_MUL_U32_U24 : VOP2Inst <"v_mul_u32_u24", VOP_I32_I32_I32_ARITH, AMDGPUmul_u24>;
 let CoexecYounger = CoexecC, CoexecOlder = CoexecA in
 defm V_MUL_HI_U32_U24 : VOP2Inst <"v_mul_hi_u32_u24", VOP_I32_I32_I32, AMDGPUmulhi_u24>;
-defm V_MIN_F32 : VOP2Inst_VOPD <"v_min_f32", VOP_F32_F32_F32, 0xb, "v_min_f32", fminnum_like>;
-defm V_MAX_F32 : VOP2Inst_VOPD <"v_max_f32", VOP_F32_F32_F32, 0xa, "v_max_f32", fmaxnum_like>;
+defm V_MIN_F32 : VOP2Inst_VOPD <"v_min_f32", VOP_MinMax<VOP_F32_F32_F32>, 0xb, "v_min_f32", fminnum_like>;
+defm V_MAX_F32 : VOP2Inst_VOPD <"v_max_f32", VOP_MinMax<VOP_F32_F32_F32>, 0xa, "v_max_f32", fmaxnum_like>;
 defm V_MIN_I32 : VOP2Inst_VOPD <"v_min_i32", VOP_PAT_GEN<VOP_I32_I32_I32>, 0x18, "v_min_i32", smin>;
 defm V_MAX_I32 : VOP2Inst_VOPD <"v_max_i32", VOP_PAT_GEN<VOP_I32_I32_I32>, 0x17, "v_max_i32", smax>;
 defm V_MIN_U32 : VOP2Inst <"v_min_u32", VOP_PAT_GEN<VOP_I32_I32_I32>, umin>;
@@ -1020,8 +1022,8 @@ defm V_CVT_PK_I16_I32 : VOP2Inst <"v_cvt_pk_i16_i32", VOP_V2I16_I32_I32, AMDGPUp
 
 
 let SubtargetPredicate = isGFX6GFX7 in {
-defm V_MIN_LEGACY_F32 : VOP2Inst <"v_min_legacy_f32", VOP_F32_F32_F32, AMDGPUfmin_legacy>;
-defm V_MAX_LEGACY_F32 : VOP2Inst <"v_max_legacy_f32", VOP_F32_F32_F32, AMDGPUfmax_legacy>;
+defm V_MIN_LEGACY_F32 : VOP2Inst <"v_min_legacy_f32", VOP_MinMax<VOP_F32_F32_F32>, AMDGPUfmin_legacy>;
+defm V_MAX_LEGACY_F32 : VOP2Inst <"v_max_legacy_f32", VOP_MinMax<VOP_F32_F32_F32>, AMDGPUfmax_legacy>;
 } // End SubtargetPredicate = isGFX6GFX7
 
 let isCommutable = 1 in {
@@ -1156,9 +1158,9 @@ defm V_MUL_F16 : VOP2Inst_t16 <"v_mul_f16", VOP_F16_F16_F16, any_fmul>;
 let CoexecOlder = CoexecA in
 defm V_MUL_LO_U16 : VOP2Inst_e64_t16 <"v_mul_lo_u16", VOP_I16_I16_I16, mul>;
 let CoexecOlder = CoexecA in
-defm V_MAX_F16 : VOP2Inst_t16 <"v_max_f16", VOP_F16_F16_F16, fmaxnum_like>;
+defm V_MAX_F16 : VOP2Inst_t16 <"v_max_f16", VOP_MinMax<VOP_F16_F16_F16>, fmaxnum_like>;
 let CoexecOlder = CoexecA in
-defm V_MIN_F16 : VOP2Inst_t16 <"v_min_f16", VOP_F16_F16_F16, fminnum_like>;
+defm V_MIN_F16 : VOP2Inst_t16 <"v_min_f16", VOP_MinMax<VOP_F16_F16_F16>, fminnum_like>;
 let CoexecOlder = CoexecA in
 defm V_MAX_U16 : VOP2Inst_e64_t16 <"v_max_u16", VOP_I16_I16_I16, umax>;
 let CoexecOlder = CoexecA in
@@ -1578,8 +1580,8 @@ let SubtargetPredicate = isGFX12Plus, isReMaterializable = 1 in {
 let SubtargetPredicate = HasIEEEMinimumMaximumInsts, isReMaterializable = 1,
     SchedRW = [WriteDoubleAdd], isCommutable = 1, IsDPMACCInstruction = 1,
     GFX1250BlockingCycles = 32, HasGFX1250BlockingCycles = true in {
-  defm V_MIN_NUM_F64 : VOP2Inst_VOPD <"v_min_num_f64", VOP_F64_F64_F64, 0x24, "v_min_num_f64", fminnum_like>;
-  defm V_MAX_NUM_F64 : VOP2Inst_VOPD <"v_max_num_f64", VOP_F64_F64_F64, 0x23, "v_max_num_f64", fmaxnum_like>;
+  defm V_MIN_NUM_F64 : VOP2Inst_VOPD <"v_min_num_f64", VOP_MinMax<VOP_F64_F64_F64>, 0x24, "v_min_num_f64", fminnum_like>;
+  defm V_MAX_NUM_F64 : VOP2Inst_VOPD <"v_max_num_f64", VOP_MinMax<VOP_F64_F64_F64>, 0x23, "v_max_num_f64", fmaxnum_like>;
 }
 
 //===----------------------------------------------------------------------===//
