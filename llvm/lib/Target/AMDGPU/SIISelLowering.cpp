@@ -18893,9 +18893,9 @@ SDValue SITargetLowering::performFMulCombine(SDNode *N,
 //   fmul (fexp x), C            -> fexp2 (fma x, log2(e), log2(C))
 //   fmul (fpow x, Y), C         -> exp (fma (log x), Y, log2(C))
 //
-// contract is required on the multiply that the fma replaces: the inner fmul
-// of an fexp2, the fpow, or this fmul when folding an fexp. reassoc and afn
-// are required on this fmul. GlobalISel does not fold this.
+// This rewrites the whole expression and forms an fma from a multiply and
+// an addition it invents, so every instruction it replaces must carry
+// reassoc, contract and afn. GlobalISel does not fold this.
 SDValue SITargetLowering::performFMulExpCombine(SDNode *N,
                                                 DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -18910,14 +18910,18 @@ SDValue SITargetLowering::performFMulExpCombine(SDNode *N,
       !isFMAFasterThanFMulAndFAdd(DAG.getMachineFunction(), MVT::f32))
     return SDValue();
 
+  auto HasRequiredFlags = [](SDNodeFlags F) {
+    return F.hasAllowReassociation() && F.hasAllowContract() &&
+           F.hasApproximateFuncs();
+  };
   SDNodeFlags Flags = N->getFlags();
-  if (!Flags.hasAllowReassociation() || !Flags.hasApproximateFuncs())
+  if (!HasRequiredFlags(Flags))
     return SDValue();
 
   // With other users the exp would have to be duplicated.
   SDValue Exp = N->getOperand(0);
   auto *C = dyn_cast<ConstantFPSDNode>(N->getOperand(1));
-  if (!C || !Exp.hasOneUse() || !Exp->getFlags().hasApproximateFuncs())
+  if (!C || !Exp.hasOneUse() || !HasRequiredFlags(Exp->getFlags()))
     return SDValue();
 
   // C must be a positive normal. isNormal() also rejects 0, Inf, and NaN,
@@ -18936,7 +18940,7 @@ SDValue SITargetLowering::performFMulExpCombine(SDNode *N,
   if (Exp.getOpcode() == ISD::FEXP2) {
     SDValue Arg = Exp.getOperand(0);
     if (Arg.getOpcode() != ISD::FMUL || !Arg.hasOneUse() ||
-        !Arg->getFlags().hasAllowContract())
+        !HasRequiredFlags(Arg->getFlags()))
       return SDValue();
     Flags &= Arg->getFlags();
     A = Arg.getOperand(0);
@@ -18946,15 +18950,11 @@ SDValue SITargetLowering::performFMulExpCombine(SDNode *N,
   } else if (Exp.getOpcode() == ISD::FEXP) {
     // Contract the scale into the multiply by log2(e) that fexp lowering
     // would insert.
-    if (!N->getFlags().hasAllowContract())
-      return SDValue();
     A = Exp.getOperand(0);
     B = DAG.getConstantFP(numbers::log2e, SL, MVT::f32);
     // Keep fexp2 so its lowering still adds denormal handling if required.
     ExpOpc = ISD::FEXP2;
   } else if (Exp.getOpcode() == ISD::FPOW) {
-    if (!Exp->getFlags().hasAllowContract())
-      return SDValue();
     // fpow is custom-lowered by lowerFPOW, which multiplies with fmul_legacy
     // (0 * inf = 0). An IEEE fma matches that only for a normal constant
     // exponent; otherwise fma_legacy is needed.

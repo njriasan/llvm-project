@@ -1293,4 +1293,256 @@ define amdgpu_ps float @exp2_denorm_const(float %a, float %b) #0 {
   ret float %r
 }
 
+; Every instruction the fold replaces needs reassoc, contract and afn. With
+; reassoc only where the combine used to look, the fold could rescue a
+; result that had already overflowed.
+
+define amdgpu_ps float @exp2_outer_no_contract(float %a, float %b) #0 {
+; GFX9-LABEL: exp2_outer_no_contract:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: exp2_outer_no_contract:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: exp2_outer_no_contract:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: exp2_outer_no_contract:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(TRANS32_DEP_1)
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %m = fmul reassoc contract afn float %a, %b
+  %e = call reassoc contract afn float @llvm.exp2.f32(float %m)
+  %r = fmul reassoc afn float %e, 5.0
+  ret float %r
+}
+
+define amdgpu_ps float @exp2_no_reassoc_on_exp2(float %a, float %b) #0 {
+; GFX9-LABEL: exp2_no_reassoc_on_exp2:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: exp2_no_reassoc_on_exp2:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: exp2_no_reassoc_on_exp2:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: exp2_no_reassoc_on_exp2:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(TRANS32_DEP_1)
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %m = fmul reassoc contract afn float %a, %b
+  %e = call contract afn float @llvm.exp2.f32(float %m)
+  %r = fmul reassoc contract afn float %e, 5.0
+  ret float %r
+}
+
+define amdgpu_ps float @exp2_no_contract_on_exp2(float %a, float %b) #0 {
+; GFX9-LABEL: exp2_no_contract_on_exp2:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: exp2_no_contract_on_exp2:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: exp2_no_contract_on_exp2:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: exp2_no_contract_on_exp2:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(TRANS32_DEP_1)
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %m = fmul reassoc contract afn float %a, %b
+  %e = call reassoc afn float @llvm.exp2.f32(float %m)
+  %r = fmul reassoc contract afn float %e, 5.0
+  ret float %r
+}
+
+define amdgpu_ps float @exp2_inner_no_reassoc(float %a, float %b) #0 {
+; GFX9-LABEL: exp2_inner_no_reassoc:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: exp2_inner_no_reassoc:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: exp2_inner_no_reassoc:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: exp2_inner_no_reassoc:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(TRANS32_DEP_1)
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %m = fmul contract afn float %a, %b
+  %e = call reassoc contract afn float @llvm.exp2.f32(float %m)
+  %r = fmul reassoc contract afn float %e, 5.0
+  ret float %r
+}
+
+define amdgpu_ps float @exp2_inner_no_afn(float %a, float %b) #0 {
+; GFX9-LABEL: exp2_inner_no_afn:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: exp2_inner_no_afn:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: exp2_inner_no_afn:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: exp2_inner_no_afn:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(TRANS32_DEP_1)
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %m = fmul reassoc contract float %a, %b
+  %e = call reassoc contract afn float @llvm.exp2.f32(float %m)
+  %r = fmul reassoc contract afn float %e, 5.0
+  ret float %r
+}
+
+define amdgpu_ps float @exp_no_reassoc_on_exp(float %x) #0 {
+; GFX9-LABEL: exp_no_reassoc_on_exp:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x3fb8aa3b, v0
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: exp_no_reassoc_on_exp:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x3fb8aa3b, v0
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: exp_no_reassoc_on_exp:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x3fb8aa3b, v0
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: exp_no_reassoc_on_exp:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x3fb8aa3b, v0
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(TRANS32_DEP_1)
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x40a00000, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %e = call contract afn float @llvm.exp.f32(float %x)
+  %r = fmul reassoc contract afn float %e, 5.0
+  ret float %r
+}
+
+define amdgpu_ps float @pow_no_reassoc_on_pow(float %x) #0 {
+; GFX9-LABEL: pow_no_reassoc_on_pow:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_log_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_legacy_f32_e32 v0, 0x400ccccd, v0
+; GFX9-NEXT:    v_exp_f32_e32 v0, v0
+; GFX9-NEXT:    v_mul_f32_e32 v0, 0x3e991687, v0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX1010-LABEL: pow_no_reassoc_on_pow:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_log_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_legacy_f32_e32 v0, 0x400ccccd, v0
+; GFX1010-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1010-NEXT:    v_mul_f32_e32 v0, 0x3e991687, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX1030-LABEL: pow_no_reassoc_on_pow:
+; GFX1030:       ; %bb.0:
+; GFX1030-NEXT:    v_log_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_legacy_f32_e32 v0, 0x400ccccd, v0
+; GFX1030-NEXT:    v_exp_f32_e32 v0, v0
+; GFX1030-NEXT:    v_mul_f32_e32 v0, 0x3e991687, v0
+; GFX1030-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: pow_no_reassoc_on_pow:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_log_f32_e32 v0, v0
+; GFX12-NEXT:    s_delay_alu instid0(TRANS32_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-NEXT:    v_mul_dx9_zero_f32_e32 v0, 0x400ccccd, v0
+; GFX12-NEXT:    v_exp_f32_e32 v0, v0
+; GFX12-NEXT:    s_delay_alu instid0(TRANS32_DEP_1)
+; GFX12-NEXT:    v_mul_f32_e32 v0, 0x3e991687, v0
+; GFX12-NEXT:    ; return to shader part epilog
+  %p = call contract afn float @llvm.pow.f32(float %x, float 2.2)
+  %r = fmul reassoc contract afn float %p, 0.299
+  ret float %r
+}
+
 attributes #0 = { denormal_fpenv(float: preservesign) }
