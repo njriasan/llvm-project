@@ -41,6 +41,39 @@ define float @fma_not_fmaxnm_maybe_nan(i32 %i1, i32 %i2, i32 %i3) #0 {
   ret float %val
 }
 
+; fmad.ftz(+inf, 0, 0) is a NaN, and the select must keep it. Treating the
+; result as known non-NaN turned the select into a v_min, which returns 2.
+define float @fmad_ftz_maybe_nan(float nofpclass(nan) %x, float nofpclass(nan) %y) {
+; CHECK-LABEL: fmad_ftz_maybe_nan:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mad_f32 v0, v0, v1, 0
+; CHECK-NEXT:    v_cmp_nle_f32_e32 vcc_lo, 2.0, v0
+; CHECK-NEXT:    v_cndmask_b32_e32 v0, 2.0, v0, vcc_lo
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %r = call float @llvm.amdgcn.fmad.ftz.f32(float %x, float %y, float 0.0)
+  %c = fcmp ult float %r, 2.0
+  %s = select nsz i1 %c, float %r, float 2.0
+  ret float %s
+}
+
+; fract(+inf) is a NaN for the same reason, and the select must keep it too.
+define float @fract_maybe_nan(float nofpclass(nan) %x) {
+; CHECK-LABEL: fract_maybe_nan:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_fract_f32_e32 v0, v0
+; CHECK-NEXT:    v_cmp_nle_f32_e32 vcc_lo, 2.0, v0
+; CHECK-NEXT:    v_cndmask_b32_e32 v0, 2.0, v0, vcc_lo
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %r = call float @llvm.amdgcn.fract.f32(float %x)
+  %c = fcmp ult float %r, 2.0
+  %s = select nsz i1 %c, float %r, float 2.0
+  ret float %s
+}
+
+declare float @llvm.amdgcn.fract.f32(float)
+
 declare float @llvm.fma.f32(float, float, float) nounwind readnone
 declare float @llvm.amdgcn.fmad.ftz.f32(float, float, float)
 
