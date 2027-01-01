@@ -2263,7 +2263,8 @@ void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
   // A wait may precede a getpc, so scan the whole bundle. Register
   // units keep a partial definition from dropping the other half of a
   // PC, and the switch below carries a PC read before MI through copies
-  // and the sign-extension fixup.
+  // and the sign-extension fixup. Constant registers can't hold it, so
+  // they don't enter the set.
   SmallSet<MCRegUnit, 8> PCUnits;
   auto HoldsPC = [&](Register Reg) {
     return Reg.isPhysical() &&
@@ -2282,12 +2283,13 @@ void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
     // Find NewPCUnits before killing definitions, so an in-place fixup counts.
     SmallVector<MCRegUnit, 4> NewPCUnits;
     switch (I.getOpcode()) {
-    case AMDGPU::S_GETPC_B64:
+    case AMDGPU::S_GETPC_B64: {
       // A later getpc moves with its uses, so don't track it.
-      if (!AfterMI && I.getOperand(0).getReg().isPhysical())
-        append_range(NewPCUnits,
-                     RI.regunits(I.getOperand(0).getReg().asMCReg()));
+      Register Dst = I.getOperand(0).getReg();
+      if (!AfterMI && Dst.isPhysical() && !RI.isConstant(Dst.asMCReg()))
+        append_range(NewPCUnits, RI.regunits(Dst.asMCReg()));
       break;
+    }
     case AMDGPU::COPY:
     case AMDGPU::S_MOV_B32:
     case AMDGPU::S_MOV_B64:
@@ -2297,7 +2299,8 @@ void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
         break;
       Register Dst = I.getOperand(0).getReg();
       Register Src = I.getOperand(1).getReg();
-      if (!Dst.isPhysical() || !Src.isPhysical())
+      if (!Dst.isPhysical() || !Src.isPhysical() ||
+          RI.isConstant(Dst.asMCReg()))
         break;
       // Lane matching carries only the halves that still held a PC.
       for (MCRegUnitMaskIterator DstUnits(Dst.asMCReg(), &RI);
