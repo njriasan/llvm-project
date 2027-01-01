@@ -117,8 +117,8 @@ entry:
 }
 
 ; GCN-LABEL: {{^}}dotproduct_f16_f32
-; GFX900: v_mad_mix_f32
-; GFX900: v_mad_mix_f32
+; GFX900: v_mad_f32
+; GFX900: v_mac_f32_e32
 
 ; GFX906: v_mad_f32
 ; GFX906: v_mac_f32_e32
@@ -190,8 +190,8 @@ entry:
 }
 
 ; GCN-LABEL: {{^}}dotproduct_diffvecorder
-; GFX900: v_mad_mix_f32
-; GFX900: v_mad_mix_f32
+; GFX900: v_mad_f32
+; GFX900: v_mac_f32_e32
 
 ; GFX906: v_mad_f32
 ; GFX906: v_mac_f32_e32
@@ -257,7 +257,7 @@ entry:
 }
 
 ; GCN-LABEL: {{^}}dotproduct_v4f16
-; GFX900: v_mad_mix_f32
+; GFX900: v_mad_f32
 
 ; GFX906: v_mad_f32
 ; GFX906: v_mac_f32_e32
@@ -322,8 +322,8 @@ entry:
 }
 
 ; GCN-LABEL: {{^}}NotAdotproduct
-; GFX900: v_mad_mix_f32
-; GFX900: v_mad_mix_f32
+; GFX900: v_mad_f32
+; GFX900: v_mac_f32_e32
 
 ; GFX906: v_mad_f32
 ; GFX906: v_mac_f32_e32
@@ -388,8 +388,8 @@ entry:
 }
 
 ; GCN-LABEL: {{^}}Diff_Idx_NotAdotproduct
-; GFX900: v_mad_mix_f32
-; GFX900: v_mad_mix_f32
+; GFX900: v_mad_f32
+; GFX900: v_mac_f32_e32
 
 ; GFX906: v_mad_f32
 ; GFX906: v_mac_f32_e32

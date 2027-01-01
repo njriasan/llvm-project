@@ -592,7 +592,7 @@ define <2 x bfloat> @trunc_xor_v2i32_v2bf16(<2 x i32> %x) nounwind {
   ret <2 x bfloat> %bc
 }
 
-define float @mad_mix_extract_lo_and(i32 %x, half %y, half %z) nounwind denormal_fpenv(float: preservesign) {
+define float @mad_mix_extract_lo_and(i32 %x, half %y, half %z) nounwind denormal_fpenv(preservesign) {
 ; GFX6-LABEL: mad_mix_extract_lo_and:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)

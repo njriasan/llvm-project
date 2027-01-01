@@ -9,6 +9,8 @@ machineFunctionInfo:
   mode:
     fp32-output-denormals: false
     fp32-input-denormals: false
+    fp64-fp16-output-denormals: false
+    fp64-fp16-input-denormals: false
 body: |
   bb.0:
     liveins: $sgpr0, $sgpr1

@@ -628,12 +628,17 @@ defm V_MAD_MIXHI_F16 : VOP3_VOP3PInst<"v_mad_mixhi_f16", VOP3P_Mix_Profile<VOP_F
 } // End FPDPRounding = 1
 }
 
+// v_mad_mix doesn't support denormals in either precision. The f32
+// destination still extends its f16 sources, so a split denormal
+// environment that only flushes f32 would lose an f16 denormal that
+// should have survived the extension as a normal f32.
+let OtherPredicates = [NoFP32Denormals, NoFP16Denormals] in {
 defm : MadFmaMixFP32Pats<fmad, V_MAD_MIX_F32>;
 
-let OtherPredicates = [NoFP32Denormals, NoFP16Denormals] in
 defm : MadFmaMixFP16Pats<fpround_fmad_contract, fpround_fmul, fadd_mix_f16,
                          fpround_fsub_contract,
                          V_MAD_MIXLO_F16, V_MAD_MIXHI_F16>;
+}
 } // OtherPredicates = [NoFP32Denormals]
 } // End SubtargetPredicate = HasMadMixInsts
 

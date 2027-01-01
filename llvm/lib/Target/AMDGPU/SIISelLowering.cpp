@@ -1250,30 +1250,37 @@ ArrayRef<MCPhysReg> SITargetLowering::getRoundingControlRegisters() const {
 // TargetLowering queries
 //===----------------------------------------------------------------------===//
 
-// v_mad_mix* support a conversion from f16 to f32.
+// v_mad_mix* and v_fma_mix* support a conversion from f16 to f32.
 //
-// There is only one special case when denormals are enabled we don't currently,
-// where this is OK to use.
+// The v_mad_mix patterns need denormals to flush in both precisions. Saying
+// the extension folds when f16 denormals are IEEE would let the combiner
+// widen an f16 multiply into an f32 one that selection can't turn back into
+// the mix instruction.
 bool SITargetLowering::isFPExtFoldable(const SelectionDAG &DAG, unsigned Opcode,
                                        EVT DestVT, EVT SrcVT) const {
-  return DestVT.getScalarType() == MVT::f32 &&
-         ((((Opcode == ISD::FMAD && Subtarget->hasMadMixInsts()) ||
-            (Opcode == ISD::FMA && Subtarget->hasFmaMixInsts())) &&
-           SrcVT.getScalarType() == MVT::f16) ||
-          (Opcode == ISD::FMA && Subtarget->hasFmaMixBF16Insts() &&
-           SrcVT.getScalarType() == MVT::bf16)) &&
-         // TODO: This probably only requires no input flushing?
-         denormalModeIsFlushAllF32(DAG.getMachineFunction());
+  const MachineFunction &MF = DAG.getMachineFunction();
+  // TODO: This probably only requires no input flushing?
+  if (DestVT.getScalarType() != MVT::f32 || !denormalModeIsFlushAllF32(MF))
+    return false;
+  if (Opcode == ISD::FMAD)
+    return Subtarget->hasMadMixInsts() && SrcVT.getScalarType() == MVT::f16 &&
+           denormalModeIsFlushAllF64F16(MF);
+  return Opcode == ISD::FMA &&
+         ((Subtarget->hasFmaMixInsts() && SrcVT.getScalarType() == MVT::f16) ||
+          (Subtarget->hasFmaMixBF16Insts() &&
+           SrcVT.getScalarType() == MVT::bf16));
 }
 
 bool SITargetLowering::isFPExtFoldable(const MachineInstr &MI, unsigned Opcode,
                                        LLT DestTy, LLT SrcTy) const {
-  return ((Opcode == TargetOpcode::G_FMAD && Subtarget->hasMadMixInsts()) ||
-          (Opcode == TargetOpcode::G_FMA && Subtarget->hasFmaMixInsts())) &&
-         DestTy.getScalarSizeInBits() == 32 &&
-         SrcTy.getScalarSizeInBits() == 16 &&
-         // TODO: This probably only requires no input flushing?
-         denormalModeIsFlushAllF32(*MI.getMF());
+  // TODO: This probably only requires no input flushing?
+  if (DestTy.getScalarSizeInBits() != 32 || SrcTy.getScalarSizeInBits() != 16 ||
+      !denormalModeIsFlushAllF32(*MI.getMF()))
+    return false;
+  if (Opcode == TargetOpcode::G_FMAD)
+    return Subtarget->hasMadMixInsts() &&
+           denormalModeIsFlushAllF64F16(*MI.getMF());
+  return Opcode == TargetOpcode::G_FMA && Subtarget->hasFmaMixInsts();
 }
 
 bool SITargetLowering::isShuffleMaskLegal(ArrayRef<int>, EVT) const {
