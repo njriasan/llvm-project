@@ -532,6 +532,14 @@ bool AMDGPUCombinerHelper::matchCombineFmulWithSelectToFldexp(
       TII.isInlineConstant(*SelectFalseVal))
     return false;
 
+  // Encoding a denormal constant as an exponent makes it disappear, so
+  // nothing can flush it when the input mode asks for that. A dynamic mode
+  // might be flushing too.
+  if ((SelectTrueVal->isDenormal() || SelectFalseVal->isDenormal()) &&
+      MI.getMF()->getDenormalMode(SelectTrueVal->getSemantics()).Input !=
+          DenormalMode::IEEE)
+    return false;
+
   int SelectTrueLog2Val = SelectTrueVal->getExactLog2Abs();
   if (SelectTrueLog2Val == INT_MIN)
     return false;

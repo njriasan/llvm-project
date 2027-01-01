@@ -4731,33 +4731,25 @@ def FPPow2ToExponentXForm : SDNodeXForm<fpimm, [{
 // Check if a floating point value is a power of 2 floating-point
 // immediate where it's preferable to emit a multiply by as an
 // ldexp. We skip over 0.5 to 4.0 as those are inline immediates
-// anyway.
-def fpimm_pos_pow2_prefer_ldexp_f64 : FPImmLeaf<f64, [{
-    if (Imm.isNegative())
-      return false;
+// anyway. For f64 ldexp is always better than materializing a 64-bit
+// constant.
+//
+// Denormal constants get their own leaves. Encoding one as an exponent
+// makes the denormal disappear, so nothing can flush it when the input
+// mode asks for that, and a multiply of infinity by a flushed zero would
+// stop being a NaN. The patterns below only enable them when input
+// denormals are IEEE.
+class FPImmPow2PreferLdexpF64<bit Negative, bit Denormal> :
+    FPImmLeaf<f64,
+      "if (Imm.isNegative() != " # Negative # " || Imm.isDenormal() != " #
+          Denormal # ") return false; int Exp = Imm.getExactLog2Abs(); " #
+          "return Exp != INT_MIN && (Exp < -1 || Exp > 2);",
+      FPPow2ToExponentXForm>;
 
-    int Exp = Imm.getExactLog2Abs();
-    // Prefer leaving the FP inline immediates as they are.
-    // 0.5, 1.0, 2.0, 4.0
-
-    // For f64 ldexp is always better than materializing a 64-bit
-    // constant.
-    return Exp != INT_MIN && (Exp < -1 || Exp > 2);
-  }], FPPow2ToExponentXForm
->;
-
-def fpimm_neg_pow2_prefer_ldexp_f64 : FPImmLeaf<f64, [{
-    if (!Imm.isNegative())
-      return false;
-    int Exp = Imm.getExactLog2Abs();
-    // Prefer leaving the FP inline immediates as they are.
-    // 0.5, 1.0, 2.0, 4.0
-
-    // For f64 ldexp is always better than materializing a 64-bit
-    // constant.
-    return Exp != INT_MIN && (Exp < -1 || Exp > 2);
-  }], FPPow2ToExponentXForm
->;
+def fpimm_pos_pow2_prefer_ldexp_f64 : FPImmPow2PreferLdexpF64<0, 0>;
+def fpimm_neg_pow2_prefer_ldexp_f64 : FPImmPow2PreferLdexpF64<1, 0>;
+def fpimm_pos_denormal_pow2_prefer_ldexp_f64 : FPImmPow2PreferLdexpF64<0, 1>;
+def fpimm_neg_denormal_pow2_prefer_ldexp_f64 : FPImmPow2PreferLdexpF64<1, 1>;
 
 // f64 is different because we also want to handle cases that may
 // require materialization of the exponent.
@@ -4765,28 +4757,36 @@ def fpimm_neg_pow2_prefer_ldexp_f64 : FPImmLeaf<f64, [{
 // TODO: For f32/f16, it's not a clear win on code size to use ldexp
 // in place of mul since we have to use the vop3 form. Are there power
 // savings or some other reason to prefer ldexp over mul?
-def : GCNPat<
-  (any_fmul (f64 (VOP3Mods f64:$src0, i32:$src0_mods)),
-            fpimm_pos_pow2_prefer_ldexp_f64:$src1),
-  (V_LDEXP_F64_e64 i32:$src0_mods, VSrc_b64:$src0,
-                   0, (S_MOV_B32 (i32 (FPPow2ToExponentXForm $src1))))
->;
+multiclass FMulPow2LdexpF64Pats<FPImmLeaf pos, FPImmLeaf neg> {
+  def : GCNPat<
+    (any_fmul (f64 (VOP3Mods f64:$src0, i32:$src0_mods)), pos:$src1),
+    (V_LDEXP_F64_e64 i32:$src0_mods, VSrc_b64:$src0,
+                     0, (S_MOV_B32 (i32 (FPPow2ToExponentXForm $src1))))
+  >;
 
-def : GCNPat<
-  (any_fmul f64:$src0, fpimm_neg_pow2_prefer_ldexp_f64:$src1),
-  (V_LDEXP_F64_e64 SRCMODS.NEG, VSrc_b64:$src0,
-                   0, (S_MOV_B32 (i32 (FPPow2ToExponentXForm $src1))))
->;
+  def : GCNPat<
+    (any_fmul f64:$src0, neg:$src1),
+    (V_LDEXP_F64_e64 SRCMODS.NEG, VSrc_b64:$src0,
+                     0, (S_MOV_B32 (i32 (FPPow2ToExponentXForm $src1))))
+  >;
 
-// We want to avoid using VOP3Mods which could pull in another fneg
-// which we would need to be re-negated (which should never happen in
-// practice). I don't see a way to apply an SDNodeXForm that accounts
-// for a second operand.
-def : GCNPat<
-  (any_fmul (fabs f64:$src0), fpimm_neg_pow2_prefer_ldexp_f64:$src1),
-  (V_LDEXP_F64_e64 SRCMODS.NEG_ABS, VSrc_b64:$src0,
-                   0, (S_MOV_B32 (i32 (FPPow2ToExponentXForm $src1))))
->;
+  // We want to avoid using VOP3Mods which could pull in another fneg
+  // which we would need to be re-negated (which should never happen in
+  // practice). I don't see a way to apply an SDNodeXForm that accounts
+  // for a second operand.
+  def : GCNPat<
+    (any_fmul (fabs f64:$src0), neg:$src1),
+    (V_LDEXP_F64_e64 SRCMODS.NEG_ABS, VSrc_b64:$src0,
+                     0, (S_MOV_B32 (i32 (FPPow2ToExponentXForm $src1))))
+  >;
+}
+
+defm : FMulPow2LdexpF64Pats<fpimm_pos_pow2_prefer_ldexp_f64,
+                            fpimm_neg_pow2_prefer_ldexp_f64>;
+
+let OtherPredicates = [FP64DenormalInputs] in
+defm : FMulPow2LdexpF64Pats<fpimm_pos_denormal_pow2_prefer_ldexp_f64,
+                            fpimm_neg_denormal_pow2_prefer_ldexp_f64>;
 
 class AMDGPUGenericInstruction : GenericInstruction {
   let Namespace = "AMDGPU";
