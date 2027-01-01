@@ -293,7 +293,9 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToMed3(
   if (!matchMed<GFCstAndRegMatch>(MI, MRI, OpcodeTriple, Val, K0, K1))
     return false;
 
-  if (K0->Value > K1->Value)
+  // APFloat treats the zeros as equal, but the median orders -0.0 below
+  // +0.0, so +0.0/-0.0 is a reversed pair.
+  if (K0->Value > K1->Value || (K0->Value.isPosZero() && K1->Value.isNegZero()))
     return false;
 
   // min(max(Val, K0), K1) matches fmed3 even for NaN Val
