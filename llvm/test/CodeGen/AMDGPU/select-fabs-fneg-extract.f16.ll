@@ -2133,12 +2133,12 @@ define half @select_fneg_posk_src_fma_f16_nsz(i32 %c, half %x, half %z) {
 ; CI-LABEL: select_fneg_posk_src_fma_f16_nsz:
 ; CI:       ; %bb.0:
 ; CI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CI-NEXT:    v_cvt_f32_f16_e64 v2, -v2
+; CI-NEXT:    v_cvt_f32_f16_e32 v2, v2
 ; CI-NEXT:    v_cvt_f32_f16_e32 v3, v1
 ; CI-NEXT:    s_movk_i32 s4, 0x3f1
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[1:2], v2
 ; CI-NEXT:    v_cvt_f64_f32_e32 v[3:4], v3
-; CI-NEXT:    v_fma_f64 v[1:2], v[3:4], -4.0, v[1:2]
+; CI-NEXT:    v_fma_f64 v[1:2], v[3:4], 4.0, v[1:2]
 ; CI-NEXT:    v_and_b32_e32 v3, 0x1ff, v2
 ; CI-NEXT:    v_or_b32_e32 v1, v3, v1
 ; CI-NEXT:    v_lshrrev_b32_e32 v4, 8, v2
@@ -2181,6 +2181,7 @@ define half @select_fneg_posk_src_fma_f16_nsz(i32 %c, half %x, half %z) {
 ; CI-NEXT:    v_cndmask_b32_e32 v1, v3, v1, vcc
 ; CI-NEXT:    v_and_b32_e32 v2, 0x8000, v2
 ; CI-NEXT:    v_or_b32_e32 v1, v2, v1
+; CI-NEXT:    v_xor_b32_e32 v1, 0xffff8000, v1
 ; CI-NEXT:    v_mov_b32_e32 v2, 0x4000
 ; CI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; CI-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
@@ -2189,7 +2190,8 @@ define half @select_fneg_posk_src_fma_f16_nsz(i32 %c, half %x, half %z) {
 ; VI-LABEL: select_fneg_posk_src_fma_f16_nsz:
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; VI-NEXT:    v_fma_f16 v1, v1, -4.0, -v2
+; VI-NEXT:    v_fma_f16 v1, v1, 4.0, v2
+; VI-NEXT:    v_xor_b32_e32 v1, 0x8000, v1
 ; VI-NEXT:    v_mov_b32_e32 v2, 0x4000
 ; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; VI-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
@@ -2198,18 +2200,20 @@ define half @select_fneg_posk_src_fma_f16_nsz(i32 %c, half %x, half %z) {
 ; GFX11-SAFE-TRUE16-LABEL: select_fneg_posk_src_fma_f16_nsz:
 ; GFX11-SAFE-TRUE16:       ; %bb.0:
 ; GFX11-SAFE-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-SAFE-TRUE16-NEXT:    v_fma_f16 v1.l, v1.l, -4.0, -v2.l
+; GFX11-SAFE-TRUE16-NEXT:    v_fmac_f16_e32 v2.l, 4.0, v1.l
 ; GFX11-SAFE-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
-; GFX11-SAFE-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-SAFE-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-SAFE-TRUE16-NEXT:    v_xor_b16 v1.l, 0x8000, v2.l
 ; GFX11-SAFE-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0x4000, v1.l, vcc_lo
 ; GFX11-SAFE-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SAFE-FAKE16-LABEL: select_fneg_posk_src_fma_f16_nsz:
 ; GFX11-SAFE-FAKE16:       ; %bb.0:
 ; GFX11-SAFE-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-SAFE-FAKE16-NEXT:    v_fma_f16 v1, v1, -4.0, -v2
+; GFX11-SAFE-FAKE16-NEXT:    v_fmac_f16_e32 v2, 4.0, v1
 ; GFX11-SAFE-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
-; GFX11-SAFE-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-SAFE-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-SAFE-FAKE16-NEXT:    v_xor_b32_e32 v1, 0x8000, v2
 ; GFX11-SAFE-FAKE16-NEXT:    v_cndmask_b32_e32 v0, 0x4000, v1, vcc_lo
 ; GFX11-SAFE-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %cmp = icmp eq i32 %c, 0
@@ -2291,7 +2295,8 @@ define half @select_fneg_posk_src_fmad_f16_nsz(i32 %c, half %x, half %z) {
 ; VI-LABEL: select_fneg_posk_src_fmad_f16_nsz:
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; VI-NEXT:    v_fma_f16 v1, v1, -4.0, -v2
+; VI-NEXT:    v_fma_f16 v1, v1, 4.0, v2
+; VI-NEXT:    v_xor_b32_e32 v1, 0x8000, v1
 ; VI-NEXT:    v_mov_b32_e32 v2, 0x4000
 ; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
 ; VI-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
@@ -2300,18 +2305,20 @@ define half @select_fneg_posk_src_fmad_f16_nsz(i32 %c, half %x, half %z) {
 ; GFX11-SAFE-TRUE16-LABEL: select_fneg_posk_src_fmad_f16_nsz:
 ; GFX11-SAFE-TRUE16:       ; %bb.0:
 ; GFX11-SAFE-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-SAFE-TRUE16-NEXT:    v_fma_f16 v1.l, v1.l, -4.0, -v2.l
+; GFX11-SAFE-TRUE16-NEXT:    v_fmac_f16_e32 v2.l, 4.0, v1.l
 ; GFX11-SAFE-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
-; GFX11-SAFE-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-SAFE-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-SAFE-TRUE16-NEXT:    v_xor_b16 v1.l, 0x8000, v2.l
 ; GFX11-SAFE-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0x4000, v1.l, vcc_lo
 ; GFX11-SAFE-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SAFE-FAKE16-LABEL: select_fneg_posk_src_fmad_f16_nsz:
 ; GFX11-SAFE-FAKE16:       ; %bb.0:
 ; GFX11-SAFE-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-SAFE-FAKE16-NEXT:    v_fma_f16 v1, v1, -4.0, -v2
+; GFX11-SAFE-FAKE16-NEXT:    v_fmac_f16_e32 v2, 4.0, v1
 ; GFX11-SAFE-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
-; GFX11-SAFE-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-SAFE-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-SAFE-FAKE16-NEXT:    v_xor_b32_e32 v1, 0x8000, v2
 ; GFX11-SAFE-FAKE16-NEXT:    v_cndmask_b32_e32 v0, 0x4000, v1, vcc_lo
 ; GFX11-SAFE-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %cmp = icmp eq i32 %c, 0

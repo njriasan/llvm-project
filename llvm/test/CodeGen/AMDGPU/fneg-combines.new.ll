@@ -24,7 +24,8 @@ define float @v_fneg_add_f32_nsz(float %a, float %b) #0 {
 ; GCN-LABEL: v_fneg_add_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_sub_f32_e64 v0, -v0, v1
+; GCN-NEXT:    v_add_f32_e32 v0, v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd nsz float %a, %b
   %fneg = fneg float %add
@@ -66,8 +67,9 @@ define { float, float } @v_fneg_add_multi_use_add_f32_nsz(float %a, float %b) #0
 ; GCN-LABEL: v_fneg_add_multi_use_add_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_sub_f32_e64 v0, -v0, v1
-; GCN-NEXT:    v_mul_f32_e32 v1, -4.0, v0
+; GCN-NEXT:    v_add_f32_e32 v1, v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v1
+; GCN-NEXT:    v_mul_f32_e32 v1, 4.0, v1
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd contract nsz float %a, %b
   %fneg = fneg float %add
@@ -330,7 +332,8 @@ define double @v_fneg_add_f64_nsz(double %a, double %b) #0 {
 ; GCN-LABEL: v_fneg_add_f64_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_add_f64 v[0:1], -v[0:1], -v[2:3]
+; GCN-NEXT:    v_add_f64 v[0:1], v[0:1], v[2:3]
+; GCN-NEXT:    v_xor_b32_e32 v1, 0x80000000, v1
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd nsz double %a, %b
   %fneg = fneg double %add
@@ -379,12 +382,22 @@ define { double, double } @v_fneg_add_multi_use_add_f64(double %a, double %b) #0
 }
 
 define { double, double } @v_fneg_add_multi_use_add_f64_nsz(double %a, double %b) #0 {
-; GCN-LABEL: v_fneg_add_multi_use_add_f64_nsz:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_add_f64 v[0:1], -v[0:1], -v[2:3]
-; GCN-NEXT:    v_mul_f64 v[2:3], v[0:1], -4.0
-; GCN-NEXT:    s_setpc_b64 s[30:31]
+; SI-LABEL: v_fneg_add_multi_use_add_f64_nsz:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_add_f64 v[0:1], v[0:1], v[2:3]
+; SI-NEXT:    v_xor_b32_e32 v4, 0x80000000, v1
+; SI-NEXT:    v_mul_f64 v[2:3], v[0:1], 4.0
+; SI-NEXT:    v_mov_b32_e32 v1, v4
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; VI-LABEL: v_fneg_add_multi_use_add_f64_nsz:
+; VI:       ; %bb.0:
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; VI-NEXT:    v_add_f64 v[0:1], v[0:1], v[2:3]
+; VI-NEXT:    v_mul_f64 v[2:3], v[0:1], 4.0
+; VI-NEXT:    v_xor_b32_e32 v1, 0x80000000, v1
+; VI-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd nsz double %a, %b
   %fneg = fneg double %add
   %use1 = fmul double %add, 4.0
@@ -2576,7 +2589,8 @@ define float @v_fneg_fma_f32_nsz(float %a, float %b, float %c) #0 {
 ; GCN-LABEL: v_fneg_fma_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v0, v0, -v1, -v2
+; GCN-NEXT:    v_fma_f32 v0, v0, v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fma = call nsz float @llvm.fma.f32(float %a, float %b, float %c)
   %fneg = fneg float %fma
@@ -2617,8 +2631,9 @@ define { float, float } @v_fneg_fma_multi_use_fma_f32_nsz(float %a, float %b, fl
 ; GCN-LABEL: v_fneg_fma_multi_use_fma_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v0, v0, -v1, -v2
-; GCN-NEXT:    v_mul_f32_e32 v1, -4.0, v0
+; GCN-NEXT:    v_fma_f32 v1, v0, v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v1
+; GCN-NEXT:    v_mul_f32_e32 v1, 4.0, v1
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fma = call nsz float @llvm.fma.f32(float %a, float %b, float %c)
   %fneg = fneg float %fma
@@ -2645,7 +2660,8 @@ define float @v_fneg_fma_fneg_x_y_f32_nsz(float %a, float %b, float %c) #0 {
 ; GCN-LABEL: v_fneg_fma_fneg_x_y_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v0, v0, v1, -v2
+; GCN-NEXT:    v_fma_f32 v0, -v0, v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.a = fneg float %a
   %fma = call nsz float @llvm.fma.f32(float %fneg.a, float %b, float %c)
@@ -2670,7 +2686,8 @@ define float @v_fneg_fma_x_fneg_y_f32_nsz(float %a, float %b, float %c) #0 {
 ; GCN-LABEL: v_fneg_fma_x_fneg_y_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v0, v0, v1, -v2
+; GCN-NEXT:    v_fma_f32 v0, v0, -v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.b = fneg float %b
   %fma = call nsz float @llvm.fma.f32(float %a, float %fneg.b, float %c)
@@ -2696,7 +2713,8 @@ define float @v_fneg_fma_fneg_fneg_y_f32_nsz(float %a, float %b, float %c) #0 {
 ; GCN-LABEL: v_fneg_fma_fneg_fneg_y_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v0, v0, -v1, -v2
+; GCN-NEXT:    v_fma_f32 v0, v0, v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.a = fneg float %a
   %fneg.b = fneg float %b
@@ -2749,7 +2767,8 @@ define float @v_fneg_fma_x_y_fneg_f32_nsz(float %a, float %b, float %c) #0 {
 ; GCN-LABEL: v_fneg_fma_x_y_fneg_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v0, v0, -v1, v2
+; GCN-NEXT:    v_fma_f32 v0, v0, v1, -v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.c = fneg float %c
   %fma = call nsz float @llvm.fma.f32(float %a, float %b, float %fneg.c)
@@ -2779,7 +2798,8 @@ define { float, float } @v_fneg_fma_store_use_fneg_x_y_f32_nsz(float %a, float %
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    v_xor_b32_e32 v3, 0x80000000, v0
-; GCN-NEXT:    v_fma_f32 v0, v0, v1, -v2
+; GCN-NEXT:    v_fma_f32 v0, -v0, v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    v_mov_b32_e32 v1, v3
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.a = fneg float %a
@@ -2812,7 +2832,8 @@ define { float, float } @v_fneg_fma_multi_use_fneg_x_y_f32_nsz(float %a, float %
 ; GCN-LABEL: v_fneg_fma_multi_use_fneg_x_y_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v2, v0, v1, -v2
+; GCN-NEXT:    v_fma_f32 v1, -v0, v1, v2
+; GCN-NEXT:    v_xor_b32_e32 v2, 0x80000000, v1
 ; GCN-NEXT:    v_mul_f32_e64 v1, -v0, v3
 ; GCN-NEXT:    v_mov_b32_e32 v0, v2
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
@@ -2845,7 +2866,8 @@ define float @v_fneg_fmad_f32_nsz(float %a, float %b, float %c) #0 {
 ; GCN-LABEL: v_fneg_fmad_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mad_f32 v0, v0, -v1, -v2
+; GCN-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v2
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fma = call nsz float @llvm.fmuladd.f32(float %a, float %b, float %c)
   %fneg = fneg float %fma
@@ -2874,10 +2896,14 @@ define <4 x float> @v_fneg_fmad_v4f32_nsz(<4 x float> %a, <4 x float> %b, <4 x f
 ; GCN-LABEL: v_fneg_fmad_v4f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mad_f32 v0, v0, -v4, -v8
-; GCN-NEXT:    v_mad_f32 v1, v1, -v5, -v9
-; GCN-NEXT:    v_mad_f32 v2, v2, -v6, -v10
-; GCN-NEXT:    v_mad_f32 v3, v3, -v7, -v11
+; GCN-NEXT:    v_mac_f32_e32 v11, v3, v7
+; GCN-NEXT:    v_mac_f32_e32 v10, v2, v6
+; GCN-NEXT:    v_mac_f32_e32 v9, v1, v5
+; GCN-NEXT:    v_mac_f32_e32 v8, v0, v4
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v8
+; GCN-NEXT:    v_xor_b32_e32 v1, 0x80000000, v9
+; GCN-NEXT:    v_xor_b32_e32 v2, 0x80000000, v10
+; GCN-NEXT:    v_xor_b32_e32 v3, 0x80000000, v11
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fma = call nsz <4 x float> @llvm.fmuladd.v4f32(<4 x float> %a, <4 x float> %b, <4 x float> %c)
   %fneg = fneg <4 x float> %fma
@@ -2904,8 +2930,9 @@ define { float, float } @v_fneg_fmad_multi_use_fmad_f32_nsz(float %a, float %b, 
 ; GCN-LABEL: v_fneg_fmad_multi_use_fmad_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mad_f32 v0, v0, -v1, -v2
-; GCN-NEXT:    v_mul_f32_e32 v1, -4.0, v0
+; GCN-NEXT:    v_mac_f32_e32 v2, v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v2
+; GCN-NEXT:    v_mul_f32_e32 v1, 4.0, v2
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fma = call nsz float @llvm.fmuladd.f32(float %a, float %b, float %c)
   %fneg = fneg float %fma
@@ -3271,7 +3298,8 @@ define float @v_fneg_mul_legacy_f32(float %a, float %b) #0 {
 ; GCN-LABEL: v_fneg_mul_legacy_f32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_legacy_f32_e64 v0, v0, -v1
+; GCN-NEXT:    v_mul_legacy_f32_e32 v0, v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %mul = call float @llvm.amdgcn.fmul.legacy(float %a, float %b)
   %fneg = fneg float %mul
@@ -3296,8 +3324,9 @@ define { float, float } @v_fneg_mul_legacy_multi_use_mul_legacy_f32(float %a, fl
 ; GCN-LABEL: v_fneg_mul_legacy_multi_use_mul_legacy_f32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_legacy_f32_e64 v0, v0, -v1
-; GCN-NEXT:    v_mul_legacy_f32_e64 v1, -v0, 4.0
+; GCN-NEXT:    v_mul_legacy_f32_e32 v1, v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v1
+; GCN-NEXT:    v_mul_legacy_f32_e32 v1, 4.0, v1
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %mul = call float @llvm.amdgcn.fmul.legacy(float %a, float %b)
   %fneg = fneg float %mul
@@ -3311,7 +3340,8 @@ define float @v_fneg_mul_legacy_fneg_x_f32(float %a, float %b) #0 {
 ; GCN-LABEL: v_fneg_mul_legacy_fneg_x_f32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_legacy_f32_e32 v0, v0, v1
+; GCN-NEXT:    v_mul_legacy_f32_e64 v0, -v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.a = fneg float %a
   %mul = call float @llvm.amdgcn.fmul.legacy(float %fneg.a, float %b)
@@ -3323,7 +3353,8 @@ define float @v_fneg_mul_legacy_x_fneg_f32(float %a, float %b) #0 {
 ; GCN-LABEL: v_fneg_mul_legacy_x_fneg_f32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_legacy_f32_e32 v0, v0, v1
+; GCN-NEXT:    v_mul_legacy_f32_e64 v0, v0, -v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.b = fneg float %b
   %mul = call float @llvm.amdgcn.fmul.legacy(float %a, float %fneg.b)
@@ -3335,7 +3366,8 @@ define float @v_fneg_mul_legacy_fneg_fneg_f32(float %a, float %b) #0 {
 ; GCN-LABEL: v_fneg_mul_legacy_fneg_fneg_f32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_legacy_f32_e64 v0, v0, -v1
+; GCN-NEXT:    v_mul_legacy_f32_e64 v0, -v0, -v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.a = fneg float %a
   %fneg.b = fneg float %b
@@ -3349,7 +3381,8 @@ define { float, float } @v_fneg_mul_legacy_store_use_fneg_x_f32(float %a, float 
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GCN-NEXT:    v_xor_b32_e32 v2, 0x80000000, v0
-; GCN-NEXT:    v_mul_legacy_f32_e32 v0, v0, v1
+; GCN-NEXT:    v_mul_legacy_f32_e64 v0, -v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v0, 0x80000000, v0
 ; GCN-NEXT:    v_mov_b32_e32 v1, v2
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fneg.a = fneg float %a
@@ -3365,7 +3398,8 @@ define { float, float } @v_fneg_mul_legacy_multi_use_fneg_x_f32(float %a, float 
 ; GCN-LABEL: v_fneg_mul_legacy_multi_use_fneg_x_f32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_legacy_f32_e32 v3, v0, v1
+; GCN-NEXT:    v_mul_legacy_f32_e64 v1, -v0, v1
+; GCN-NEXT:    v_xor_b32_e32 v3, 0x80000000, v1
 ; GCN-NEXT:    v_mul_legacy_f32_e64 v1, -v0, v2
 ; GCN-NEXT:    v_mov_b32_e32 v0, v3
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
@@ -3784,9 +3818,9 @@ define { float, float } @free_fold_src_code_size_cost_use_f32_nsz(ptr addrspace(
 ; GCN-LABEL: free_fold_src_code_size_cost_use_f32_nsz:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_fma_f32 v1, v2, -v3, -2.0
-; GCN-NEXT:    v_mul_f32_e32 v0, v1, v4
-; GCN-NEXT:    v_mul_f32_e32 v1, v1, v5
+; GCN-NEXT:    v_fma_f32 v1, v2, v3, 2.0
+; GCN-NEXT:    v_mul_f32_e64 v0, -v1, v4
+; GCN-NEXT:    v_mul_f32_e64 v1, -v1, v5
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %fma0 = call nsz float @llvm.fma.f32(float %a, float %b, float 2.0)
   %fneg.fma0 = fneg float %fma0
@@ -3856,13 +3890,12 @@ define <2 x float> @fneg_fma_fneg_dagcombine_loop(<2 x float> %arg, <2 x float> 
 ; GCN-LABEL: fneg_fma_fneg_dagcombine_loop:
 ; GCN:       ; %bb.0: ; %bb
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    s_brev_b32 s4, 1
-; GCN-NEXT:    v_fma_f32 v3, v3, -v5, s4
-; GCN-NEXT:    v_fma_f32 v2, v2, -v4, s4
-; GCN-NEXT:    v_sub_f32_e32 v1, v3, v1
-; GCN-NEXT:    v_sub_f32_e32 v0, v2, v0
-; GCN-NEXT:    v_mul_f32_e32 v0, v0, v4
-; GCN-NEXT:    v_mul_f32_e32 v1, v1, v5
+; GCN-NEXT:    v_fma_f32 v2, v2, v4, 0
+; GCN-NEXT:    v_fma_f32 v3, v3, v5, 0
+; GCN-NEXT:    v_add_f32_e32 v1, v3, v1
+; GCN-NEXT:    v_add_f32_e32 v0, v2, v0
+; GCN-NEXT:    v_mul_f32_e64 v0, -v0, v4
+; GCN-NEXT:    v_mul_f32_e64 v1, -v1, v5
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
 bb:
   %i3 = call fast <2 x float> @llvm.fma.v2f32(<2 x float> %arg1, <2 x float> %arg2, <2 x float> zeroinitializer)

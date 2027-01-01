@@ -18878,9 +18878,15 @@ SDValue SITargetLowering::performFMulCombine(SDNode *N,
                     DAG.getSignedConstant(TrueNodeExpVal, SL, IntVT),
                     DAG.getSignedConstant(FalseNodeExpVal, SL, IntVT));
 
-    LHS = TrueNode->isNegative()
-              ? DAG.getNode(ISD::FNEG, SL, VT, LHS, LHS->getFlags())
-              : LHS;
+    if (TrueNode->isNegative()) {
+      // The negation only inherits nsz, which is what the multiply promised
+      // about its input. The rewrite flags and ninf don't hold for the
+      // expression below it, and a later combine that pushes the negation
+      // through that expression would otherwise stamp them onto it.
+      SDNodeFlags NegFlags;
+      NegFlags.setNoSignedZeros(N->getFlags().hasNoSignedZeros());
+      LHS = DAG.getNode(ISD::FNEG, SL, VT, LHS, NegFlags);
+    }
 
     return DAG.getNode(ISD::FLDEXP, SL, VT, LHS, SelectNode, N->getFlags());
   }
