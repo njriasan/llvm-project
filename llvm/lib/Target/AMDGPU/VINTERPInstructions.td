@@ -158,6 +158,12 @@ class VInterpF32Pat <SDPatternOperator op, Instruction inst> : GCNPat <
           7) /* wait_exp */
 >;
 
+// The packed operands of the f16 intrinsics are f32 containers, so an f32
+// sign operation only describes the high half: fneg flips bit 31 and leaves
+// the low half untouched, and a zero fsub is f32 arithmetic, not a negation
+// of either half. The low half therefore takes no source modifiers, and the
+// high half takes only fneg. Operands the instruction reads as f32 keep the
+// ordinary modifiers.
 class VInterpF16Pat <SDPatternOperator op, Instruction inst,
                      ValueType dst_type, bit high,
                      list<ComplexPattern> pat> : GCNPat <
@@ -175,33 +181,46 @@ class VInterpF16Pat <SDPatternOperator op, Instruction inst,
 >;
 
 multiclass VInterpF16Pat <SDPatternOperator op, Instruction inst,
-                          ValueType dst_type, list<ComplexPattern> high_pat> {
-  def : VInterpF16Pat<op, inst, dst_type, 0,
-                      [VINTERPMods, VINTERPMods, VINTERPMods]>;
+                          ValueType dst_type,
+                          list<ComplexPattern> low_pat,
+                          list<ComplexPattern> high_pat> {
+  def : VInterpF16Pat<op, inst, dst_type, 0, low_pat>;
   def : VInterpF16Pat<op, inst, dst_type, 1, high_pat>;
 }
 
+// COPY_TO_REGCLASS matters here: the complex patterns are untyped, so
+// naming VGPR_32 inside EXTRACT_SUBREG wouldn't keep a scalar result, such
+// as an unfolded SALU subtraction, out of an SGPR with no hi16 subregister.
 class VInterpF16Pat_t16 <SDPatternOperator op, Instruction inst,
-                     ValueType dstVT, bit high, bit isP2> : GCNPat <
+                     ValueType dstVT, bit high, bit isP2,
+                     list<ComplexPattern> pat> : GCNPat <
    (dstVT (op
-      (VINTERPMods f32:$src0, i32:$src0_modifiers),
-      (VINTERPMods f32:$src1, i32:$src1_modifiers),
-      (VINTERPMods f32:$src2, i32:$src2_modifiers),
+      (pat[0] f32:$src0, i32:$src0_modifiers),
+      (pat[1] f32:$src1, i32:$src1_modifiers),
+      (pat[2] f32:$src2, i32:$src2_modifiers),
       !if(high, (i1 -1), (i1 0)))),
     (inst $src0_modifiers,
-          (f16 (EXTRACT_SUBREG VGPR_32:$src0, !if(high, hi16, lo16))),
+          (f16 (EXTRACT_SUBREG (f32 (COPY_TO_REGCLASS $src0, VGPR_32)),
+                                 !if(high, hi16, lo16))),
           $src1_modifiers, VGPR_32:$src1,
           $src2_modifiers,
           !if(isP2, (f32 VGPR_32:$src2),
-                    (f16 (EXTRACT_SUBREG VGPR_32:$src2, !if(high, hi16, lo16)))),
+                    (f16 (EXTRACT_SUBREG
+                            (f32 (COPY_TO_REGCLASS $src2, VGPR_32)),
+                            !if(high, hi16, lo16)))),
           0, /* clamp */
           7) /* wait_exp */
 >;
 
 multiclass VInterpF16Pat_t16 <SDPatternOperator op, Instruction inst,
                           ValueType dstVT, bit isP2> {
-  def : VInterpF16Pat_t16<op, inst, dstVT, 0, isP2>;
-  def : VInterpF16Pat_t16<op, inst, dstVT, 1, isP2>;
+  // src2 is packed for p10 and a full f32 temporary for p2.
+  def : VInterpF16Pat_t16<op, inst, dstVT, 0, isP2,
+      !if(isP2, [VINTERPNoMods, VINTERPMods, VINTERPMods],
+                [VINTERPNoMods, VINTERPMods, VINTERPNoMods])>;
+  def : VInterpF16Pat_t16<op, inst, dstVT, 1, isP2,
+      !if(isP2, [VINTERPFNegMods, VINTERPMods, VINTERPMods],
+                [VINTERPFNegMods, VINTERPMods, VINTERPFNegMods])>;
 }
 
 def : VInterpF32Pat<int_amdgcn_interp_inreg_p10, V_INTERP_P10_F32_inreg>;
@@ -221,15 +240,19 @@ defm : VInterpF16Pat_t16<int_amdgcn_interp_p2_rtz_f16,
 let True16Predicate = UseFakeTrue16Insts in {
 defm : VInterpF16Pat<int_amdgcn_interp_inreg_p10_f16,
                      V_INTERP_P10_F16_F32_inreg_fake16, f32,
+                     [VINTERPNoMods, VINTERPMods, VINTERPNoMods],
                      [VINTERPModsHi, VINTERPMods, VINTERPModsHi]>;
 defm : VInterpF16Pat<int_amdgcn_interp_inreg_p2_f16,
                      V_INTERP_P2_F16_F32_inreg_fake16, f16,
+                     [VINTERPNoMods, VINTERPMods, VINTERPMods],
                      [VINTERPModsHi, VINTERPMods, VINTERPMods]>;
 defm : VInterpF16Pat<int_amdgcn_interp_p10_rtz_f16,
                      V_INTERP_P10_RTZ_F16_F32_inreg_fake16, f32,
+                     [VINTERPNoMods, VINTERPMods, VINTERPNoMods],
                      [VINTERPModsHi, VINTERPMods, VINTERPModsHi]>;
 defm : VInterpF16Pat<int_amdgcn_interp_p2_rtz_f16,
                      V_INTERP_P2_RTZ_F16_F32_inreg_fake16, f16,
+                     [VINTERPNoMods, VINTERPMods, VINTERPMods],
                      [VINTERPModsHi, VINTERPMods, VINTERPMods]>;
 }
 
