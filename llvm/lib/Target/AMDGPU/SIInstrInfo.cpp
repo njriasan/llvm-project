@@ -20,8 +20,8 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/LiveIntervals.h"
@@ -2260,15 +2260,35 @@ void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
   if (SizeDelta == 0)
     return;
 
-  // A wait may precede a getpc, so scan the whole bundle. Register
-  // units keep a partial definition from dropping the other half of a
-  // PC, and the switch below carries a PC read before MI through copies
-  // and the sign-extension fixup.
-  SmallSet<MCRegUnit, 8> PCUnits;
-  auto HoldsPC = [&](Register Reg) {
+  // A wait may precede a getpc, so scan the whole bundle. PCUnits maps
+  // each unit holding a value derived from one getpc to whether that
+  // getpc moves by SizeDelta; units keep a partial definition from
+  // dropping the other half.
+  // Only copies, the sign-extension fixup, and plain 32-bit adds without
+  // a symbol propagate a value. Other arithmetic and values combining
+  // getpcs aren't tracked: no producer builds them, and this helper
+  // shouldn't model expressions in general.
+  SmallDenseMap<MCRegUnit, bool, 8> PCUnits;
+  // A 32-bit VGPR has more than one unit, and a copy may mark only one.
+  auto GetPC = [&](Register Reg, bool &Conflict) -> std::optional<bool> {
+    if (!Reg.isPhysical())
+      return std::nullopt;
+    std::optional<bool> Moved;
+    for (MCRegUnit Unit : RI.regunits(Reg.asMCReg())) {
+      auto It = PCUnits.find(Unit);
+      if (It == PCUnits.end())
+        continue;
+      Conflict |= Moved && *Moved != It->second;
+      Moved = It->second;
+    }
+    return Moved;
+  };
+  auto HoldsUnmovedPC = [&](Register Reg) {
     return Reg.isPhysical() &&
-           any_of(RI.regunits(Reg.asMCReg()),
-                  [&](MCRegUnit Unit) { return PCUnits.contains(Unit); });
+           any_of(RI.regunits(Reg.asMCReg()), [&](MCRegUnit Unit) {
+             auto It = PCUnits.find(Unit);
+             return It != PCUnits.end() && !It->second;
+           });
   };
 
   bool AfterMI = false;
@@ -2279,14 +2299,37 @@ void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
       continue;
     }
 
+    // A plain add has register or immediate inputs and at most one
+    // symbol. AddPCs records whether each tracked input moves.
+    bool IsPlainAdd = (I.getOpcode() == AMDGPU::S_ADD_U32 ||
+                       I.getOpcode() == AMDGPU::S_ADD_I32 ||
+                       I.getOpcode() == AMDGPU::V_ADD3_U32_e64) &&
+                      I.getNumExplicitDefs() == 1;
+    SmallVector<bool, 3> AddPCs;
+    bool HasSymbol = false;
+    if (IsPlainAdd) {
+      for (const MachineOperand &Op : I.explicit_uses()) {
+        if (Op.isReg() && !Op.isUndef()) {
+          bool Conflict = false;
+          if (std::optional<bool> Moved = GetPC(Op.getReg(), Conflict))
+            AddPCs.push_back(*Moved);
+          IsPlainAdd &= !Conflict;
+        } else if (Op.isGlobal() || Op.isBlockAddress()) {
+          IsPlainAdd &= !HasSymbol;
+          HasSymbol = true;
+        } else if (!Op.isImm()) {
+          IsPlainAdd = false;
+        }
+      }
+    }
+
     // Find NewPCUnits before killing definitions, so an in-place fixup counts.
-    SmallVector<MCRegUnit, 4> NewPCUnits;
+    SmallVector<std::pair<MCRegUnit, bool>, 4> NewPCUnits;
     switch (I.getOpcode()) {
     case AMDGPU::S_GETPC_B64:
-      // A later getpc moves with its uses, so don't track it.
-      if (!AfterMI && I.getOperand(0).getReg().isPhysical())
-        append_range(NewPCUnits,
-                     RI.regunits(I.getOperand(0).getReg().asMCReg()));
+      if (I.getOperand(0).getReg().isPhysical())
+        for (MCRegUnit Unit : RI.regunits(I.getOperand(0).getReg().asMCReg()))
+          NewPCUnits.emplace_back(Unit, AfterMI);
       break;
     case AMDGPU::COPY:
     case AMDGPU::S_MOV_B32:
@@ -2306,31 +2349,53 @@ void SIInstrInfo::updateGetPCBundle(MachineInstr &MI, bool Erasing) const {
         for (MCRegUnitMaskIterator SrcUnits(Src.asMCReg(), &RI);
              SrcUnits.isValid(); ++SrcUnits) {
           auto [SrcUnit, SrcMask] = *SrcUnits;
-          if (SrcMask == DstMask && PCUnits.contains(SrcUnit)) {
-            NewPCUnits.push_back(DstUnit);
+          auto It = PCUnits.find(SrcUnit);
+          if (SrcMask == DstMask && It != PCUnits.end()) {
+            NewPCUnits.emplace_back(DstUnit, It->second);
             break;
           }
         }
       }
       break;
     }
-    default:
+    default: {
+      // A constant register discards the add, so it can't hold the PC.
+      if (IsPlainAdd && AddPCs.size() == 1 && !HasSymbol) {
+        Register Dst = I.getOperand(0).getReg();
+        if (Dst.isPhysical() && !RI.isConstant(Dst.asMCReg())) {
+          for (MCRegUnit Unit : RI.regunits(Dst.asMCReg()))
+            NewPCUnits.emplace_back(Unit, AddPCs[0]);
+        }
+      }
       break;
     }
+    }
 
-    // Any later read counts, not just adds. Implicit uses, such as the
-    // exec mask, don't anchor a literal to a PC.
-    if (AfterMI && any_of(I.explicit_uses(), [&](const MachineOperand &Op) {
-          return Op.isReg() && !Op.isUndef() && HoldsPC(Op.getReg());
-        })) {
-      // The PC-relative flags run through MO_REL64, and the far-branch
-      // and absolute flags follow it, so a comparison suffices. MO_NONE
-      // is not PC-relative, but an unflagged operand can still anchor
-      // to a PC read, so it is included too.
-      for (MachineOperand &Op : I.explicit_uses())
-        if ((Op.isGlobal() || Op.isBlockAddress()) &&
-            (Op.getTargetFlags() & MO_MASK) <= MO_REL64)
-          Op.setOffset(Op.getOffset() + SizeDelta);
+    if (AfterMI) {
+      // A plain add's moved PCs each shift its sum by SizeDelta, while
+      // the literal's site shifts the relocation the other way, so one
+      // moved PC cancels it. Other reads keep the older rule that an
+      // unmoved PC anchors the literal; implicit uses, such as the exec
+      // mask, don't count.
+      std::optional<int64_t> Adjustment;
+      if (IsPlainAdd && !AddPCs.empty())
+        Adjustment = SizeDelta * (1 - count(AddPCs, true));
+      else if (any_of(I.explicit_uses(), [&](const MachineOperand &Op) {
+                 return Op.isReg() && !Op.isUndef() &&
+                        HoldsUnmovedPC(Op.getReg());
+               })) {
+        Adjustment = SizeDelta;
+      }
+      if (Adjustment && *Adjustment != 0) {
+        // The PC-relative flags run through MO_REL64, and the far-branch
+        // and absolute flags follow it, so a comparison suffices. MO_NONE
+        // is not PC-relative, but an unflagged operand can still anchor
+        // to a PC read, so it is included too.
+        for (MachineOperand &Op : I.explicit_uses())
+          if ((Op.isGlobal() || Op.isBlockAddress()) &&
+              (Op.getTargetFlags() & MO_MASK) <= MO_REL64)
+            Op.setOffset(Op.getOffset() + *Adjustment);
+      }
     }
 
     for (const MachineOperand &Def : I.all_defs())
