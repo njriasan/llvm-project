@@ -766,20 +766,21 @@ uint32_t SIPreEmitPeephole::mapToUnpackedOpcode(MachineInstr &I) {
   // Use 64 bit encoding to allow use of VOP3 instructions.
   // VOP3 e64 instructions allow source modifiers
   // e32 instructions don't allow source modifiers.
+  //
+  // run() only looks for candidates where hasGFX940Insts() holds, and no
+  // processor has both that and the single-SGPR packed-FP32 feature that
+  // selects the gfx1250 forms of these opcodes. Widening that gate
+  // would also have to teach isUnpackingUnsafe about VOP3 literals.
   switch (Opcode) {
   case AMDGPU::V_PK_ADD_F32:
-  case AMDGPU::V_PK_ADD_F32_gfx1250:
     return AMDGPU::V_ADD_F32_e64;
   case AMDGPU::V_PK_MUL_F32:
-  case AMDGPU::V_PK_MUL_F32_gfx1250:
     return AMDGPU::V_MUL_F32_e64;
   case AMDGPU::V_PK_FMA_F32:
-  case AMDGPU::V_PK_FMA_F32_gfx1250:
     return AMDGPU::V_FMA_F32_e64;
   default:
     return AMDGPU::INSTRUCTION_LIST_END;
   }
-  llvm_unreachable("Fully covered switch");
 }
 
 void SIPreEmitPeephole::addOperandAndMods(MachineInstrBuilder &NewMI,
