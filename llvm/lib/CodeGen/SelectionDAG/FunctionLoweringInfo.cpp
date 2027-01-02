@@ -236,7 +236,7 @@ void FunctionLoweringInfo::set(const Function &fn, MachineFunction &mf,
         }
 
         // Determine if there is a call to setjmp in the machine function.
-        if (Call->hasFnAttr(Attribute::ReturnsTwice))
+        if (Call->canReturnTwice())
           MF->setExposesReturnsTwice(true);
       }
 

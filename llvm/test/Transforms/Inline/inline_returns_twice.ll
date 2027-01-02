@@ -82,3 +82,44 @@ entry:
   %add = add nsw i32 1, %call
   ret i32 %add
 }
+
+; The returns_twice attribute is only on the alias's defined aliasee. The
+; invoke case matters separately: isInlineViable only examines CallInsts,
+; so the call analyzer has to recognize the invoke.
+define i32 @checkpoint() returns_twice {
+  %r = call i32 @a()
+  ret i32 %r
+}
+@checkpoint_alias = alias i32 (), ptr @checkpoint
+
+define i32 @inner_call_alias() {
+  %r = call i32 @checkpoint_alias()
+  %s = add i32 %r, 1
+  ret i32 %s
+}
+
+define i32 @outer_call_alias() {
+; CHECK-LABEL: define i32 @outer_call_alias(
+; CHECK: call i32 @inner_call_alias()
+; CHECK: ret i32
+  %r = call i32 @inner_call_alias()
+  ret i32 %r
+}
+
+define i32 @inner_invoke_alias() personality ptr null {
+  %r = invoke i32 @checkpoint_alias() to label %cont unwind label %lpad
+cont:
+  %s = add i32 %r, 1
+  ret i32 %s
+lpad:
+  %lp = landingpad i32 cleanup
+  resume i32 %lp
+}
+
+define i32 @outer_invoke_alias() {
+; CHECK-LABEL: define i32 @outer_invoke_alias(
+; CHECK: call i32 @inner_invoke_alias()
+; CHECK: ret i32
+  %r = call i32 @inner_invoke_alias()
+  ret i32 %r
+}

@@ -483,6 +483,17 @@ bool CallBase::isNoInline() const {
   return false;
 }
 
+bool CallBase::canReturnTwice() const {
+  if (Attrs.hasFnAttr(Attribute::ReturnsTwice))
+    return true;
+  const Value *Callee = getCalledOperand();
+  if (!isa<Function>(Callee))
+    Callee = Callee->stripPointerCastsAndAliases();
+  if (const auto *F = dyn_cast<Function>(Callee))
+    return F->hasFnAttribute(Attribute::ReturnsTwice);
+  return false;
+}
+
 bool CallBase::hasFnAttrOnCalledFunction(Attribute::AttrKind Kind) const {
   if (auto *F = dyn_cast<Function>(getCalledOperand()))
     return F->getAttributes().hasFnAttr(Kind);

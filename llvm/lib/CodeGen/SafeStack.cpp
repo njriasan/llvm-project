@@ -393,8 +393,9 @@ void SafeStack::findInsts(Function &F,
       else
         Returns.push_back(RI);
     } else if (auto CI = dyn_cast<CallInst>(&I)) {
-      // setjmps require stack restore.
-      if (CI->getCalledFunction() && CI->canReturnTwice())
+      // setjmps require stack restore. A musttail call is already a
+      // return point, and nothing may follow it but the ret.
+      if (CI->canReturnTwice() && !CI->isMustTailCall())
         StackRestorePoints.push_back(CI);
     } else if (auto LP = dyn_cast<LandingPadInst>(&I)) {
       // Exception landing pads require stack restore.
