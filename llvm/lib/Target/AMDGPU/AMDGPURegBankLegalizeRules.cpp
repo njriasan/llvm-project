@@ -2555,6 +2555,14 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{DivB512}, {{VgprB512}, {IntrId, VgprB512}}})
       .Any({{UniB512}, {{SgprB512}, {IntrId, SgprB512}}});
 
+  // The fence accepts any floating-point type, so it takes the wildcard
+  // rules G_FREEZE uses rather than the opaque copy's verifier-limited sizes.
+  addRulesForIOpcs({arithmetic_fence})
+      .Any({{DivS16}, {{Vgpr16}, {IntrId, Vgpr16}}})
+      .Any({{UniS16}, {{Sgpr16}, {IntrId, Sgpr16}}})
+      .Any({{UniBRC}, {{SgprBRC}, {IntrId, SgprBRC}}})
+      .Any({{DivBRC}, {{VgprBRC}, {IntrId, VgprBRC}}});
+
   addRulesForIOpcs({amdgcn_wwm, amdgcn_strict_wwm, amdgcn_wqm, amdgcn_softwqm,
                     amdgcn_strict_wqm},
                    StandardB)

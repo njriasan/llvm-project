@@ -324,15 +324,25 @@ def int_amdgcn_s_waitcnt : ClangBuiltin<"__builtin_amdgcn_s_waitcnt">,
   Intrinsic<[], [llvm_i32_ty], [ImmArg<ArgIndex<0>>, IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]>;
 
 // GFX12 intrinsics
-class AMDGPUWaitIntrinsic :
-  Intrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]>;
-def int_amdgcn_s_wait_bvhcnt         : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_dscnt          : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_expcnt         : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_kmcnt          : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_loadcnt        : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_samplecnt      : AMDGPUWaitIntrinsic;
-def int_amdgcn_s_wait_storecnt       : AMDGPUWaitIntrinsic;
+class AMDGPUWaitIntrinsic<int Max> :
+  Intrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, Range<ArgIndex<0>, 0, Max>, IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]>;
+// An explicit wait is a hard wait, not a hint: SIInsertWaitcnts won't
+// simplify it away, although it may strengthen or merge it. The ranges
+// match the counter field widths in AMDGPUBaseInfo.
+def int_amdgcn_s_wait_bvhcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_bvhcnt">, AMDGPUWaitIntrinsic<8>;
+def int_amdgcn_s_wait_dscnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_dscnt">, AMDGPUWaitIntrinsic<64>;
+def int_amdgcn_s_wait_expcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_expcnt">, AMDGPUWaitIntrinsic<8>;
+def int_amdgcn_s_wait_kmcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_kmcnt">, AMDGPUWaitIntrinsic<32>;
+def int_amdgcn_s_wait_loadcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_loadcnt">, AMDGPUWaitIntrinsic<64>;
+def int_amdgcn_s_wait_samplecnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_samplecnt">, AMDGPUWaitIntrinsic<64>;
+def int_amdgcn_s_wait_storecnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_storecnt">, AMDGPUWaitIntrinsic<64>;
 
 // Request the hardware to allocate the given number of VGPRs. The actual number
 // of allocated VGPRs may be rounded up to match hardware block boundaries.

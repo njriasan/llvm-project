@@ -309,6 +309,7 @@ private:
   SDValue PromoteIntRes_StrictFPUnary(SDNode *N);
   SDValue PromoteIntRes_XRINT(SDNode *N);
   SDValue PromoteIntRes_FREEZE(SDNode *N);
+  SDValue PromoteIntRes_ARITH_FENCE(SDNode *N);
   SDValue PromoteIntRes_INT_EXTEND(SDNode *N);
   SDValue PromoteIntRes_LOAD(LoadSDNode *N);
   SDValue PromoteIntRes_VP_LOAD(VPLoadSDNode *N);

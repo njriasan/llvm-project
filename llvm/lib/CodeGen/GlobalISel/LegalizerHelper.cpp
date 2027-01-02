@@ -5509,6 +5509,8 @@ static void broadcastSrcOp(SmallVectorImpl<SrcOp> &Ops, unsigned N,
       Ops.push_back(Op.getImm());
     else if (Op.isPredicate())
       Ops.push_back(static_cast<CmpInst::Predicate>(Op.getPredicate()));
+    else if (Op.isIntrinsicID())
+      Ops.push_back(SrcOp::intrinsicID(Op.getIntrinsicID()));
     else
       llvm_unreachable("Unsupported type");
   }

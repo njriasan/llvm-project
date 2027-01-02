@@ -800,6 +800,39 @@ def __builtin_amdgcn_cvt_scalef32_2xpk16_bf6_f32 : AMDGPUBuiltin<"_ExtVector<6, 
 // GFX12+ only builtins.
 //===----------------------------------------------------------------------===//
 
+// The argument is the count to wait until, so 0 drains the counter. Each
+// range is the counter's encodable field in AMDGPUBaseInfo; a larger count
+// used to wrap in a combined wait or erase the wait altogether. Feature
+// requirements follow the instruction predicates.
+def __builtin_amdgcn_s_wait_loadcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 64>], "gfx12-insts"> {
+  let Documentation = [DocSWaitLoadcnt];
+  let ArgNames = ["count"];
+}
+def __builtin_amdgcn_s_wait_storecnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 64>], "gfx12-insts"> {
+  let Documentation = [DocSWaitStorecnt];
+  let ArgNames = ["count"];
+}
+def __builtin_amdgcn_s_wait_dscnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 64>], "gfx12-insts"> {
+  let Documentation = [DocSWaitDscnt];
+  let ArgNames = ["count"];
+}
+def __builtin_amdgcn_s_wait_kmcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 32>], "gfx12-insts"> {
+  let Documentation = [DocSWaitKmcnt];
+  let ArgNames = ["count"];
+}
+def __builtin_amdgcn_s_wait_samplecnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 64>], "gfx12-insts,image-insts"> {
+  let Documentation = [DocSWaitSamplecnt];
+  let ArgNames = ["count"];
+}
+def __builtin_amdgcn_s_wait_bvhcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 8>], "gfx12-insts,image-insts,(bvh-ray-tracing-insts|bvh-dual-bvh-8-insts)"> {
+  let Documentation = [DocSWaitBvhcnt];
+  let ArgNames = ["count"];
+}
+def __builtin_amdgcn_s_wait_expcnt : AMDGPUBuiltin<"void(_Constant unsigned short)", [ArgRange<0, 0, 8>], "gfx12-insts,export-insts"> {
+  let Documentation = [DocSWaitExpcnt];
+  let ArgNames = ["count"];
+}
+
 def __builtin_amdgcn_s_sleep_var : AMDGPUBuiltin<"void(unsigned int)", [], "gfx12-insts">;
 def __builtin_amdgcn_permlane16_var : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx12-insts">;
 def __builtin_amdgcn_permlanex16_var : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int, _Constant bool, _Constant bool)", [Const], "gfx12-insts">;

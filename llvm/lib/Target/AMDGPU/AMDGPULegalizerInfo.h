@@ -260,6 +260,7 @@ public:
   bool legalizeDebugTrap(MachineInstr &MI, MachineRegisterInfo &MRI,
                          MachineIRBuilder &B) const;
 
+  bool legalizeArithmeticFence(LegalizerHelper &Helper, MachineInstr &MI) const;
   bool legalizeIntrinsic(LegalizerHelper &Helper,
                          MachineInstr &MI) const override;
 

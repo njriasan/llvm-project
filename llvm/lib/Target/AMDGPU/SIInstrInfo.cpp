@@ -6758,6 +6758,7 @@ unsigned SIInstrInfo::getVALUOp(unsigned Opc) const {
   case AMDGPU::COPY: return AMDGPU::COPY;
   case AMDGPU::PHI: return AMDGPU::PHI;
   case AMDGPU::INSERT_SUBREG: return AMDGPU::INSERT_SUBREG;
+  case AMDGPU::ARITH_FENCE: return AMDGPU::ARITH_FENCE;
   case AMDGPU::OPAQUE_COPY: return AMDGPU::OPAQUE_COPY;
   case AMDGPU::WQM: return AMDGPU::WQM;
   case AMDGPU::SOFT_WQM: return AMDGPU::SOFT_WQM;
@@ -10419,6 +10420,7 @@ void SIInstrInfo::addUsersToMoveToVALUWorklist(
 
     switch (UseMI.getOpcode()) {
     case AMDGPU::COPY:
+    case AMDGPU::ARITH_FENCE:
     case AMDGPU::OPAQUE_COPY:
     case AMDGPU::WQM:
     case AMDGPU::SOFT_WQM:
@@ -10656,6 +10658,7 @@ const TargetRegisterClass *SIInstrInfo::getDestEquivalentVGPRClass(
   case AMDGPU::PHI:
   case AMDGPU::REG_SEQUENCE:
   case AMDGPU::INSERT_SUBREG:
+  case AMDGPU::ARITH_FENCE:
   case AMDGPU::OPAQUE_COPY:
   case AMDGPU::WQM:
   case AMDGPU::SOFT_WQM:

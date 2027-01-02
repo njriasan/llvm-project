@@ -340,6 +340,10 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
     Res = PromoteIntRes_FREEZE(N);
     break;
 
+  case ISD::ARITH_FENCE:
+    Res = PromoteIntRes_ARITH_FENCE(N);
+    break;
+
   case ISD::ROTL:
   case ISD::ROTR:
     Res = PromoteIntRes_Rotate(N);
@@ -648,6 +652,13 @@ SDValue DAGTypeLegalizer::PromoteIntRes_FREEZE(SDNode *N) {
   SDValue V = GetPromotedInteger(N->getOperand(0));
   return DAG.getNode(ISD::FREEZE, SDLoc(N),
                      V.getValueType(), V);
+}
+
+SDValue DAGTypeLegalizer::PromoteIntRes_ARITH_FENCE(SDNode *N) {
+  // Soft-promoting a half fence leaves an i16 fence, which then needs the
+  // same integer promotion a freeze does.
+  SDValue V = GetPromotedInteger(N->getOperand(0));
+  return DAG.getNode(ISD::ARITH_FENCE, SDLoc(N), V.getValueType(), V);
 }
 
 SDValue DAGTypeLegalizer::PromoteIntRes_BSWAP(SDNode *N) {
