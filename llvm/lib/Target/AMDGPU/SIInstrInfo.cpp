@@ -357,9 +357,17 @@ bool SIInstrInfo::resultDependsOnExec(const MachineInstr &MI) const {
 
 bool SIInstrInfo::isIgnorableUse(const MachineInstr &MI, unsigned OpIdx) const {
   const MachineOperand &MO = MI.getOperand(OpIdx);
+  if (MO.getReg() != AMDGPU::EXEC || !MO.isImplicit())
+    return false;
+  // An opaque copy returns its operand per lane, so its exec use orders the
+  // pseudo without making the result depend on the mask. Without this,
+  // machine LICM's anchored closure would follow the anchor's own exec use
+  // to every live mask definition in the loop.
+  if (MI.getOpcode() == AMDGPU::OPAQUE_COPY ||
+      MI.getOpcode() == AMDGPU::OPAQUE_ANCHORED_COPY)
+    return true;
   // Any implicit use of exec by VALU is not a real register read.
-  return MO.getReg() == AMDGPU::EXEC && MO.isImplicit() &&
-         isVALU(MI, /*AllowLDSDMA=*/true) && !resultDependsOnExec(MI);
+  return isVALU(MI, /*AllowLDSDMA=*/true) && !resultDependsOnExec(MI);
 }
 
 bool SIInstrInfo::isSafeToSink(MachineInstr &MI,
@@ -2258,7 +2266,8 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
 
   switch (MI.getOpcode()) {
   default: return TargetInstrInfo::expandPostRAPseudo(MI);
-  case AMDGPU::OPAQUE_COPY: {
+  case AMDGPU::OPAQUE_COPY:
+  case AMDGPU::OPAQUE_ANCHORED_COPY: {
     // Lower here rather than leaving a COPY behind: ExpandPostRAPseudos
     // doesn't revisit an instruction reported as expanded. SelectionDAG can
     // hand us an immediate, which takes the move a wqm of a constant does.
@@ -6759,6 +6768,7 @@ unsigned SIInstrInfo::getVALUOp(unsigned Opc) const {
   case AMDGPU::PHI: return AMDGPU::PHI;
   case AMDGPU::INSERT_SUBREG: return AMDGPU::INSERT_SUBREG;
   case AMDGPU::OPAQUE_COPY: return AMDGPU::OPAQUE_COPY;
+  case AMDGPU::OPAQUE_ANCHORED_COPY: return AMDGPU::OPAQUE_ANCHORED_COPY;
   case AMDGPU::WQM: return AMDGPU::WQM;
   case AMDGPU::SOFT_WQM: return AMDGPU::SOFT_WQM;
   case AMDGPU::STRICT_WWM: return AMDGPU::STRICT_WWM;
@@ -10420,6 +10430,7 @@ void SIInstrInfo::addUsersToMoveToVALUWorklist(
     switch (UseMI.getOpcode()) {
     case AMDGPU::COPY:
     case AMDGPU::OPAQUE_COPY:
+    case AMDGPU::OPAQUE_ANCHORED_COPY:
     case AMDGPU::WQM:
     case AMDGPU::SOFT_WQM:
     case AMDGPU::STRICT_WWM:
@@ -10657,6 +10668,7 @@ const TargetRegisterClass *SIInstrInfo::getDestEquivalentVGPRClass(
   case AMDGPU::REG_SEQUENCE:
   case AMDGPU::INSERT_SUBREG:
   case AMDGPU::OPAQUE_COPY:
+  case AMDGPU::OPAQUE_ANCHORED_COPY:
   case AMDGPU::WQM:
   case AMDGPU::SOFT_WQM:
   case AMDGPU::STRICT_WWM:

@@ -2475,6 +2475,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
   switch (IntrinsicID) {
   case Intrinsic::amdgcn_opaque_copy:
     return constrainCopyLikeIntrin(I, AMDGPU::OPAQUE_COPY);
+  case Intrinsic::amdgcn_opaque_anchored_copy:
+    return constrainCopyLikeIntrin(I, AMDGPU::OPAQUE_ANCHORED_COPY);
   case Intrinsic::amdgcn_end_cf:
     return selectEndCfIntrinsic(I);
   case Intrinsic::amdgcn_ds_ordered_add:
