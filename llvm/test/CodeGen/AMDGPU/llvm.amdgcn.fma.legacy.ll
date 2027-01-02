@@ -3,8 +3,8 @@
 ; RUN: llc -global-isel=1 -mtriple=amdgpu10.30-mesa-mesa3d < %s | FileCheck -check-prefix=GFX10 %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu11.00-mesa-mesa3d < %s | FileCheck -check-prefix=GFX11 %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu11.00-mesa-mesa3d < %s | FileCheck -check-prefix=GFX11 %s
-; RUN: llc -global-isel=0 -mtriple=amdgpu12.00-mesa-mesa3d < %s | FileCheck -check-prefix=GFX12 %s
-; RUN: llc -global-isel=1 -mtriple=amdgpu12.00-mesa-mesa3d < %s | FileCheck -check-prefix=GFX12 %s
+; RUN: llc -global-isel=0 -mtriple=amdgpu12.00-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX12,GFX12-SDAG %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.00-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX12,GFX12-GISEL %s
 
 ; RUN: not llc -global-isel=0 -mtriple=amdgpu9.00 -filetype=null < %s 2>&1 | FileCheck -check-prefix=ERR %s
 ; RUN: not llc -global-isel=1 -global-isel-abort=0 -mtriple=amdgpu9.00 -filetype=null < %s 2>&1 | FileCheck -check-prefix=ERR %s
@@ -250,6 +250,58 @@ define amdgpu_ps float @v_fma_sss(float inreg %a, float inreg %b, float inreg %c
 ; GFX12-NEXT:    ; return to shader part epilog
   %fma = call float @llvm.amdgcn.fma.legacy(float %a, float %b, float %c)
   ret float %fma
+}
+
+; fma.legacy(+inf, 1, -inf) is a NaN, and the select must keep it. Treating
+; the result as known non-NaN turned the select into a v_min in SelectionDAG,
+; which returns 2. GlobalISel uses the NaN-propagating v_minimum on gfx12.
+define float @fma_legacy_maybe_nan(float nofpclass(nan) %x, float nofpclass(nan) %y) {
+; GFX10-LABEL: fma_legacy_maybe_nan:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    v_fmac_legacy_f32_e32 v1, 1.0, v0
+; GFX10-NEXT:    v_cmp_nle_f32_e32 vcc_lo, 2.0, v1
+; GFX10-NEXT:    v_cndmask_b32_e32 v0, 2.0, v1, vcc_lo
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: fma_legacy_maybe_nan:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_fmac_dx9_zero_f32_e32 v1, 1.0, v0
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-NEXT:    v_cmp_nle_f32_e32 vcc_lo, 2.0, v1
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, 2.0, v1, vcc_lo
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-SDAG-LABEL: fma_legacy_maybe_nan:
+; GFX12-SDAG:       ; %bb.0:
+; GFX12-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX12-SDAG-NEXT:    v_fma_dx9_zero_f32 v0, v0, 1.0, v1
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-SDAG-NEXT:    v_cmp_nle_f32_e32 vcc_lo, 2.0, v0
+; GFX12-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
+; GFX12-SDAG-NEXT:    v_cndmask_b32_e32 v0, 2.0, v0, vcc_lo
+; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-GISEL-LABEL: fma_legacy_maybe_nan:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-GISEL-NEXT:    v_fma_dx9_zero_f32 v0, v0, 1.0, v1
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    v_minimum_f32 v0, v0, 2.0
+; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %r = call float @llvm.amdgcn.fma.legacy(float %x, float 1.0, float %y)
+  %c = fcmp ult float %r, 2.0
+  %s = select nsz i1 %c, float %r, float 2.0
+  ret float %s
 }
 
 declare float @llvm.amdgcn.fma.legacy(float, float, float)

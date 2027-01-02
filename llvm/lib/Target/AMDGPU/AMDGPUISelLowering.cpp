@@ -6407,8 +6407,7 @@ bool AMDGPUTargetLowering::isKnownNeverNaNForTargetNode(
   case AMDGPUISD::FMIN3:
   case AMDGPUISD::FMAX3:
   case AMDGPUISD::FMINIMUM3:
-  case AMDGPUISD::FMAXIMUM3:
-  case AMDGPUISD::FMAD_FTZ: {
+  case AMDGPUISD::FMAXIMUM3: {
     if (SNaN)
       return true;
     return DAG.isKnownNeverNaN(Op.getOperand(0), SNaN, Depth + 1) &&
@@ -6431,12 +6430,19 @@ bool AMDGPUTargetLowering::isKnownNeverNaNForTargetNode(
     // TODO: Need is known positive check.
     return false;
   }
-  case ISD::FLDEXP:
-  case AMDGPUISD::FRACT: {
+  case ISD::FLDEXP: {
     if (SNaN)
       return true;
     return DAG.isKnownNeverNaN(Op.getOperand(0), SNaN, Depth + 1);
   }
+  case AMDGPUISD::FRACT:
+    // fract is x - floor(x), so an infinity gives a NaN even though the
+    // input isn't one.
+    return SNaN;
+  case AMDGPUISD::FMAD_FTZ:
+    // An infinity can still make a NaN here, from inf * 0 or inf - inf, so
+    // non-NaN operands prove nothing. Generic FMA and FMAD answer the same.
+    return SNaN;
   case AMDGPUISD::DIV_SCALE:
   case AMDGPUISD::DIV_FMAS:
   case AMDGPUISD::DIV_FIXUP:
@@ -6484,11 +6490,9 @@ bool AMDGPUTargetLowering::isKnownNeverNaNForTargetNode(
       // TODO: Refine on operand
       return SNaN;
     case Intrinsic::amdgcn_fma_legacy:
-      if (SNaN)
-        return true;
-      return DAG.isKnownNeverNaN(Op.getOperand(1), SNaN, Depth + 1) &&
-             DAG.isKnownNeverNaN(Op.getOperand(2), SNaN, Depth + 1) &&
-             DAG.isKnownNeverNaN(Op.getOperand(3), SNaN, Depth + 1);
+      // The legacy product turns inf * 0 into 0, but adding an infinity to
+      // one of the opposite sign still makes a NaN.
+      return SNaN;
     default:
       return false;
     }
