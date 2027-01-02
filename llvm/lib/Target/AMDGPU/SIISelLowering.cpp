@@ -18865,6 +18865,16 @@ SDValue SITargetLowering::performFMulCombine(SDNode *N,
         TII->isInlineConstant(FalseNode->getValueAPF()))
       return SDValue();
 
+    // Encoding a denormal constant as an exponent makes it disappear, so
+    // nothing can flush it when the input mode asks for that. A dynamic
+    // mode might be flushing too.
+    if ((TrueNode->getValueAPF().isDenormal() ||
+         FalseNode->getValueAPF().isDenormal()) &&
+        DAG.getMachineFunction()
+                .getDenormalMode(TrueNode->getValueAPF().getSemantics())
+                .Input != DenormalMode::IEEE)
+      return SDValue();
+
     int TrueNodeExpVal = TrueNode->getValueAPF().getExactLog2Abs();
     if (TrueNodeExpVal == INT_MIN)
       return SDValue();
