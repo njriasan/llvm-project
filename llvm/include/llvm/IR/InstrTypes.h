@@ -1993,6 +1993,14 @@ public:
   /// Determine if the call requires strict floating point semantics.
   bool isStrictFP() const { return hasFnAttr(Attribute::StrictFP); }
 
+  /// Return true if this call can return twice, because either the call
+  /// site or the called function has the returns_twice attribute. Unlike
+  /// hasFnAttr(), this looks through aliases (and the pointer casts and
+  /// 'returned' calls stripPointerCastsAndAliases() removes) to find the
+  /// called function: returns_twice only says the callee may return twice,
+  /// so a replaceable alias still counts when its visible aliasee does.
+  LLVM_ABI bool canReturnTwice() const;
+
   /// Return true if the call should not be inlined, either because the call
   /// site is marked noinline or because the callee should not be inlined (see
   /// Function::isNoInline).

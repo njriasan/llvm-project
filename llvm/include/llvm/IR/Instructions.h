@@ -1721,8 +1721,6 @@ public:
     setTailCallKind(IsTc ? TCK_Tail : TCK_None);
   }
 
-  /// Return true if the call can return twice
-  bool canReturnTwice() const { return hasFnAttr(Attribute::ReturnsTwice); }
   void setCanReturnTwice() { addFnAttr(Attribute::ReturnsTwice); }
 
   /// Return true if the call is for a noreturn trap intrinsic.

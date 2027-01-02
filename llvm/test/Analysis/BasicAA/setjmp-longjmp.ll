@@ -20,6 +20,8 @@
 
 declare void @redo()
 declare void @checkpoint() returns_twice
+declare noalias ptr @alloc(i64)
+declare void @use(i32)
 
 ; Control case: function has the same CFG structure but calls no
 ; returns_twice function. GVN/DSE can legally eliminate "store i32 13, ptr %i"
@@ -129,5 +131,36 @@ if.else:
   br label %if.end
 
 if.end:
+  ret void
+}
+
+; A non-escaping heap object needs the clobber model in getModRefInfo
+; itself: EarliestEscapeAnalysis reports "not captured" without consulting
+; callsFunctionThatReturnsTwice(), so fixing that helper alone still lets
+; GVN forward 1 for a load whose second return can observe the store of 2.
+define void @checkpoint_def() returns_twice {
+; CHECK-LABEL: define void @checkpoint_def(
+; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+@checkpoint_alias = alias void (), ptr @checkpoint_def
+
+define void @heap_via_alias() {
+; CHECK-LABEL: define void @heap_via_alias() {
+; CHECK-NEXT:    [[Q:%.*]] = call noalias ptr @alloc(i64 4)
+; CHECK-NEXT:    store i32 1, ptr [[Q]], align 4
+; CHECK-NEXT:    call void @checkpoint_alias()
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[Q]], align 4
+; CHECK-NEXT:    call void @use(i32 [[V]])
+; CHECK-NEXT:    ret void
+;
+  %q = call noalias ptr @alloc(i64 4)
+  store i32 1, ptr %q, align 4
+  call void @checkpoint_alias()
+  %v = load i32, ptr %q, align 4
+  store i32 2, ptr %q, align 4
+  call void @use(i32 %v)
   ret void
 }

@@ -1031,7 +1031,7 @@ bool Function::isDefTriviallyDead() const {
 bool Function::callsFunctionThatReturnsTwice() const {
   for (const Instruction &I : instructions(this))
     if (const auto *Call = dyn_cast<CallBase>(&I))
-      if (Call->hasFnAttr(Attribute::ReturnsTwice))
+      if (Call->canReturnTwice())
         return true;
 
   return false;

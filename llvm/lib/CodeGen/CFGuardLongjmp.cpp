@@ -25,6 +25,8 @@
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/IR/InstIterator.h"
+#include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
@@ -69,6 +71,24 @@ FunctionPass *llvm::createCFGuardLongjmpLegacyPass() {
   return new CFGuardLongjmpLegacy();
 }
 
+// FIXME: Keep this pass on hasFnAttr() instead of canReturnTwice(), and
+// keep the operand scan below casting globals straight to Function, until
+// it can register targets safely. Its symbol names collide when function
+// names and counters run together or functions are unnamed,
+// setPostInstrSymbol() overwrites speculative load hardening's label, and
+// a tail call gets a target in the padding after its jump. Looking through
+// aliases in either place would turn a missing longjmp entry for such a
+// call into those failures; opening the gate alone is enough when the scan
+// then finds a synthesized call.
+static bool hasReturnsTwiceCall(const Function &F) {
+  for (const Instruction &I : instructions(F))
+    if (const auto *Call = dyn_cast<CallBase>(&I))
+      if (Call->hasFnAttr(Attribute::ReturnsTwice))
+        return true;
+
+  return false;
+}
+
 static bool runCFGuardLongjmpOnMachineFunction(MachineFunction &MF) {
 
   // Skip modules for which the cfguard flag is not set.
@@ -77,7 +97,7 @@ static bool runCFGuardLongjmpOnMachineFunction(MachineFunction &MF) {
     return false;
 
   // Skip functions that do not have calls to _setjmp.
-  if (!MF.getFunction().callsFunctionThatReturnsTwice())
+  if (!hasReturnsTwiceCall(MF.getFunction()))
     return false;
 
   SmallVector<MachineInstr *, 8> SetjmpCalls;
