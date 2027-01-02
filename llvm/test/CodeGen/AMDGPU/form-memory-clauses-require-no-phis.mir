@@ -1,0 +1,33 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-form-memory-clauses -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-form-memory-clauses -filetype=null %s 2>&1 | FileCheck %s
+
+# Splitting a recomputed interval doesn't rewrite PHI sources correctly, so
+# the pass requires PHI elimination to have run first.
+
+# CHECK: Required properties: NoPHIs
+# CHECK: LLVM ERROR: MachineFunctionProperties check failed
+---
+name: phi
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $scc
+    %0:vreg_64 = IMPLICIT_DEF
+    undef %1.sub0:vreg_64_align2 = GLOBAL_LOAD_DWORD %0, 0, 0, implicit $exec
+    %2:vgpr_32 = GLOBAL_LOAD_DWORD %0, 4, 0, implicit $exec
+    S_NOP 0, implicit %1.sub0, implicit %2
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+  bb.1:
+    successors: %bb.3
+    %1:vreg_64_align2 = IMPLICIT_DEF
+    S_BRANCH %bb.3
+  bb.2:
+    successors: %bb.3
+    %1:vreg_64_align2 = IMPLICIT_DEF
+    S_BRANCH %bb.3
+  bb.3:
+    %1:vreg_64_align2 = PHI %1, %bb.1, %1, %bb.2
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+...
