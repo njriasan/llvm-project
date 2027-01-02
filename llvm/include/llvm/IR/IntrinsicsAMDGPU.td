@@ -2388,6 +2388,25 @@ def int_amdgcn_ds_gws_sema_release_all :
 >;
 
 
+// Returns its operand unchanged, but keeps the copy opaque to IR and machine
+// optimizations until after register allocation: the supported spelling of an
+// empty inline-assembly pin such as asm volatile("" : "+v"(x)).
+//
+// The side effect means optimizers must not delete the copy, common it with
+// another copy, move it out of a loop, or look through it. Modeling that
+// effect as inaccessible memory, the way llvm.fake.use does, keeps it from
+// ordering real memory: a redundant load still goes away across the copy,
+// and the copy does not synchronize anything. It also does not keep a
+// loop-invariant producer in the loop; that producer may still hoist, just
+// as it may above an empty asm pin. The copy is per lane, so it isn't
+// convergent. Only types that occupy a whole register are accepted; the
+// verifier lists them.
+def int_amdgcn_opaque_copy : Intrinsic<[llvm_any_ty],
+  [LLVMMatchType<0>],
+  [IntrInaccessibleMemOnly, IntrHasSideEffects, IntrWillReturn,
+   IntrNoCallback, IntrNoFree]
+>;
+
 // Copies the source value to the destination value, with the guarantee that
 // the source value is computed as if the entire program were executed in WQM.
 def int_amdgcn_wqm : Intrinsic<[llvm_any_ty],

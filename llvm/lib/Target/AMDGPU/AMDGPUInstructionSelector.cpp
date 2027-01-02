@@ -121,6 +121,8 @@ bool AMDGPUInstructionSelector::constrainCopyLikeIntrin(MachineInstr &MI,
   if (MCID.getOperandConstraint(0, MCOI::EARLY_CLOBBER) != -1) {
     MI.getOperand(0).setIsEarlyClobber(true);
   }
+  if (MCID.getOperandConstraint(1, MCOI::TIED_TO) == 0)
+    MI.tieOperands(0, 1);
   return true;
 }
 
@@ -2471,6 +2473,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
     return selectBufferLoadLds(I, *BufInfo);
 
   switch (IntrinsicID) {
+  case Intrinsic::amdgcn_opaque_copy:
+    return constrainCopyLikeIntrin(I, AMDGPU::OPAQUE_COPY);
   case Intrinsic::amdgcn_end_cf:
     return selectEndCfIntrinsic(I);
   case Intrinsic::amdgcn_ds_ordered_add:

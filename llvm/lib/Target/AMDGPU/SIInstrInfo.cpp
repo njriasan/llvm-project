@@ -2258,6 +2258,22 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
 
   switch (MI.getOpcode()) {
   default: return TargetInstrInfo::expandPostRAPseudo(MI);
+  case AMDGPU::OPAQUE_COPY: {
+    // Lower here rather than leaving a COPY behind: ExpandPostRAPseudos
+    // doesn't revisit an instruction reported as expanded. SelectionDAG can
+    // hand us an immediate, which takes the move a wqm of a constant does.
+    if (MI.getOperand(1).isReg()) {
+      MI.setDesc(get(AMDGPU::COPY));
+      lowerCopy(&MI);
+    } else {
+      unsigned MovOp =
+          getMovOpcode(RI.getPhysRegBaseClass(MI.getOperand(0).getReg()));
+      MI.setDesc(get(MovOp));
+      if (MovOp == AMDGPU::COPY)
+        lowerCopy(&MI);
+    }
+    break;
+  }
   case AMDGPU::S_MOV_B64_term:
     // This is only a terminator to get the correct spill code placement during
     // register allocation.
@@ -6742,6 +6758,7 @@ unsigned SIInstrInfo::getVALUOp(unsigned Opc) const {
   case AMDGPU::COPY: return AMDGPU::COPY;
   case AMDGPU::PHI: return AMDGPU::PHI;
   case AMDGPU::INSERT_SUBREG: return AMDGPU::INSERT_SUBREG;
+  case AMDGPU::OPAQUE_COPY: return AMDGPU::OPAQUE_COPY;
   case AMDGPU::WQM: return AMDGPU::WQM;
   case AMDGPU::SOFT_WQM: return AMDGPU::SOFT_WQM;
   case AMDGPU::STRICT_WWM: return AMDGPU::STRICT_WWM;
@@ -10402,6 +10419,7 @@ void SIInstrInfo::addUsersToMoveToVALUWorklist(
 
     switch (UseMI.getOpcode()) {
     case AMDGPU::COPY:
+    case AMDGPU::OPAQUE_COPY:
     case AMDGPU::WQM:
     case AMDGPU::SOFT_WQM:
     case AMDGPU::STRICT_WWM:
@@ -10638,6 +10656,7 @@ const TargetRegisterClass *SIInstrInfo::getDestEquivalentVGPRClass(
   case AMDGPU::PHI:
   case AMDGPU::REG_SEQUENCE:
   case AMDGPU::INSERT_SUBREG:
+  case AMDGPU::OPAQUE_COPY:
   case AMDGPU::WQM:
   case AMDGPU::SOFT_WQM:
   case AMDGPU::STRICT_WWM:
