@@ -17011,6 +17011,14 @@ static ConstantFPSDNode *getSplatConstantFP(SDValue Op) {
   return nullptr;
 }
 
+// nnan on the instruction that consumes Op also proves Op is not a NaN.
+// nnan on an instruction that only consumes a min/max result proves nothing
+// about Op, because the min/max may already have replaced a NaN.
+static bool isNeverSNaNAtUse(SelectionDAG &DAG, SDValue Op,
+                             SDNodeFlags UseFlags) {
+  return UseFlags.hasNoNaNs() || DAG.isKnownNeverSNaN(Op);
+}
+
 SDValue SITargetLowering::performFPMed3ImmCombine(SelectionDAG &DAG,
                                                   const SDLoc &SL, SDValue Op0,
                                                   SDValue Op1,
@@ -17024,7 +17032,11 @@ SDValue SITargetLowering::performFPMed3ImmCombine(SelectionDAG &DAG,
     return SDValue();
 
   // Ordered >= (although NaN inputs should have folded away by now).
-  if (K0->getValueAPF() > K1->getValueAPF())
+  // APFloat treats the zeros as equal, but the median orders -0.0 below
+  // +0.0, so +0.0/-0.0 is a reversed pair: the nested result for a
+  // positive input is -0.0 where the median gives +0.0.
+  if (K0->getValueAPF() > K1->getValueAPF() ||
+      (K0->isPosZero() && K1->isNegZero()))
     return SDValue();
 
   // med3 with a nan input acts like
@@ -17056,12 +17068,18 @@ SDValue SITargetLowering::performFPMed3ImmCombine(SelectionDAG &DAG,
   // whether the input is a signaling nan if op0 is fmaximum or fmaximumnum. We
   // can only form if op0 is fmaxnum_ieee if IEEE=1.
   EVT VT = Op0.getValueType();
+  SDValue Var = Op0.getOperand(0);
   if (Info->getMode().DX10Clamp) {
-    // If dx10_clamp is enabled, NaNs clamp to 0.0. This is the same as the
-    // hardware fmed3 behavior converting to a min.
+    // If dx10_clamp is enabled, NaNs clamp to 0.0. That is the result of
+    // the min/max pair for a quiet NaN, and of fminimumnum for any NaN.
+    // fminnum may also be refined to it. An IEEE min/max pair instead
+    // quiets a signaling NaN in the inner operation and then returns the
+    // outer constant, so it needs the same signaling-NaN check as med3.
     // FIXME: Should this be allowing -0.0?
-    if (K1->isOne() && K0->isPosZero())
-      return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Op0.getOperand(0));
+    if (K1->isOne() && K0->isPosZero() &&
+        (Op0.getOpcode() != ISD::FMAXNUM_IEEE || IsKnownNoNaNs ||
+         DAG.isKnownNeverSNaN(Var)))
+      return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Var);
   }
 
   // med3 for f16 is only available on gfx9+, and not available for v2f16.
@@ -17070,7 +17088,6 @@ SDValue SITargetLowering::performFPMed3ImmCombine(SelectionDAG &DAG,
     // signaling NaN gives a quiet NaN. The quiet NaN input to the min would
     // then give the other result, which is different from med3 with a NaN
     // input.
-    SDValue Var = Op0.getOperand(0);
     if (!IsKnownNoNaNs && !DAG.isKnownNeverSNaN(Var))
       return SDValue();
 
@@ -17129,6 +17146,35 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
   // register pressure for no benefit.
 
   if (supportsMin3Max3(*Subtarget, Opc, VT)) {
+    // Forming a three-operand instruction here would bypass the
+    // canonicalization that custom lowering inserts around a two-operand
+    // min/max in IEEE mode. The hardware instruction quiets a signaling
+    // NaN instead of returning one of the numbers, and reassociating a
+    // tree can also change which number a quieted NaN selects. Insert the
+    // same canonicalization around the inputs that need it.
+    // fminnum_ieee instead deterministically returns a quiet NaN for a
+    // signaling NaN, so canonicalizing would change its result and the
+    // combine is only safe when no input can be one. minimum/maximum
+    // propagate NaNs either way.
+    const SIMachineFunctionInfo *Info =
+        DAG.getMachineFunction().getInfo<SIMachineFunctionInfo>();
+    bool IsIEEENum = Opc == ISD::FMINNUM_IEEE || Opc == ISD::FMAXNUM_IEEE;
+    bool CanonicalizeInputs =
+        (Opc == ISD::FMINNUM || Opc == ISD::FMAXNUM ||
+         Opc == ISD::FMINIMUMNUM || Opc == ISD::FMAXIMUMNUM) &&
+        Info->getMode().IEEE && !Subtarget->hasIEEEMinimumMaximumInsts();
+    auto InputsAreNeverSNaN =
+        [&](std::initializer_list<std::pair<SDValue, SDNodeFlags>> Inputs) {
+          return !IsIEEENum || llvm::all_of(Inputs, [&](const auto &Input) {
+            return isNeverSNaNAtUse(DAG, Input.first, Input.second);
+          });
+        };
+    auto CanonicalizeInput = [&](SDValue Op, SDNodeFlags UseFlags) {
+      if (!CanonicalizeInputs || isNeverSNaNAtUse(DAG, Op, UseFlags))
+        return Op;
+      return DAG.getNode(ISD::FCANONICALIZE, SDLoc(N), VT, Op, UseFlags);
+    };
+
     auto IsTreeWithCombinableChildren = [Opc](SDValue Op) {
       return (Op.getOperand(0).getOpcode() == Opc &&
               Op.getOperand(0).hasOneUse()) ||
@@ -17149,24 +17195,35 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     // min(min(a, b), min(c, d)) -> min(min3(a, b, c), d)
     //
     // Defer when either inner op is a tree node with combinable children.
-    if (CanTreeCombineApply && !HasCombinableTreeChild) {
+    if (CanTreeCombineApply && !HasCombinableTreeChild &&
+        InputsAreNeverSNaN({{Op0.getOperand(0), Op0->getFlags()},
+                            {Op0.getOperand(1), Op0->getFlags()},
+                            {Op1.getOperand(0), Op1->getFlags()}})) {
       SDLoc DL(N);
       // Keep the flags that are common to all three nodes. In particular
       // dropping nnan would pessimize the lowering of the new 2-op node.
       SDNodeFlags Flags = N->getFlags() & Op0->getFlags() & Op1->getFlags();
-      SDValue Inner = DAG.getNode(
-          minMaxOpcToMin3Max3Opc(Opc), DL, VT,
-          {Op0.getOperand(0), Op0.getOperand(1), Op1.getOperand(0)}, Flags);
+      SDValue Inner =
+          DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, VT,
+                      {CanonicalizeInput(Op0.getOperand(0), Op0->getFlags()),
+                       CanonicalizeInput(Op0.getOperand(1), Op0->getFlags()),
+                       CanonicalizeInput(Op1.getOperand(0), Op1->getFlags())},
+                      Flags);
       return DAG.getNode(Opc, DL, VT, Inner, Op1.getOperand(1), Flags);
     }
 
     // max(max(a, b), c) -> max3(a, b, c)
     // min(min(a, b), c) -> min3(a, b, c)
     // Deferred when Op0 is a tree node with combinable children.
-    if (Op0.getOpcode() == Opc && Op0.hasOneUse() && !HasCombinableTreeChild) {
+    if (Op0.getOpcode() == Opc && Op0.hasOneUse() && !HasCombinableTreeChild &&
+        InputsAreNeverSNaN({{Op0.getOperand(0), Op0->getFlags()},
+                            {Op0.getOperand(1), Op0->getFlags()},
+                            {Op1, N->getFlags()}})) {
       SDLoc DL(N);
       return DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
-                         {Op0.getOperand(0), Op0.getOperand(1), Op1},
+                         {CanonicalizeInput(Op0.getOperand(0), Op0->getFlags()),
+                          CanonicalizeInput(Op0.getOperand(1), Op0->getFlags()),
+                          CanonicalizeInput(Op1, N->getFlags())},
                          N->getFlags() & Op0->getFlags());
     }
 
@@ -17174,11 +17231,17 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     // max(a, max(b, c)) -> max3(a, b, c)
     // min(a, min(b, c)) -> min3(a, b, c)
     // Deferred when Op1 is a tree node with combinable children.
-    if (Op1.getOpcode() == Opc && Op1.hasOneUse() && !HasCombinableTreeChild) {
+    if (Op1.getOpcode() == Opc && Op1.hasOneUse() && !HasCombinableTreeChild &&
+        InputsAreNeverSNaN({{Op0, N->getFlags()},
+                            {Op1.getOperand(0), Op1->getFlags()},
+                            {Op1.getOperand(1), Op1->getFlags()}})) {
       SDLoc DL(N);
-      return DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
-                         {Op0, Op1.getOperand(0), Op1.getOperand(1)},
-                         N->getFlags() & Op1->getFlags());
+      return DAG.getNode(
+          minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
+          {CanonicalizeInput(Op0, N->getFlags()),
+           CanonicalizeInput(Op1.getOperand(0), Op1->getFlags()),
+           CanonicalizeInput(Op1.getOperand(1), Op1->getFlags())},
+          N->getFlags() & Op1->getFlags());
     }
   }
 
@@ -17237,8 +17300,11 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
        (VT == MVT::v2bf16 && Subtarget->hasBF16PackedInsts()) ||
        (VT == MVT::v2f16 && Subtarget->hasVOP3PInsts())) &&
       Op0.hasOneUse()) {
+    // The variable is an operand of the inner operation. nnan on the outer
+    // operation says nothing about it, because the inner operation has
+    // already replaced any NaN with its constant.
     if (SDValue Res = performFPMed3ImmCombine(DAG, SDLoc(N), Op0, Op1,
-                                              N->getFlags().hasNoNaNs()))
+                                              Op0->getFlags().hasNoNaNs()))
       return Res;
   }
 
@@ -17283,33 +17349,43 @@ SDValue SITargetLowering::performFMed3Combine(SDNode *N,
   SDValue Src1 = N->getOperand(1);
   SDValue Src2 = N->getOperand(2);
 
-  if (isClampZeroToOne(Src0, Src1)) {
-    // const_a, const_b, x -> clamp is safe in all cases including signaling
-    // nans.
-    // FIXME: Should this be allowing -0.0?
-    return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Src2);
-  }
-
   const MachineFunction &MF = DAG.getMachineFunction();
   const SIMachineFunctionInfo *Info = MF.getInfo<SIMachineFunctionInfo>();
 
-  // FIXME: dx10_clamp behavior assumed in instcombine. Should we really bother
-  // handling no dx10-clamp?
-  if (Info->getMode().DX10Clamp) {
-    // If NaNs is clamped to 0, we are free to reorder the inputs.
+  // Find the 0.0/1.0 pair without assuming the remaining value isn't also
+  // a constant.
+  // FIXME: Should this be allowing -0.0?
+  SDValue Val;
+  if (isClampZeroToOne(Src0, Src1))
+    Val = Src2;
+  else if (isClampZeroToOne(Src0, Src2))
+    Val = Src1;
+  else if (isClampZeroToOne(Src1, Src2))
+    Val = Src0;
+  else
+    return SDValue();
 
-    if (isa<ConstantFPSDNode>(Src0) && !isa<ConstantFPSDNode>(Src1))
-      std::swap(Src0, Src1);
+  // The median orders -0.0 below +0.0, so it gives +0.0 here. A clamp of
+  // -0.0 wouldn't, because performClampCombine keeps the sign of zero.
+  if (auto *ValC = dyn_cast<ConstantFPSDNode>(Val); ValC && ValC->isNegZero())
+    return DAG.getConstantFP(0.0, SL, VT);
 
-    if (isa<ConstantFPSDNode>(Src1) && !isa<ConstantFPSDNode>(Src2))
-      std::swap(Src1, Src2);
-
-    if (isa<ConstantFPSDNode>(Src0) && !isa<ConstantFPSDNode>(Src1))
-      std::swap(Src0, Src1);
-
-    if (isClampZeroToOne(Src1, Src2))
-      return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Src0);
-  }
+  // A clamp is the median of 0.0, 1.0 and a number, but NaNs need care.
+  // Without DX10 clamp the clamp modifier passes a NaN through, while med3
+  // returns 0.0 for a quiet NaN. With DX10 clamp a NaN clamps to 0.0. With
+  // IEEE mode off med3 does the same in every position, since v_min discards
+  // a NaN whether it's quiet or signaling. In IEEE mode a signaling NaN in
+  // the third operand quiets to a NaN, and in the first two operands it
+  // yields the third operand, so that operand has to be 0.0.
+  if (N->getFlags().hasNoNaNs() || DAG.isKnownNeverNaN(Val))
+    return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Val);
+  if (!Info->getMode().DX10Clamp)
+    return SDValue();
+  if (!Info->getMode().IEEE || DAG.isKnownNeverSNaN(Val))
+    return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Val);
+  auto *Src2C = dyn_cast<ConstantFPSDNode>(Src2);
+  if (Src2C && Src2C->isPosZero())
+    return DAG.getNode(AMDGPUISD::CLAMP, SL, VT, Val);
 
   return SDValue();
 }

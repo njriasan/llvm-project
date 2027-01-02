@@ -825,6 +825,54 @@ define float @test_max_min_maybe_NaN_input_ieee_true_nosnan(float %a.arg) #0 {
   ret float %fmed
 }
 
+; APFloat treats the zeros as equal, but the median orders -0.0 below +0.0.
+; The nested result for a positive input is -0.0 where v_med3 gives +0.0.
+define { float, float } @test_med3_reversed_zeros(float %x, float %y) #0 {
+; GFX8-LABEL: test_med3_reversed_zeros:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_max_f32_e32 v0, 0, v0
+; GFX8-NEXT:    v_mul_f32_e32 v1, 1.0, v1
+; GFX8-NEXT:    v_min_f32_e32 v0, 0x80000000, v0
+; GFX8-NEXT:    v_min_f32_e32 v1, 0x80000000, v1
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: test_med3_reversed_zeros:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    v_max_f32_e32 v0, 0, v0
+; GFX10-NEXT:    v_max_f32_e32 v1, v1, v1
+; GFX10-NEXT:    v_min_f32_e32 v0, 0x80000000, v0
+; GFX10-NEXT:    v_min_f32_e32 v1, 0x80000000, v1
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1170-LABEL: test_med3_reversed_zeros:
+; GFX1170:       ; %bb.0:
+; GFX1170-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX1170-NEXT:    v_maxmin_num_f32 v0, v0, 0, 0x80000000
+; GFX1170-NEXT:    v_min_num_f32_e32 v1, 0x80000000, v1
+; GFX1170-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-LABEL: test_med3_reversed_zeros:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_maxmin_num_f32 v0, v0, 0, 0x80000000
+; GFX12-NEXT:    v_min_num_f32_e32 v1, 0x80000000, v1
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+  %a = call nnan float @llvm.maximumnum.f32(float %x, float 0.0)
+  %r = call float @llvm.minimumnum.f32(float %a, float -0.0)
+  %s = call float @llvm.minimumnum.f32(float %y, float -0.0)
+  %v0 = insertvalue { float, float } poison, float %r, 0
+  %v1 = insertvalue { float, float } %v0, float %s, 1
+  ret { float, float } %v1
+}
+
+declare float @llvm.minimumnum.f32(float, float)
+declare float @llvm.maximumnum.f32(float, float)
 declare half @llvm.minnum.f16(half, half)
 declare half @llvm.maxnum.f16(half, half)
 declare float @llvm.minnum.f32(float, float)
