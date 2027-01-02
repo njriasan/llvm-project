@@ -6,7 +6,7 @@ target triple = "amdgpu9.42-amd-amdhsa"
 ; split, so its debug record becomes poison while locations survive.
 define i32 @f(ptr addrspace(8) inreg %r) !dbg !7 {
 ; CHECK-LABEL: define i32 @f(
-; CHECK: #dbg_value(ptr addrspace(9) poison,
+; CHECK: #dbg_value({ ptr addrspace(8), i32, i32 } poison,
 ; CHECK: llvm.amdgcn.struct.ptr.buffer.load.i32{{.*}}, !dbg ![[LOC:[0-9]+]]
   %p = addrspacecast ptr addrspace(8) %r to ptr addrspace(9), !dbg !13
   call void @llvm.dbg.value(metadata ptr addrspace(9) %p, metadata !14, metadata !DIExpression()), !dbg !13

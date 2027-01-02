@@ -1,6 +1,6 @@
 ; RUN: split-file %s %t
-; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/argument.ll 2>&1 | FileCheck %s
-; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/argument.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/kernel-argument.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %t/kernel-argument.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/wide-ptrtoint.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/aggregate.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/memcpy.ll 2>&1 | FileCheck %s
@@ -10,21 +10,29 @@
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/cast-out.ll 2>&1 | FileCheck %s
 ; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/partword-atomic.ll 2>&1 | FileCheck %s --check-prefix=PARTWORD
 ; RUN: llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/dead-partword.ll
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/byval.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/sret.ll 2>&1 | FileCheck %s
+; RUN: not opt -S -mtriple=amdgpu9.42-amd-amdhsa -passes=amdgpu-lower-buffer-fat-pointers < %t/inline-asm.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/invoke.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/global9.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/fptr9.ll 2>&1 | FileCheck %s
+; RUN: not llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/call-byval.ll 2>&1 | FileCheck %s
 ; RUN: llc -filetype=null -mtriple=amdgpu9.42-amd-amdhsa < %t/unemitted.ll
 
-; Loads, stores and atomics through locally built strided pointers
-; get lowered; the rest should keep saying so instead of
-; asserting in instruction selection. The mixed case matters as
-; much as the plain ones, since lowering the load and leaving the
-; call behind would crash just the same.
+; What the remapping and the lowering don't cover should keep saying
+; so instead of asserting in instruction selection. The mixed case
+; matters as much as the plain ones, since lowering the load and
+; leaving the vector behind would crash just the same.
 
 ; PARTWORD: unsupported buffer strided pointer (address space 9) operation
 ; CHECK: unsupported buffer strided pointer (address space 9) operation
 
-;--- argument.ll
-define i32 @load_strided(ptr addrspace(9) inreg %p) {
+;--- kernel-argument.ll
+define amdgpu_kernel void @kernel_strided(ptr addrspace(9) %p) {
   %v = load i32, ptr addrspace(9) %p, align 4
-  ret i32 %v
+  %q = getelementptr i8, ptr addrspace(9) %p, i32 4
+  store i32 %v, ptr addrspace(9) %q, align 4
+  ret void
 }
 
 ;--- wide-ptrtoint.ll
@@ -64,15 +72,15 @@ declare ptr addrspace(9) @llvm.structured.gep.p9(ptr addrspace(9), ...)
 declare void @llvm.memcpy.p1.p9.i64(ptr addrspace(1), ptr addrspace(9), i64, i1)
 
 ;--- mixed-use.ll
-define i32 @load_and_call(ptr addrspace(8) inreg %rsrc, i32 %index) {
+define i32 @load_and_vector(ptr addrspace(8) inreg %rsrc, i32 %index, <2 x ptr addrspace(9)> %ps) {
   %p = addrspacecast ptr addrspace(8) %rsrc to ptr addrspace(9)
   %q = call ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9) %p, i32 %index)
   %v = load i32, ptr addrspace(9) %q, align 4
-  %e = call i32 @takes_strided(ptr addrspace(9) %q)
-  %s = add i32 %v, %e
+  %t = extractelement <2 x ptr addrspace(9)> %ps, i32 0
+  %w = load i32, ptr addrspace(9) %t, align 4
+  %s = add i32 %v, %w
   ret i32 %s
 }
-declare i32 @takes_strided(ptr addrspace(9))
 declare ptr addrspace(9) @llvm.amdgcn.buffer.strided.add.index(ptr addrspace(9), i32)
 
 ;--- bad-structured-gep.ll
@@ -110,6 +118,12 @@ define available_externally i32 @available(ptr addrspace(9) %p) {
   ret i32 %v
 }
 
+define available_externally void @available_unsupported(ptr addrspace(9) %p, ptr addrspace(1) %d) {
+  call void @llvm.memcpy.p1.p9.i64(ptr addrspace(1) %d, ptr addrspace(9) %p, i64 16, i1 false)
+  ret void
+}
+declare void @llvm.memcpy.p1.p9.i64(ptr addrspace(1), ptr addrspace(9), i64, i1)
+
 define private i32 @dead_private(ptr addrspace(9) %p) {
   %v = load i32, ptr addrspace(9) %p, align 4
   ret i32 %v
@@ -141,4 +155,56 @@ dead:
   %x = atomicrmw add ptr addrspace(9) %p, i8 1 syncscope("agent") monotonic, align 1
   %y = zext i8 %x to i32
   ret i32 %y
+}
+
+;--- byval.ll
+; The element type doesn't appear in the function type, so this needs
+; asking directly.
+define i32 @byval_strided(ptr addrspace(5) byval(ptr addrspace(9)) %a) {
+  ret i32 0
+}
+
+;--- sret.ll
+define void @sret_strided(ptr addrspace(5) sret(ptr addrspace(9)) %a) {
+  ret void
+}
+
+;--- inline-asm.ll
+; Through llc this dies in uniformity analysis before the lowering
+; runs, so the RUN above exercises the pass directly.
+define i32 @asm_strided(ptr addrspace(9) %p) {
+  %v = call i32 asm "", "=r,0"(ptr addrspace(9) %p)
+  ret i32 %v
+}
+
+;--- invoke.ll
+declare i32 @ext(ptr addrspace(9))
+declare i32 @__gxx_personality_v0(...)
+define i32 @invoke_strided(ptr addrspace(9) %p) personality ptr @__gxx_personality_v0 {
+  %v = invoke i32 @ext(ptr addrspace(9) %p) to label %ok unwind label %lp
+ok:
+  ret i32 %v
+lp:
+  %l = landingpad { ptr, i32 } cleanup
+  ret i32 0
+}
+
+;--- global9.ll
+@g = addrspace(9) global i32 0
+define i32 @global_strided() {
+  %v = load i32, ptr addrspace(9) @g, align 4
+  ret i32 %v
+}
+
+;--- fptr9.ll
+define i32 @fptr_strided(ptr addrspace(9) %p) {
+  %v = call addrspace(9) i32 %p()
+  ret i32 %v
+}
+
+;--- call-byval.ll
+declare void @ext(ptr addrspace(5) byval(ptr addrspace(9)))
+define void @f(ptr addrspace(5) %a) {
+  call void @ext(ptr addrspace(5) byval(ptr addrspace(9)) %a)
+  ret void
 }
