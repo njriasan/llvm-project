@@ -50,9 +50,9 @@ struct SinkingFacts {
   /// The function calls a function that can return twice, such as setjmp or
   /// llvm.eh.sjlj.setjmp.
   bool ReturnsTwice = false;
-  /// Something in the function may free memory or end a lifetime, whether
-  /// through the stack manipulation above, lifetime.end, a call that writes
-  /// memory without nofree, or a clobbering operand bundle.
+  /// Something in the function may free memory or end a lifetime, or may
+  /// synchronize with another thread or a signal handler, or run a
+  /// personality routine.
   bool MayFreeMemory = false;
 };
 
@@ -190,10 +190,50 @@ static bool invariantLoadMayBeFreed(const Instruction *I) {
   return true;
 }
 
+/// Return true if \p I may free memory or end a lifetime, or may
+/// synchronize with another thread, a signal handler, or a peer execution,
+/// or run a personality routine. Entering a handler counts as much as
+/// leaving one, since the personality can construct the catch object with
+/// user code, and maySynchronize() misses singlethread fences.
+static bool isConvergentCall(const CallBase *CB) {
+  if (CB->isConvergent())
+    return true;
+  const Function *F = getResolvedCallee(CB);
+  return F && F->hasFnAttribute(Attribute::Convergent);
+}
+
+static bool mayFreeOrSynchronize(const Instruction *I) {
+  if (isa<FenceInst, CatchReturnInst, CleanupReturnInst>(I) || I->isEHPad())
+    return true;
+  auto *CB = dyn_cast<CallBase>(I);
+  if (!CB)
+    return I->maySynchronize();
+  if (CB->getIntrinsicID() == Intrinsic::lifetime_end ||
+      CB->getIntrinsicID() == Intrinsic::lifetime_start)
+    return true;
+  // A clobbering bundle is part of the call, not the callee, so only
+  // call-site nofree and nosync can promise that it won't free anything or
+  // hand the pointer to a peer that does.
+  if (CB->hasClobberingOperandBundles() &&
+      (!CB->getAttributes().hasFnAttr(Attribute::NoFree) ||
+       !CB->getAttributes().hasFnAttr(Attribute::NoSync)))
+    return true;
+  // Convergent synchronization happens outside the memory model, so it
+  // doesn't show up in memory effects: a cooperative acquire load only reads
+  // memory, and group-sync barriers carry nofree and nosync. A plain call
+  // that only reads memory stays exempt, since alias analysis assumes
+  // frontends don't mean synchronization by readonly.
+  if (isConvergentCall(CB))
+    return true;
+  return !CB->onlyReadsMemory() && (!CB->hasFnAttr(Attribute::NoFree) ||
+                                    !CB->hasFnAttr(Attribute::NoSync));
+}
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
                          SmallPtrSetImpl<Instruction *> &Stores,
-                         const SinkingFacts &Facts) {
+                         bool SuffixMayFree, const SinkingFacts &Facts) {
 
+  // Stores holds only writers, because alias analysis can't be asked about
+  // a cleanupret or a bare fence. SuffixMayFree carries the wider question.
   if (Inst->mayWriteToMemory()) {
     Stores.insert(Inst);
     return false;
@@ -264,6 +304,14 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   if (isa<CallBase>(Inst) && Inst->getFunction()->isPresplitCoroutine())
     return false;
 
+  // Sinking steps one block at a time, so the critical-edge check alone
+  // doesn't stop an invariant load from crossing a possible free in a
+  // unique-predecessor chain, where alias analysis may call the release
+  // store noalias.
+  if (Inst->hasMetadata(LLVMContext::MD_invariant_load) &&
+      invariantLoadMayBeFreed(Inst) && SuffixMayFree)
+    return false;
+
   // Moving an instruction with dereferenceability facts past a free could
   // make those facts false.
   if (Facts.MayFreeMemory && hasDereferenceableFacts(Inst))
@@ -283,7 +331,7 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   if (auto *Call = dyn_cast<CallBase>(Inst)) {
     // Convergent operations cannot be made control-dependent on additional
     // values.
-    if (Call->isConvergent())
+    if (isConvergentCall(Call))
       return false;
 
     for (Instruction *S : Stores)
@@ -418,11 +466,11 @@ static bool SinkInstruction(Instruction *Inst,
                             SmallPtrSetImpl<Instruction *> &Stores,
                             DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
                             AAResults &AA, PostDominatorTree *PDT,
-                            const UniformityInfo *UI,
+                            const UniformityInfo *UI, bool SuffixMayFree,
                             const SinkingFacts &Facts) {
 
   // Check if it's safe to move the instruction.
-  if (!isSafeToMove(Inst, AA, Stores, Facts))
+  if (!isSafeToMove(Inst, AA, Stores, SuffixMayFree, Facts))
     return false;
 
   // FIXME: This should include support for sinking instructions within the
@@ -512,6 +560,7 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
   --I;
   bool ProcessedBegin = false;
   SmallPtrSet<Instruction *, 8> Stores;
+  bool SuffixMayFree = false;
   do {
     Instruction *Inst = &*I; // The instruction to sink.
 
@@ -524,10 +573,12 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI, Facts)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI, SuffixMayFree,
+                        Facts)) {
       ++NumSunk;
       MadeChange = true;
     }
+    SuffixMayFree |= mayFreeOrSynchronize(Inst);
 
     // If we just processed the first instruction in the block, we're done.
   } while (!ProcessedBegin);
@@ -547,8 +598,10 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
       continue;
     }
     auto *CB = dyn_cast<CallBase>(&I);
-    if (!CB)
+    if (!CB) {
+      Facts.MayFreeMemory |= mayFreeOrSynchronize(&I);
       continue;
+    }
     // callsFunctionThatReturnsTwice() would rescan the function for this.
     if (canReturnTwice(CB))
       Facts.ReturnsTwice = Facts.ManipulatesStack = true;
@@ -564,16 +617,7 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
       Facts.ManipulatesStack = true;
     if (isInlineAsmNamingRegister(CB))
       Facts.ManipulatesStack = true;
-    if (CB->getIntrinsicID() == Intrinsic::lifetime_end ||
-        CB->getIntrinsicID() == Intrinsic::lifetime_start)
-      Facts.MayFreeMemory = true;
-    // A clobbering bundle is part of the call, not the callee, so only a
-    // call-site nofree can promise that it won't free anything.
-    if (CB->hasClobberingOperandBundles() &&
-        !CB->getAttributes().hasFnAttr(Attribute::NoFree))
-      Facts.MayFreeMemory = true;
-    if (!CB->onlyReadsMemory() && !CB->hasFnAttr(Attribute::NoFree))
-      Facts.MayFreeMemory = true;
+    Facts.MayFreeMemory |= mayFreeOrSynchronize(CB);
     switch (CB->getIntrinsicID()) {
     case Intrinsic::read_register:
     case Intrinsic::read_volatile_register:
