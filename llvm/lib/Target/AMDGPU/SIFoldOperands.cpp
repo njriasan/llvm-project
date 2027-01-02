@@ -288,6 +288,7 @@ public:
   bool tryFoldLoad(MachineInstr &MI);
 
   bool tryOptimizeAGPRPhis(MachineBasicBlock &MBB);
+  bool sinkAGPRCopies(MachineBasicBlock &MBB);
 
 public:
   SIFoldOperandsImpl() = default;
@@ -3275,6 +3276,93 @@ bool SIFoldOperandsImpl::tryOptimizeAGPRPhis(MachineBasicBlock &MBB) {
   return Changed;
 }
 
+// Instruction selection places a scalar AGPR to VGPR copy next to the
+// accumulator it reads, even when the only use is much later. That keeps a
+// VGPR alive through the intervening work, so move the copy to its use.
+// Only 32-bit copies feeding a real instruction move. A tuple copy at its
+// use, or scalar copies bunched at a REG_SEQUENCE, can cost more VGPRs
+// than the allocator needed when the copies sat with their definitions. The
+// AGPR source is a virtual register in SSA form, but the copy still can't
+// cross an ordering constraint: an EXEC change would change the lanes it
+// writes, and a scheduling barrier says where the VALU copy belongs.
+// Bundles count as barriers too, since the scan below doesn't look inside
+// them.
+bool SIFoldOperandsImpl::sinkAGPRCopies(MachineBasicBlock &MBB) {
+  SmallVector<std::pair<MachineInstr *, MachineInstr *>> Candidates;
+  for (MachineInstr &MI : MBB) {
+    if (!MI.isCopy() || MI.isBundled())
+      continue;
+    // Extra definitions or register masks would travel with the copy. An
+    // implicit EXEC use is fine, since EXEC changes are boundaries below.
+    if (!llvm::all_of(drop_begin(MI.operands(), 2), [](MachineOperand &MO) {
+          return MO.isReg() && MO.isImplicit() && MO.isUse() &&
+                 MO.getReg() == AMDGPU::EXEC;
+        }))
+      continue;
+    Register Dst = MI.getOperand(0).getReg();
+    Register Src = MI.getOperand(1).getReg();
+    if (!Dst.isVirtual() || !Src.isVirtual() || !TRI->isVGPR(*MRI, Dst) ||
+        !TRI->isAGPR(*MRI, Src) ||
+        TRI->getRegSizeInBits(*MRI->getRegClass(Dst)) != 32 ||
+        !MRI->hasOneNonDBGUse(Dst))
+      continue;
+    MachineInstr *Use = &*MRI->use_nodbg_instructions(Dst).begin();
+    if (Use->getParent() != &MBB || Use->isPHI() || Use->isBundled() ||
+        Use->isCopyLike() || Use->isRegSequence() || Use->isInsertSubreg())
+      continue;
+    Candidates.emplace_back(&MI, Use);
+  }
+  if (Candidates.empty())
+    return false;
+
+  // One scan records each candidate's and use's position, and the number of
+  // scheduling boundaries before each.
+  DenseMap<MachineInstr *, std::pair<unsigned, unsigned>> Positions;
+  for (auto [Copy, Use] : Candidates) {
+    Positions[Copy];
+    Positions[Use];
+    for (MachineInstr &Dbg :
+         MRI->use_instructions(Copy->getOperand(0).getReg()))
+      if (Dbg.isDebugInstr() && Dbg.getParent() == &MBB && !Dbg.isBundled())
+        Positions[&Dbg] = {~0u, ~0u};
+  }
+  unsigned Index = 0;
+  unsigned Boundaries = 0;
+  for (MachineInstr &MI : MBB) {
+    if (Positions.contains(&MI))
+      Positions[&MI] = {Index, Boundaries};
+    if (MI.isCall() || MI.isBundle() ||
+        MI.getOpcode() == AMDGPU::SCHED_BARRIER ||
+        MI.getOpcode() == AMDGPU::SCHED_GROUP_BARRIER ||
+        TII->isSchedulingBoundary(MI, &MBB, *MF))
+      ++Boundaries;
+    ++Index;
+  }
+
+  bool Changed = false;
+  for (auto [Copy, Use] : Candidates) {
+    auto [CopyIndex, CopyBoundaries] = Positions[Copy];
+    auto [UseIndex, UseBoundaries] = Positions[Use];
+    if (CopyIndex + 1 >= UseIndex || CopyBoundaries != UseBoundaries)
+      continue;
+    // Debug uses don't count above, so debug info can't change the
+    // optimized code. Ones between the copy and its use become undef:
+    // carrying them along could cross another assignment to the same
+    // variable, and leaving them would point at an undefined register.
+    for (MachineInstr &Dbg : llvm::make_early_inc_range(
+             MRI->use_instructions(Copy->getOperand(0).getReg()))) {
+      auto It = Positions.find(&Dbg);
+      if (It != Positions.end() && It->second.first > CopyIndex &&
+          It->second.first < UseIndex && Dbg.isDebugValue())
+        Dbg.setDebugValueUndef();
+    }
+    LLVM_DEBUG(dbgs() << "Sinking AGPR copy " << *Copy << " to " << *Use);
+    MBB.splice(Use->getIterator(), &MBB, Copy->getIterator());
+    Changed = true;
+  }
+  return Changed;
+}
+
 bool SIFoldOperandsImpl::run(MachineFunction &MF, const MachineLoopInfo *MLI) {
   this->MF = &MF;
   MRI = &MF.getRegInfo();
@@ -3292,6 +3380,7 @@ bool SIFoldOperandsImpl::run(MachineFunction &MF, const MachineLoopInfo *MLI) {
 
   bool Changed = false;
   for (MachineBasicBlock *MBB : depth_first(&MF)) {
+    Changed |= sinkAGPRCopies(*MBB);
     MachineOperand *CurrentKnownM0Val = nullptr;
     for (auto &MI : make_early_inc_range(*MBB)) {
       Changed |= tryFoldCndMask(MI);
