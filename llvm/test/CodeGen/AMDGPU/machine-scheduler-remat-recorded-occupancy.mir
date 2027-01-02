@@ -1,9 +1,15 @@
+# NOTE: Do not autogenerate. Generated MIR checks don't assert machine function info.
 # RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.08 -passes=machine-scheduler %s -o - | FileCheck %s --check-prefix=NONUNIFIED
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-schedule-relaxed-occupancy %s -o - | FileCheck %s --check-prefix=RELAXED
 
-# Check the occupancy that the rematerialization stage records when it runs to
-# reduce spilling rather than to increase occupancy. In every function, four
-# constants defined in bb.0 and used in bb.1 raise the SGPR pressure to 104,
-# above the 102 addressable SGPRs, and the stage rematerializes them in bb.1.
+# Check the occupancy the rematerialization stage records when reducing
+# spilling and when chasing another wave. The inputs are synthetic register
+# pressure, and several of them wouldn't allocate, so the comments describe
+# the scheduler's estimate rather than a finished allocation. In the first
+# functions, four constants defined in bb.0 and used in bb.1 raise SGPR
+# pressure to 104, above the 102 addressable SGPRs, and the stage
+# rematerializes them in bb.1.
 
 --- |
   define amdgpu_kernel void @lds_limited_max_waves() #0 {
@@ -18,9 +24,85 @@
     ret void
   }
 
+  define amdgpu_kernel void @vgpr_agpr_peaks_in_separate_blocks() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @target_occupancy_combined_ranges() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @target_occupancy_without_unified_file() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @num_vgpr_limit_spills_to_allocatable() #4 {
+    ret void
+  }
+
+  define amdgpu_kernel void @agpr_alloc_limit_spills_to_allocatable() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @avgpr_overflow_uses_agpr_bank() #6 {
+    ret void
+  }
+
+  define amdgpu_kernel void @rigid_peak_moves_to_other_bank() #7 {
+    ret void
+  }
+
+  define amdgpu_kernel void @reserved_sgprs_count_toward_occupancy() #8 {
+    ret void
+  }
+
+  define amdgpu_kernel void @sgpr_spilling_still_gains_a_wave() #9 {
+    ret void
+  }
+
+  define amdgpu_kernel void @sgpr_spill_reduction_kept_when_combined_ranges_miss() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @relaxed_occupancy_corrects_recorded_value() #9 {
+    ret void
+  }
+
+  define amdgpu_kernel void @single_region_corrects_recorded_value() #9 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unreachable_region_pressure_ignored() #9 {
+    ret void
+  }
+
+  define amdgpu_kernel void @avgpr_program_points_in_one_region() #10 {
+    ret void
+  }
+
+  define amdgpu_kernel void @remat_alone_reaches_target_rescheduling_does_not() #9 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unreachable_region_does_not_drive_rollback() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unreachable_pressure_does_not_drive_remat() #9 {
+    ret void
+  }
+
   attributes #0 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-lds-size"="16640" }
   attributes #1 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="3,3" }
   attributes #2 = { "amdgpu-flat-work-group-size"="1,256" }
+  attributes #3 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,4" }
+  attributes #4 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-sgpr"="32" "amdgpu-num-vgpr"="32" }
+  attributes #5 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-sgpr"="32" "amdgpu-agpr-alloc"="16,16" }
+  attributes #6 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="2,4" }
+  attributes #7 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-vgpr"="80" }
+  attributes #8 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-sgpr"="97" }
+  attributes #9 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" }
+  attributes #10 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-vgpr"="64" }
 ...
 
 # 16640 bytes of LDS for each 256-lane workgroup limit the function to 3 waves
@@ -87,11 +169,12 @@ body:             |
 
 # The same cap, but the LDS is a static allocation in the function info rather
 # than "amdgpu-lds-size", so the maximum waves per EU doesn't know about it.
-# The 160 VGPRs in bb.2 also only allow 3 waves per EU: a stage that ignores
-# the static LDS tries to reach 4, can't, and rolls the rematerializations
-# back even though they remove the SGPR spilling.
+# The 160 VGPRs in bb.2 allow 3 waves here and one on gfx908, and the
+# rematerializations stay because they reduce the SGPR spilling.
 # CHECK-LABEL: name: static_lds_limited_max_waves
 # CHECK: occupancy: 3
+# NONUNIFIED-LABEL: name: static_lds_limited_max_waves
+# NONUNIFIED: occupancy: 1
 # CHECK: bb.0:
 # CHECK-NOT: S_MOV_B32
 # CHECK: bb.1:
@@ -124,5 +207,627 @@ body:             |
 
   bb.3:
     S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# 112 VGPRs and 128 AGPRs in separate blocks each allow the target alone,
+# but their ranges of the unified file allow only 2 waves together; the
+# 128 AGPRs alone do the same on gfx908. The spill reduction stays.
+# CHECK-LABEL: name: vgpr_agpr_peaks_in_separate_blocks
+# CHECK: occupancy: 2
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32
+# CHECK: bb.1:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 4
+# NONUNIFIED-LABEL: name: vgpr_agpr_peaks_in_separate_blocks
+# NONUNIFIED: occupancy: 2
+---
+name:            vgpr_agpr_peaks_in_separate_blocks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6
+
+  bb.3:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.4:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+    S_ENDPGM 0
+...
+
+# Sinking constants brings the VGPR region from 176 registers to 168, the
+# whole 3-wave budget, and 64 AGPRs fit it alone too. Together the ranges
+# need 232 registers and still allow 2 waves, so the rematerializations
+# must be rolled back.
+# CHECK-LABEL: name: target_occupancy_combined_ranges
+# CHECK: occupancy: 2
+# CHECK: bb.0:
+# CHECK-COUNT-16: V_MOV_B32_e32
+# CHECK-NOT: V_MOV_B32_e32
+# CHECK: bb.1:
+---
+name:            target_occupancy_combined_ranges
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    %c0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    %c1:vgpr_32 = V_MOV_B32_e32 2, implicit $exec
+    %c2:vgpr_32 = V_MOV_B32_e32 3, implicit $exec
+    %c3:vgpr_32 = V_MOV_B32_e32 4, implicit $exec
+    %c4:vgpr_32 = V_MOV_B32_e32 5, implicit $exec
+    %c5:vgpr_32 = V_MOV_B32_e32 6, implicit $exec
+    %c6:vgpr_32 = V_MOV_B32_e32 7, implicit $exec
+    %c7:vgpr_32 = V_MOV_B32_e32 8, implicit $exec
+    %c8:vgpr_32 = V_MOV_B32_e32 9, implicit $exec
+    %c9:vgpr_32 = V_MOV_B32_e32 10, implicit $exec
+    %c10:vgpr_32 = V_MOV_B32_e32 11, implicit $exec
+    %c11:vgpr_32 = V_MOV_B32_e32 12, implicit $exec
+    %c12:vgpr_32 = V_MOV_B32_e32 13, implicit $exec
+    %c13:vgpr_32 = V_MOV_B32_e32 14, implicit $exec
+    %c14:vgpr_32 = V_MOV_B32_e32 15, implicit $exec
+    %c15:vgpr_32 = V_MOV_B32_e32 16, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512, implicit-def %v8:vreg_512, implicit-def %v9:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3
+
+  bb.3:
+    S_NOP 0, implicit %c0, implicit %c1, implicit %c2, implicit %c3, implicit %c4, implicit %c5, implicit %c6, implicit %c7, implicit %c8, implicit %c9, implicit %c10, implicit %c11, implicit %c12, implicit %c13, implicit %c14, implicit %c15
+    S_ENDPGM 0
+...
+
+# On gfx908, sinking constants gets the 96-VGPR region into the 3-wave
+# budget, and 80 AGPRs in a separate file don't take that wave away. The
+# same ranges need 176 registers on a unified file, so they gain nothing.
+# CHECK-LABEL: name: target_occupancy_without_unified_file
+# CHECK: occupancy: 2
+# NONUNIFIED-LABEL: name: target_occupancy_without_unified_file
+# NONUNIFIED: occupancy: 3
+---
+name:            target_occupancy_without_unified_file
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    %c0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    %c1:vgpr_32 = V_MOV_B32_e32 2, implicit $exec
+    %c2:vgpr_32 = V_MOV_B32_e32 3, implicit $exec
+    %c3:vgpr_32 = V_MOV_B32_e32 4, implicit $exec
+    %c4:vgpr_32 = V_MOV_B32_e32 5, implicit $exec
+    %c5:vgpr_32 = V_MOV_B32_e32 6, implicit $exec
+    %c6:vgpr_32 = V_MOV_B32_e32 7, implicit $exec
+    %c7:vgpr_32 = V_MOV_B32_e32 8, implicit $exec
+    %c8:vgpr_32 = V_MOV_B32_e32 9, implicit $exec
+    %c9:vgpr_32 = V_MOV_B32_e32 10, implicit $exec
+    %c10:vgpr_32 = V_MOV_B32_e32 11, implicit $exec
+    %c11:vgpr_32 = V_MOV_B32_e32 12, implicit $exec
+    %c12:vgpr_32 = V_MOV_B32_e32 13, implicit $exec
+    %c13:vgpr_32 = V_MOV_B32_e32 14, implicit $exec
+    %c14:vgpr_32 = V_MOV_B32_e32 15, implicit $exec
+    %c15:vgpr_32 = V_MOV_B32_e32 16, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4
+
+  bb.3:
+    S_NOP 0, implicit %c0, implicit %c1, implicit %c2, implicit %c3, implicit %c4, implicit %c5, implicit %c6, implicit %c7, implicit %c8, implicit %c9, implicit %c10, implicit %c11, implicit %c12, implicit %c13, implicit %c14, implicit %c15
+    S_ENDPGM 0
+...
+
+# "amdgpu-num-vgpr"="32" limits each bank to 32 registers, so the model
+# treats the rest of the 64 VGPRs and 64 AGPRs as spilled and records
+# 8 waves rather than the 4 that unclamped pressure suggests. Constants
+# raise SGPR pressure to 32 against a numbered limit of 28, which gives the
+# stage something to rematerialize.
+# CHECK-LABEL: name: num_vgpr_limit_spills_to_allocatable
+# CHECK: occupancy: 8
+---
+name:            num_vgpr_limit_spills_to_allocatable
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_256, implicit-def %live2:sgpr_128
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    %use0:sreg_32 = S_ADD_I32 %const0, 1, implicit-def dead $scc
+    %use1:sreg_32 = S_ADD_I32 %const1, 1, implicit-def dead $scc
+    %use2:sreg_32 = S_ADD_I32 %const2, 1, implicit-def dead $scc
+    %use3:sreg_32 = S_ADD_I32 %const3, 1, implicit-def dead $scc
+    S_NOP 0, implicit %use0, implicit %use1, implicit %use2, implicit %use3
+
+  bb.2:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3
+
+  bb.3:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3
+
+  bb.4:
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2
+    S_ENDPGM 0
+...
+
+# Initialization is under test here: there's nothing to rematerialize. Only
+# 16 of the 64 AGPRs fit under "amdgpu-agpr-alloc"="16,16", and the model
+# charges the rest to VGPRs, where they compete with the 64 another region
+# needs. The 80 vector registers allow 6 waves, not the 8 either region
+# allows.
+# CHECK-LABEL: name: agpr_alloc_limit_spills_to_allocatable
+# CHECK: occupancy: 6
+---
+name:            agpr_alloc_limit_spills_to_allocatable
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Initialization again. 16 of the 144 flexible registers don't fit the
+# 128-register ArchVGPR bank and go to the AGPR range that 32 rigid AGPRs
+# elsewhere already need. That's 160 registers and 3 waves; charging all
+# flexible registers to ArchVGPRs would count part of that range twice and
+# give 2.
+# CHECK-LABEL: name: avgpr_overflow_uses_agpr_bank
+# CHECK: occupancy: 3
+---
+name:            avgpr_overflow_uses_agpr_bank
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:av_512, implicit-def %v1:av_512, implicit-def %v2:av_512, implicit-def %v3:av_512, implicit-def %v4:av_512, implicit-def %v5:av_512, implicit-def %v6:av_512, implicit-def %v7:av_512, implicit-def %v8:av_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512
+    S_NOP 0, implicit %a0, implicit %a1
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# In the other direction, the model follows greedy register allocation and
+# split-spills the part of a 144-VGPR peak past the 80-register bank into
+# AGPRs. The estimate still needs 144 vector registers and 3 waves; clamping
+# ArchVGPRs alone would claim 6.
+# CHECK-LABEL: name: rigid_peak_moves_to_other_bank
+# CHECK: occupancy: 3
+---
+name:            rigid_peak_moves_to_other_bank
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512, implicit-def %v8:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8
+
+  bb.1:
+    S_NOP 0
+    S_ENDPGM 0
+...
+
+# "amdgpu-num-sgpr"="97" leaves 93 numbered SGPRs, because the reserved
+# special registers come out of the requested total first. Four constants live
+# through 94 SGPRs in bb.1, and sinking them still leaves a total of 98,
+# which is 7 waves. A model that clamps the virtual pressure to 93 and
+# forgets the reserved registers claims the eighth wave instead.
+# CHECK-LABEL: name: reserved_sgprs_count_toward_occupancy
+# CHECK: occupancy: 7
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32
+# CHECK: bb.2:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 4
+---
+name:            reserved_sgprs_count_toward_occupancy
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_256, implicit-def %live6:sgpr_128, implicit-def %live7:sgpr_64
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6, implicit %live7
+
+  bb.2:
+    S_NOP 0, implicit %const0, implicit %const1, implicit %const2, implicit %const3
+    S_ENDPGM 0
+...
+
+# SGPR spilling doesn't rule out another wave. Twelve constants live through
+# 92 SGPRs, for 104 against the 102 addressable, but sinking them into bb.2
+# leaves 92 numbered SGPRs plus the reserved registers: exactly the 96
+# total that allows 8 waves. The target for virtual pressure has to leave
+# room for the reserved registers, or the stage stops four constants early.
+# CHECK-LABEL: name: sgpr_spilling_still_gains_a_wave
+# CHECK: occupancy: 8
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32
+# CHECK: bb.2:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 12
+---
+name:            sgpr_spilling_still_gains_a_wave
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+    %const4:sreg_32 = S_MOV_B32 5
+    %const5:sreg_32 = S_MOV_B32 6
+    %const6:sreg_32 = S_MOV_B32 7
+    %const7:sreg_32 = S_MOV_B32 8
+    %const8:sreg_32 = S_MOV_B32 9
+    %const9:sreg_32 = S_MOV_B32 10
+    %const10:sreg_32 = S_MOV_B32 11
+    %const11:sreg_32 = S_MOV_B32 12
+
+  bb.1:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_256, implicit-def %live6:sgpr_128
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+
+  bb.2:
+    S_NOP 0, implicit %const0, implicit %const1, implicit %const2, implicit %const3, implicit %const4, implicit %const5, implicit %const6, implicit %const7, implicit %const8, implicit %const9, implicit %const10, implicit %const11
+    S_ENDPGM 0
+...
+
+# Every region fits the three-wave target on its own, and only the combined
+# 112-VGPR and 128-AGPR ranges miss it. The two rematerializations that bring
+# bb.1 under the addressable SGPR limit stay, at 2 waves.
+# CHECK-LABEL: name: sgpr_spill_reduction_kept_when_combined_ranges_miss
+# CHECK: occupancy: 2
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32 1
+# CHECK: S_MOV_B32 3
+# CHECK: bb.4:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 2
+---
+name:            sgpr_spill_reduction_kept_when_combined_ranges_miss
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+
+  bb.2:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6
+
+  bb.3:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.4:
+    S_NOP 0, implicit %const0, implicit %const1, implicit %const2, implicit %const3
+    S_ENDPGM 0
+...
+
+# Relaxed occupancy keeps a lowered scheduling target for this memory-bound
+# function, but the recorded value still starts at the 8 waves the separate
+# 48-VGPR and 32-AGPR ranges can't reach together. Initialization corrects
+# the recorded value to 6 without raising the target the earlier stages
+# retained.
+# CHECK-LABEL: name: relaxed_occupancy_corrects_recorded_value
+# CHECK: occupancy: 6
+# RELAXED-LABEL: name: relaxed_occupancy_corrects_recorded_value
+# RELAXED: occupancy: 6
+---
+name:            relaxed_occupancy_corrects_recorded_value
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+  memoryBound: true
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512
+    S_NOP 0, implicit %a0, implicit %a1
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# A single region has nothing to rematerialize, but the earlier stages skip
+# a region with one schedulable instruction, so nobody has corrected the
+# recorded value yet. The stage runs last and has the pressure, and 48 VGPRs
+# beside 32 AGPRs allow 6 waves.
+# CHECK-LABEL: name: single_region_corrects_recorded_value
+# CHECK: occupancy: 6
+---
+name:            single_region_corrects_recorded_value
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %a0:areg_512, implicit-def %a1:areg_512
+    S_ENDPGM 0
+...
+
+# The scheduler accepts the unreachable bb.1 and records its pressure, but
+# code that can't run can't limit occupancy. Only the reachable 64 VGPRs
+# count, so the function keeps its 8 waves.
+# CHECK-LABEL: name: unreachable_region_pressure_ignored
+# CHECK: occupancy: 8
+---
+name:            unreachable_region_pressure_ignored
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    successors: %bb.2
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3
+    S_BRANCH %bb.2
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_ENDPGM 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# The program-point limit of the estimate. One instruction in bb.1 ends 80
+# flexible registers and starts 64 rigid VGPRs beside 32 AGPRs. Banking each
+# point would need 96 vector registers, but the region maximum folds the two
+# points into 112, for 4 waves under the 64-register banks.
+# CHECK-LABEL: name: avgpr_program_points_in_one_region
+# CHECK: occupancy: 4
+---
+name:            avgpr_program_points_in_one_region
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %av0:av_512, implicit-def %av1:av_512, implicit-def %av2:av_512, implicit-def %av3:av_512, implicit-def %av4:av_512
+
+  bb.1:
+    S_NOP 0, implicit %av0, implicit %av1, implicit %av2, implicit %av3, implicit %av4, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %a0:areg_512, implicit-def %a1:areg_512
+
+  bb.2:
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %a0, implicit %a1
+    S_ENDPGM 0
+...
+
+# Rematerialization alone reaches the target, but rescheduling doesn't.
+# Serial loads in bb.1 need 76 VGPRs beside 4 AGPRs in bb.2, for 6 waves.
+# Sinking the 12-register constant leaves 64 VGPRs and reaches 7 waves, but
+# rescheduling clusters the loads to 70 VGPRs, which align to 72 beside the
+# AGPRs and miss the folded check. The loads return to serial order while the
+# constant stays in bb.3. On gfx908 neither form gains a wave.
+# CHECK-LABEL: name: remat_alone_reaches_target_rescheduling_does_not
+# CHECK: occupancy: 7
+# CHECK: bb.1:
+# CHECK: %ld0:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 0, 0
+# CHECK-NEXT: dead %use0:vgpr_32 = V_ADD_U32_e32 1, %ld0, implicit $exec
+# CHECK-NEXT: %ld1:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 4, 0
+# CHECK-NEXT: dead %use1:vgpr_32 = V_ADD_U32_e32 1, %ld1, implicit $exec
+# CHECK: bb.3:
+# CHECK: V_MOV_B32_e32 1, implicit $exec
+# CHECK: V_MOV_B32_e32 12, implicit $exec
+# NONUNIFIED-LABEL: name: remat_alone_reaches_target_rescheduling_does_not
+# NONUNIFIED: occupancy: 3
+---
+name:            remat_alone_reaches_target_rescheduling_does_not
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    undef %const.sub0:vreg_384 = V_MOV_B32_e32 1, implicit $exec
+    %const.sub1:vreg_384 = V_MOV_B32_e32 2, implicit $exec
+    %const.sub2:vreg_384 = V_MOV_B32_e32 3, implicit $exec
+    %const.sub3:vreg_384 = V_MOV_B32_e32 4, implicit $exec
+    %const.sub4:vreg_384 = V_MOV_B32_e32 5, implicit $exec
+    %const.sub5:vreg_384 = V_MOV_B32_e32 6, implicit $exec
+    %const.sub6:vreg_384 = V_MOV_B32_e32 7, implicit $exec
+    %const.sub7:vreg_384 = V_MOV_B32_e32 8, implicit $exec
+    %const.sub8:vreg_384 = V_MOV_B32_e32 9, implicit $exec
+    %const.sub9:vreg_384 = V_MOV_B32_e32 10, implicit $exec
+    %const.sub10:vreg_384 = V_MOV_B32_e32 11, implicit $exec
+    %const.sub11:vreg_384 = V_MOV_B32_e32 12, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit-def %live0:vreg_512, implicit-def %live1:vreg_512, implicit-def %live2:vreg_512, implicit-def %live3:vreg_384, implicit-def %live4:vreg_64
+    %vaddr:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    %ld0:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 0, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use0:vgpr_32 = V_ADD_U32_e32 1, %ld0, implicit $exec
+    %ld1:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 4, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use1:vgpr_32 = V_ADD_U32_e32 1, %ld1, implicit $exec
+    %ld2:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 8, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use2:vgpr_32 = V_ADD_U32_e32 1, %ld2, implicit $exec
+    %ld3:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 12, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use3:vgpr_32 = V_ADD_U32_e32 1, %ld3, implicit $exec
+    %ld4:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 16, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use4:vgpr_32 = V_ADD_U32_e32 1, %ld4, implicit $exec
+    %ld5:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 20, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use5:vgpr_32 = V_ADD_U32_e32 1, %ld5, implicit $exec
+    %ld6:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 24, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use6:vgpr_32 = V_ADD_U32_e32 1, %ld6, implicit $exec
+    %ld7:vgpr_32 = DS_READ_B32_gfx9 %vaddr, 28, 0, implicit $exec :: (load (s32), addrspace 3)
+    %use7:vgpr_32 = V_ADD_U32_e32 1, %ld7, implicit $exec
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4
+
+  bb.2:
+    S_NOP 0, implicit-def %acc:areg_128
+    S_NOP 0, implicit %acc
+
+  bb.3:
+    S_NOP 0, implicit %const
+    S_ENDPGM 0
+...
+
+# The reachable code is vgpr_agpr_peaks_in_separate_blocks, whose spill
+# reduction the stage keeps. The dead bb.6 needs 193 VGPRs and would miss the
+# target on its own, so rescheduling it must not let it roll that reduction
+# back.
+# CHECK-LABEL: name: unreachable_region_does_not_drive_rollback
+# CHECK: occupancy: 2
+# CHECK: bb.0:
+# CHECK-NOT: S_MOV_B32 1
+# CHECK: S_MOV_B32 3
+# CHECK: bb.4:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 2
+---
+name:            unreachable_region_does_not_drive_rollback
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    %const0:sreg_32 = S_MOV_B32 1
+    %const1:sreg_32 = S_MOV_B32 2
+    %const2:sreg_32 = S_MOV_B32 3
+    %const3:sreg_32 = S_MOV_B32 4
+
+  bb.1:
+    S_NOP 0, implicit-def %live0:sgpr_512, implicit-def %live1:sgpr_512, implicit-def %live2:sgpr_512, implicit-def %live3:sgpr_512, implicit-def %live4:sgpr_512, implicit-def %live5:sgpr_512, implicit-def %live6:sgpr_128
+    S_NOP 0, implicit %live0, implicit %live1, implicit %live2, implicit %live3, implicit %live4, implicit %live5, implicit %live6
+
+  bb.2:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6
+
+  bb.3:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.4:
+    S_NOP 0, implicit %const0, implicit %const1, implicit %const2, implicit %const3
+    S_ENDPGM 0
+
+  bb.5:
+    successors: %bb.6
+    %u0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    S_BRANCH %bb.6
+
+  bb.6:
+    S_NOP 0, implicit %u0, implicit-def %uv0:vreg_512, implicit-def %uv1:vreg_512, implicit-def %uv2:vreg_512, implicit-def %uv3:vreg_512, implicit-def %uv4:vreg_512, implicit-def %uv5:vreg_512, implicit-def %uv6:vreg_512, implicit-def %uv7:vreg_512, implicit-def %uv8:vreg_512, implicit-def %uv9:vreg_512, implicit-def %uv10:vreg_512, implicit-def %uv11:vreg_512
+    S_ENDPGM 0
+...
+
+# The reachable code needs fourteen SGPRs. Dead bb.1 carries 112 more while
+# the constants live through it, which used to select spill reduction and
+# sink every constant into the self-loop, where they'd run each iteration.
+# Earlier stages still schedule the dead region, so the recorded value stays
+# at seven waves; this case pins the schedule.
+# CHECK-LABEL: name: unreachable_pressure_does_not_drive_remat
+# CHECK: occupancy: 7
+# CHECK: bb.0:
+# CHECK: S_MOV_B32 1
+# CHECK: S_MOV_B32 12
+# CHECK: bb.2:
+# CHECK-NOT: S_MOV_B32
+# CHECK: bb.3:
+---
+name:            unreachable_pressure_does_not_drive_remat
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    successors: %bb.2
+    %c0:sreg_32 = S_MOV_B32 1
+    %c1:sreg_32 = S_MOV_B32 2
+    %c2:sreg_32 = S_MOV_B32 3
+    %c3:sreg_32 = S_MOV_B32 4
+    %c4:sreg_32 = S_MOV_B32 5
+    %c5:sreg_32 = S_MOV_B32 6
+    %c6:sreg_32 = S_MOV_B32 7
+    %c7:sreg_32 = S_MOV_B32 8
+    %c8:sreg_32 = S_MOV_B32 9
+    %c9:sreg_32 = S_MOV_B32 10
+    %c10:sreg_32 = S_MOV_B32 11
+    %c11:sreg_32 = S_MOV_B32 12
+    %cond:sreg_64 = IMPLICIT_DEF
+    S_BRANCH %bb.2
+  bb.1:
+    successors: %bb.2
+    S_NOP 0, implicit-def %s0:sgpr_512, implicit-def %s1:sgpr_512, implicit-def %s2:sgpr_512, implicit-def %s3:sgpr_512, implicit-def %s4:sgpr_512, implicit-def %s5:sgpr_512, implicit-def %s6:sgpr_512
+    S_NOP 0, implicit %s0, implicit %s1, implicit %s2, implicit %s3, implicit %s4, implicit %s5, implicit %s6
+    S_BRANCH %bb.2
+  bb.2:
+    successors: %bb.2, %bb.3
+    S_NOP 0, implicit %c0, implicit %c1, implicit %c2, implicit %c3, implicit %c4, implicit %c5, implicit %c6, implicit %c7, implicit %c8, implicit %c9, implicit %c10, implicit %c11
+    $exec = S_ANDN2_B64_term $exec, %cond, implicit-def $scc
+    S_CBRANCH_EXECNZ %bb.2, implicit $exec
+    S_BRANCH %bb.3
+  bb.3:
     S_ENDPGM 0
 ...

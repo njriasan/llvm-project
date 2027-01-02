@@ -55,8 +55,10 @@ public:
       : Regions(Regions, LiveIns, LiveOuts, LIS, MBFI, MF.getRegInfo()),
         Remater(MF, Regions, LIS), MF(MF), MRI(MF.getRegInfo()), LIS(LIS) {}
 
-  /// Rematerializes with the goal of reducing the maximum pressure in all \ref
-  /// Regions to \p MaxSGPRs SGPRs and \p MaxVGPRs VGPRs. \p SpillReduction
+  /// Rematerializes with the goal of reducing the maximum pressure in the
+  /// regions set in \p TargetRegions to \p MaxSGPRs SGPRs and \p MaxVGPRs
+  /// VGPRs. The other regions still take clones a candidate needs, but their
+  /// pressure doesn't ask for any rematerialization. \p SpillReduction
   /// indicates whether that register pressure target allows to reduce spilling,
   /// which influences rematerialization decisions. Regions which are
   /// rematerialized from/into/over have their corresponding index set in \p
@@ -64,7 +66,8 @@ public:
   /// pressure for all regions and contains updated maximum pressures when the
   /// function returns.
   void rematerializeFor(unsigned MaxSGPRs, unsigned MaxVGPRs,
-                        bool SpillReduction, BitVector &AffectedRegions,
+                        const BitVector &TargetRegions, bool SpillReduction,
+                        BitVector &AffectedRegions,
                         MutableArrayRef<GCNRegPressure> *MaxPressure = nullptr);
 
   /// Starts recording rematerializations for eventual rollback.
@@ -164,6 +167,8 @@ private:
     SmallVector<GCNRPTarget> RPTargets;
     /// Regions which are above the RP target.
     BitVector ExcessRP;
+    /// Regions whose pressure the caller asked to reduce.
+    const BitVector &TargetRegions;
     /// Regions in which RP will be recomputed at the next call of \ref
     /// updateAndVerifyRPTargets.
     BitVector RecomputeRP;
@@ -176,7 +181,8 @@ private:
     /// per region. \p SpillReduction indicates whether that register pressure
     /// target allows to reduce spilling. When not null, \p MaxPressure provides
     /// initial maximum pressure for all regions.
-    RematTargets(unsigned MaxSGPRs, unsigned MaxVGPRs, bool SpillReduction,
+    RematTargets(unsigned MaxSGPRs, unsigned MaxVGPRs,
+                 const BitVector &TargetRegions, bool SpillReduction,
                  const MachineFunction &MF, const RematRegions &Regions,
                  ArrayRef<GCNRegPressure> *MaxPressure = nullptr);
 

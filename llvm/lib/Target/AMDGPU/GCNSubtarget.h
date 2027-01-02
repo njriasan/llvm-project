@@ -861,6 +861,18 @@ public:
   /// unit requirement.
   unsigned getMaxNumSGPRs(const MachineFunction &MF) const;
 
+  /// \returns getMaxNumSGPRs(const MachineFunction &) with
+  /// `-amdgpu-stress-sgpr` applied: the numbered-register limit
+  /// SIRegisterInfo enforces, before individual registers within the range
+  /// are reserved.
+  unsigned getStressLimitedMaxNumSGPRs(const MachineFunction &MF) const;
+
+  /// \returns the numbered SGPRs \p MF may use and still reach \p
+  /// WavesPerEU waves per execution unit. The per-wave budget includes the
+  /// reserved special registers, so virtual register pressure has to fit
+  /// what's left after them.
+  unsigned getMaxNumSGPRs(const MachineFunction &MF, unsigned WavesPerEU) const;
+
   /// \returns VGPR allocation granularity supported by the subtarget.
   unsigned getVGPRAllocGranule(unsigned DynamicVGPRBlockSize) const {
     return AMDGPU::IsaInfo::getVGPRAllocGranule(*this, DynamicVGPRBlockSize);
@@ -929,6 +941,11 @@ public:
   /// Return a pair of maximum numbers of VGPRs and AGPRs that meet the number
   /// of waves per execution unit required for the function \p MF.
   std::pair<unsigned, unsigned> getMaxNumVectorRegs(const Function &F) const;
+
+  /// \returns getMaxNumVectorRegs() with `-amdgpu-stress-vgpr` and
+  /// `-amdgpu-stress-agpr` applied, with the scalar query's caveat.
+  std::pair<unsigned, unsigned>
+  getStressLimitedMaxNumVectorRegs(const Function &F) const;
 
   /// \returns Maximum number of VGPRs that meets number of waves per execution
   /// unit requirement for function \p MF, or number of VGPRs explicitly

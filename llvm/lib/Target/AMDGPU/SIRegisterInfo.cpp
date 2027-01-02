@@ -572,6 +572,30 @@ MCRegister SIRegisterInfo::reservedPrivateSegmentBufferReg(
   return getAlignedHighSGPRForRC(MF, /*Align=*/4, &AMDGPU::SGPR_128RegClass);
 }
 
+SmallVector<MCRegister>
+SIRegisterInfo::getRegsForWWMAllocation(const MachineFunction &MF) const {
+  SmallVector<MCRegister> WWMRegCandidates;
+  if (!ST.getCLOpts().num_vgprs_for_wwm_alloc)
+    return WWMRegCandidates;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  BitVector ReservedRegs = getReservedRegs(MF);
+  unsigned MaxNumVGPRs = ST.getMaxNumVectorRegs(MF.getFunction()).first;
+
+  // Try to use the highest available registers for now. Later after
+  // vgpr-regalloc, they can be shifted to the lowest range.
+  for (unsigned Reg = AMDGPU::VGPR0 + MaxNumVGPRs - 1;
+       WWMRegCandidates.size() < ST.getCLOpts().num_vgprs_for_wwm_alloc &&
+       Reg >= AMDGPU::VGPR0;
+       --Reg) {
+    if (!ReservedRegs.test(Reg) &&
+        !MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/true))
+      WWMRegCandidates.push_back(Reg);
+  }
+
+  return WWMRegCandidates;
+}
+
 BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   BitVector Reserved(getNumRegs());
   Reserved.set(AMDGPU::MODE);
@@ -631,9 +655,7 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
 
   // Reserve SGPRs.
   //
-  unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(MF);
-  if (auto Limit = ST.getCLOpts().stress_sgpr; Limit && *Limit < MaxNumSGPRs)
-    MaxNumSGPRs = *Limit;
+  unsigned MaxNumSGPRs = ST.getStressLimitedMaxNumSGPRs(MF);
   unsigned TotalNumSGPRs = AMDGPU::SGPR_32RegClass.getNumRegs();
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isSGPRClass(&RC)) {
@@ -689,13 +711,8 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
 
   // Reserve VGPRs/AGPRs.
   //
-  auto [MaxNumVGPRs, MaxNumAGPRs] = ST.getMaxNumVectorRegs(MF.getFunction());
-
-  // Stress test: override VGPR/AGPR limits.
-  if (auto Limit = ST.getCLOpts().stress_vgpr; Limit && *Limit < MaxNumVGPRs)
-    MaxNumVGPRs = *Limit;
-  if (auto Limit = ST.getCLOpts().stress_agpr; Limit && *Limit < MaxNumAGPRs)
-    MaxNumAGPRs = *Limit;
+  auto [MaxNumVGPRs, MaxNumAGPRs] =
+      ST.getStressLimitedMaxNumVectorRegs(MF.getFunction());
 
   for (const TargetRegisterClass &RC : regclasses()) {
     if (RC.isBaseClass() && isVGPRClass(&RC)) {

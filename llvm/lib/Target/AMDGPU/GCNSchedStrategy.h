@@ -551,6 +551,14 @@ private:
   /// After successful stage initialization, indicates which regions should be
   /// rescheduled.
   BitVector RescheduleRegions;
+  /// Regions in blocks reachable from the entry block. The scheduler still
+  /// accepts and schedules unreachable blocks, but their pressure can't
+  /// limit the occupancy of code that runs.
+  BitVector ReachableRegions;
+  /// Whether the rematerializations reduced SGPR pressure above the
+  /// numbered-register limit. finalizeGCNSchedStage() uses it when only
+  /// the combined ranges missed the target.
+  bool RematsReducedSGPRSpilling = false;
 
   /// State of a region pre-re-scheduling but post-rematerializations that we
   /// must keep to be able to revert re-scheduling effects.
@@ -576,14 +584,21 @@ private:
   /// Returns the occupancy the stage is trying to achieve.
   unsigned getStageTargetOccupancy() const;
 
-  /// Returns the occupancy that the register pressure of all regions allows,
-  /// capped by GCNScheduleDAGMILive::getMaxOccupancy().
-  unsigned computeAchievedOccupancy() const;
+  /// Returns the occupancy that the register pressure of the reachable
+  /// regions allows, capped by GCNScheduleDAGMILive::getMaxOccupancy().
+  unsigned computeFunctionOccupancy() const;
 
-  /// If remat alone did not increase occupancy to the target one, rollbacks all
-  /// rematerializations and resets live-ins/RP in all regions impacted by the
-  /// stage to their pre-stage values. When reducing spilling, records the
-  /// occupancy of the final schedule.
+  /// Returns the SGPR pressure of the reachable regions above the
+  /// numbered-register limit, summed over regions so that reducing
+  /// spilling in one region counts even when another region still spills
+  /// by more.
+  unsigned computeSGPRExcess() const;
+
+  /// Unless remat alone reached the target, or reduced SGPR spilling while
+  /// no single region fell short of it, rollbacks all rematerializations
+  /// and resets live-ins/RP in all regions impacted by the stage to their
+  /// pre-stage values. When reducing spilling, records the occupancy of
+  /// the final schedule.
   void finalizeGCNSchedStage() override;
 
 public:

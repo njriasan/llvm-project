@@ -76,7 +76,6 @@ public:
   void updateLaneVGPRDomInstr(
       int FI, MachineBasicBlock *MBB, MachineBasicBlock::iterator InsertPt,
       DenseMap<Register, LaneVGPRInsertPt> &LaneVGPRDomInstr);
-  SmallVector<MCRegister> determineRegsForWWMAllocation(MachineFunction &MF);
   void assignWWMRegs(MachineFunction &MF, ArrayRef<MCRegister> WWMRegCandidates,
                      bool RequiresFullWWMPool);
 };
@@ -370,31 +369,6 @@ void SILowerSGPRSpills::updateLaneVGPRDomInstr(
   }
 }
 
-SmallVector<MCRegister>
-SILowerSGPRSpills::determineRegsForWWMAllocation(MachineFunction &MF) {
-  SmallVector<MCRegister> WWMRegCandidates;
-  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (!ST.getCLOpts().num_vgprs_for_wwm_alloc)
-    return WWMRegCandidates;
-
-  MachineRegisterInfo &MRI = MF.getRegInfo();
-  BitVector ReservedRegs = TRI->getReservedRegs(MF);
-  unsigned MaxNumVGPRs = ST.getMaxNumVectorRegs(MF.getFunction()).first;
-
-  // Try to use the highest available registers for now. Later after
-  // vgpr-regalloc, they can be shifted to the lowest range.
-  for (unsigned Reg = AMDGPU::VGPR0 + MaxNumVGPRs - 1;
-       WWMRegCandidates.size() < ST.getCLOpts().num_vgprs_for_wwm_alloc &&
-       Reg >= AMDGPU::VGPR0;
-       --Reg) {
-    if (!ReservedRegs.test(Reg) &&
-        !MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/true))
-      WWMRegCandidates.push_back(Reg);
-  }
-
-  return WWMRegCandidates;
-}
-
 void SILowerSGPRSpills::assignWWMRegs(MachineFunction &MF,
                                       ArrayRef<MCRegister> WWMRegCandidates,
                                       bool RequiresFullWWMPool) {
@@ -542,7 +516,7 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
     const bool RequiresFullWWMPool =
         HasStrictWWMRegion || isPreallocateSGPRSpillVGPRsEnabled(MF);
     if (!OrdinarySGPRSpills.empty())
-      WWMRegCandidates = determineRegsForWWMAllocation(MF);
+      WWMRegCandidates = TRI->getRegsForWWMAllocation(MF);
 
     const bool ShouldLowerOrdinarySpillsToVGPRLanes =
         RequiresFullWWMPool || !WWMRegCandidates.empty();
