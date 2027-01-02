@@ -2100,39 +2100,6 @@ bool AANoSync::isAlignedBarrier(const CallBase &CB, bool ExecutedAligned) {
   return hasAssumption(CB, KnownAssumptionString("ompx_aligned_barrier"));
 }
 
-bool AANoSync::isNonRelaxedAtomic(const Instruction *I) {
-  if (!I->isAtomic())
-    return false;
-
-  if (auto *FI = dyn_cast<FenceInst>(I))
-    // All legal orderings for fence are stronger than monotonic.
-    return FI->getSyncScopeID() != SyncScope::SingleThread;
-  if (auto *AI = dyn_cast<AtomicCmpXchgInst>(I)) {
-    // Unordered is not a legal ordering for cmpxchg.
-    return (AI->getSuccessOrdering() != AtomicOrdering::Monotonic ||
-            AI->getFailureOrdering() != AtomicOrdering::Monotonic);
-  }
-
-  AtomicOrdering Ordering;
-  switch (I->getOpcode()) {
-  case Instruction::AtomicRMW:
-    Ordering = cast<AtomicRMWInst>(I)->getOrdering();
-    break;
-  case Instruction::Store:
-    Ordering = cast<StoreInst>(I)->getOrdering();
-    break;
-  case Instruction::Load:
-    Ordering = cast<LoadInst>(I)->getOrdering();
-    break;
-  default:
-    llvm_unreachable(
-        "New atomic operations need to be known in the attributor.");
-  }
-
-  return (Ordering != AtomicOrdering::Unordered &&
-          Ordering != AtomicOrdering::Monotonic);
-}
-
 namespace {
 struct AANoSyncImpl : AANoSync {
   AANoSyncImpl(const IRPosition &IRP, Attributor &A) : AANoSync(IRP, A) {}
@@ -2221,8 +2188,8 @@ struct AANoFreeImpl : public AANoFree {
             A, this, IRPosition::callsite_function(*CB), DepClassTy::REQUIRED,
             IsKnown);
       }
-      // Make sure that synchronization cannot establish happens-before with a
-      // free on another thread.
+      // Make sure that synchronization cannot establish happens-before
+      // with a free.
       return AA::isNoSyncInst(A, I, *this);
     };
 

@@ -162,7 +162,6 @@ bool AA::isGPULocalAddressSpace(const Module &M, unsigned AS) {
 
 bool AA::isNoSyncInst(Attributor &A, const Instruction &I,
                       const AbstractAttribute &QueryingAA) {
-  // We are looking for volatile instructions or non-relaxed atomics.
   if (const auto *CB = dyn_cast<CallBase>(&I)) {
     if (CB->hasFnAttr(Attribute::NoSync))
       return true;
@@ -177,10 +176,7 @@ bool AA::isNoSyncInst(Attributor &A, const Instruction &I,
         DepClassTy::OPTIONAL, IsKnownNoSync);
   }
 
-  if (!I.mayReadOrWriteMemory())
-    return true;
-
-  return !AANoSync::isNonRelaxedAtomic(&I);
+  return !I.maySynchronize();
 }
 
 bool AA::isDynamicallyUnique(Attributor &A, const AbstractAttribute &QueryingAA,

@@ -1277,11 +1277,10 @@ bool Instruction::maySynchronize() const {
   default:
     assert(!isAtomic() && "Unhandled atomic instruction");
     return false;
-  case Instruction::Fence: {
-    // All legal orderings for fence are stronger than monotonic.
-    auto *FI = cast<FenceInst>(this);
-    return FI->getSyncScopeID() != SyncScope::SingleThread;
-  }
+  case Instruction::Fence:
+    // All legal orderings for fence are stronger than monotonic, in every
+    // sync scope.
+    return true;
   case Instruction::AtomicRMW:
     return isStrongerThanMonotonic(cast<AtomicRMWInst>(this)->getOrdering());
   case Instruction::AtomicCmpXchg: {
