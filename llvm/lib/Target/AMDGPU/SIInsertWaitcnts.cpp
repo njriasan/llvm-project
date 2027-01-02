@@ -3342,14 +3342,14 @@ bool SIInsertWaitcnts::removeRedundantSoftXcnts(MachineBasicBlock &Block) {
   MachineInstr *LastAtomicWithSoftXcnt = nullptr;
 
   for (MachineInstr &MI : drop_begin(Block)) {
-    // Ignore last atomic if non-LDS VMEM and SMEM.
-    bool IsLDS = TII.isDS(MI) ||
-                 (TII.isFLAT(MI) && TII.mayAccessLDSThroughFlat(MI, TgSplit));
-    if (!IsLDS && (MI.mayLoad() ^ MI.mayStore()))
+    bool IsAtomicRMW = TII.isAtomic(MI) && MI.mayLoad() && MI.mayStore();
+    // Any other access that can increment xcnt breaks the sequence. A flat
+    // access that may reach VMEM counts even if it may also reach LDS, and
+    // async DMA counts even though it both loads and stores.
+    bool IsLDSOnly = TII.isDS(MI) || (TII.isFLAT(MI) &&
+                                      !TII.mayAccessVMEMThroughFlat(MI));
+    if (!IsAtomicRMW && !IsLDSOnly && (MI.mayLoad() || MI.mayStore()))
       LastAtomicWithSoftXcnt = nullptr;
-
-    bool IsAtomicRMW =
-        SIInstrFlags::isMaybeAtomic(MI) && MI.mayLoad() && MI.mayStore();
     MachineInstr &PrevMI = *MI.getPrevNode();
     // This is an atomic with a soft xcnt.
     if (PrevMI.getOpcode() == AMDGPU::S_WAIT_XCNT_soft && IsAtomicRMW) {
