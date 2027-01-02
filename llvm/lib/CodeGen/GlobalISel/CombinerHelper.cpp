@@ -7012,6 +7012,7 @@ bool CombinerHelper::matchCombineFSubFpExtFMulToFMadOrFMA(
   if (!canCombineFMadOrFMA(MI, AllowFusionGlobally, HasFMAD, Aggressive))
     return false;
 
+  const auto &TLI = *MI.getMF()->getSubtarget().getTargetLowering();
   Register LHSReg = MI.getOperand(1).getReg();
   Register RHSReg = MI.getOperand(2).getReg();
   LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
@@ -7023,6 +7024,8 @@ bool CombinerHelper::matchCombineFSubFpExtFMulToFMadOrFMA(
   // fold (fsub (fpext (fmul x, y)), z) -> (fma (fpext x), (fpext y), (fneg z))
   if (mi_match(LHSReg, MRI, m_GFPExt(m_MInstr(FMulMI))) &&
       isContractableFMul(*FMulMI, AllowFusionGlobally) &&
+      TLI.isFPExtFoldable(MI, PreferredFusedOpcode, DstTy,
+                          MRI.getType(FMulMI->getOperand(0).getReg())) &&
       (Aggressive || MRI.hasOneNonDBGUse(LHSReg))) {
     unsigned Flags = MI.getFlags() & FMulMI->getFlags();
     MatchInfo = [=, &MI](MachineIRBuilder &B) {
@@ -7040,6 +7043,8 @@ bool CombinerHelper::matchCombineFSubFpExtFMulToFMadOrFMA(
   // fold (fsub x, (fpext (fmul y, z))) -> (fma (fneg (fpext y)), (fpext z), x)
   if (mi_match(RHSReg, MRI, m_GFPExt(m_MInstr(FMulMI))) &&
       isContractableFMul(*FMulMI, AllowFusionGlobally) &&
+      TLI.isFPExtFoldable(MI, PreferredFusedOpcode, DstTy,
+                          MRI.getType(FMulMI->getOperand(0).getReg())) &&
       (Aggressive || MRI.hasOneNonDBGUse(RHSReg))) {
     unsigned Flags = MI.getFlags() & FMulMI->getFlags();
     MatchInfo = [=, &MI](MachineIRBuilder &B) {

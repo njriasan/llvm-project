@@ -52,7 +52,7 @@ declare float @llvm.fmuladd.f32(float, float, float) #0
 declare float @llvm.amdgcn.fdot2(<2 x half>, <2 x half>, float, i1 immarg) #0
 
 attributes #0 = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
-attributes #1 = { nounwind denormal_fpenv(float: preservesign) }
-attributes #2 = { nounwind denormal_fpenv(float: preservesign) "target-cpu"="gfx900" }
+attributes #1 = { nounwind denormal_fpenv(preservesign) }
+attributes #2 = { nounwind denormal_fpenv(preservesign) "target-cpu"="gfx900" }
 attributes #3 = { nounwind "target-cpu"="gfx906" }
-attributes #4 = { nounwind denormal_fpenv(float: preservesign) "target-cpu"="gfx906" }
+attributes #4 = { nounwind denormal_fpenv(preservesign) "target-cpu"="gfx906" }
