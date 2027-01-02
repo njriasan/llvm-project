@@ -21,6 +21,7 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/Dominators.h"
+#include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
@@ -73,15 +74,43 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
   return true;
 }
 
+/// Return true if \p Src and \p Dst belong to the same set of funclets.
+/// The colors of a block shared by several funclets may be discovered in
+/// either order, so compare them as sets.
+static bool
+isInSameFunclet(BasicBlock *Src, BasicBlock *Dst,
+                const DenseMap<BasicBlock *, ColorVector> &BlockColors) {
+  auto SrcIt = BlockColors.find(Src);
+  auto DstIt = BlockColors.find(Dst);
+  // Both blocks are reachable, and colorEHFunclets colors every reachable
+  // block.
+  assert(SrcIt != BlockColors.end() && DstIt != BlockColors.end());
+  const ColorVector &SrcColors = SrcIt->second;
+  const ColorVector &DstColors = DstIt->second;
+  return SrcColors.size() == DstColors.size() &&
+         all_of(SrcColors, [&](BasicBlock *Color) {
+           return is_contained(DstColors, Color);
+         });
+}
+
 /// IsAcceptableTarget - Return true if it is possible to sink the instruction
 /// in the specified basic block.
-static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
-                               DominatorTree &DT, LoopInfo &LI) {
+static bool
+IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
+                   DominatorTree &DT, LoopInfo &LI,
+                   const DenseMap<BasicBlock *, ColorVector> &BlockColors) {
   assert(Inst && "Instruction to be sunk is null");
   assert(SuccToSinkTo && "Candidate sink target is null");
 
   // It's never legal to sink an instruction into an EH-pad block.
   if (SuccToSinkTo->isEHPad())
+    return false;
+
+  // A call's "funclet" bundle, or its absence, is only valid in the funclets
+  // its block belongs to. Even a non-pad destination can be in a different
+  // funclet, and sinking can't update the bundle or clone the call.
+  if (!BlockColors.empty() && isa<CallInst>(Inst) &&
+      !isInSameFunclet(Inst->getParent(), SuccToSinkTo, BlockColors))
     return false;
 
   // If the block has multiple predecessors, this would introduce computation
@@ -183,10 +212,11 @@ static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
 
 /// SinkInstruction - Determine whether it is safe to sink the specified machine
 /// instruction out of its current block into a successor.
-static bool SinkInstruction(Instruction *Inst,
-                            SmallPtrSetImpl<Instruction *> &Stores,
-                            DominatorTree &DT, LoopInfo &LI, AAResults &AA,
-                            PostDominatorTree *PDT, const UniformityInfo *UI) {
+static bool
+SinkInstruction(Instruction *Inst, SmallPtrSetImpl<Instruction *> &Stores,
+                DominatorTree &DT, LoopInfo &LI, AAResults &AA,
+                PostDominatorTree *PDT, const UniformityInfo *UI,
+                const DenseMap<BasicBlock *, ColorVector> &BlockColors) {
 
   // Check if it's safe to move the instruction.
   if (!isSafeToMove(Inst, AA, Stores))
@@ -229,7 +259,7 @@ static bool SinkInstruction(Instruction *Inst,
     // The nearest common dominator may be in a parent loop of BB, which may not
     // be beneficial. Find an ancestor.
     while (SuccToSinkTo != BB &&
-           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI))
+           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI, BlockColors))
       SuccToSinkTo = DT.getNode(SuccToSinkTo)->getIDom()->getBlock();
     if (SuccToSinkTo == BB)
       SuccToSinkTo = nullptr;
@@ -264,9 +294,10 @@ static bool SinkInstruction(Instruction *Inst,
   return true;
 }
 
-static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
-                         AAResults &AA, PostDominatorTree *PDT,
-                         const UniformityInfo *UI) {
+static bool
+ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI, AAResults &AA,
+             PostDominatorTree *PDT, const UniformityInfo *UI,
+             const DenseMap<BasicBlock *, ColorVector> &BlockColors) {
   // Don't bother sinking code out of unreachable blocks. In addition to being
   // unprofitable, it can also lead to infinite looping, because in an
   // unreachable loop there may be nowhere to stop.
@@ -291,7 +322,7 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, AA, PDT, UI)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, AA, PDT, UI, BlockColors)) {
       ++NumSunk;
       MadeChange = true;
     }
@@ -308,12 +339,21 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
                                         const UniformityInfo *UI) {
   bool MadeChange, EverMadeChange = false;
 
+  // Sinking doesn't change the CFG, so the funclet colors stay valid across
+  // its iterations. Landingpads don't form funclets, so only a function with
+  // a funclet pad needs them.
+  DenseMap<BasicBlock *, ColorVector> BlockColors;
+  if (F.hasPersonalityFn() && any_of(F, [](BasicBlock &BB) {
+        return isa<FuncletPadInst>(BB.getFirstNonPHIIt());
+      }))
+    BlockColors = colorEHFunclets(F);
+
   do {
     MadeChange = false;
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
     // Process all basic blocks.
     for (BasicBlock &I : F)
-      MadeChange |= ProcessBlock(I, DT, LI, AA, PDT, UI);
+      MadeChange |= ProcessBlock(I, DT, LI, AA, PDT, UI, BlockColors);
     EverMadeChange |= MadeChange;
     NumSinkIter++;
   } while (MadeChange);
