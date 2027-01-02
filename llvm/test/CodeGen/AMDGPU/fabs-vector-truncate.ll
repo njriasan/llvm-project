@@ -8,10 +8,9 @@ define amdgpu_kernel void @reduced_fabs_vector_truncate_crash(<2 x float> %0) {
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    v_mov_b64_e32 v[2:3], 0
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_bitset0_b32 s1, 31
-; CHECK-NEXT:    s_bitset0_b32 s0, 31
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s1
 ; CHECK-NEXT:    v_cvt_pk_f16_f32 v0, s0, v0
+; CHECK-NEXT:    v_and_b32_e32 v0, 0x7fff7fff, v0
 ; CHECK-NEXT:    global_store_dwordx2 v[2:3], v[0:1], off
 ; CHECK-NEXT:    s_endpgm
   %2 = fptrunc <2 x float> %0 to <2 x half>
