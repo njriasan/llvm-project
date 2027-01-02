@@ -19,6 +19,7 @@
 #include "IR/ROCDLOps.h"
 
 #include "mlir/Dialect/GPU/IR/CompilationInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/LLVMIR/ROCDLAttributes.h"
 #include "mlir/IR/Builders.h"
@@ -90,6 +91,57 @@ Attribute TBufferOOBModeModuleFlagAttr::getModuleFlagValue() const {
   return BufferOOBModeAttr::get(getContext(), getValue());
 }
 
+static LogicalResult verifyLDSAccess(Operation *op, Attribute value) {
+  // This runs before the op's own verifier, so the operands may be missing
+  // or have the wrong types. Leave those diagnostics to the op verifier.
+  unsigned ptrIndex = 0;
+  if (isa<LLVM::LoadOp>(op))
+    ptrIndex = 0;
+  else if (isa<LLVM::StoreOp>(op))
+    ptrIndex = 1;
+  else
+    return op->emitError("rocdl.lds_access is only supported on llvm.load "
+                         "and llvm.store");
+  if (ptrIndex >= op->getNumOperands())
+    return success();
+  LLVM::LLVMPointerType ptrType =
+      dyn_cast<LLVM::LLVMPointerType>(op->getOperand(ptrIndex).getType());
+  if (!ptrType)
+    return success();
+  if (ptrType.getAddressSpace() != ROCDLDialect::kSharedMemoryAddressSpace)
+    return op->emitError(
+        "rocdl.lds_access is only valid in the local address space");
+  ArrayAttr parts = dyn_cast<ArrayAttr>(value);
+  if (!parts || parts.size() != 4)
+    return op->emitError(
+        "rocdl.lds_access must be an array of four i32 arrays");
+  SmallVector<DenseI32ArrayAttr, 4> tuples;
+  for (Attribute part : parts) {
+    DenseI32ArrayAttr values = dyn_cast<DenseI32ArrayAttr>(part);
+    if (!values)
+      return op->emitError(
+          "rocdl.lds_access must be an array of four i32 arrays");
+    tuples.push_back(values);
+  }
+  // Same shape rules as the LLVM IR verifier.
+  if ((tuples[0].size() != 6 && tuples[0].size() != 7) ||
+      tuples[1].size() > 5 || tuples[2].size() % 2 || tuples[2].size() > 32 ||
+      tuples[3].size() % 3 || tuples[3].size() > 48)
+    return op->emitError("rocdl.lds_access needs 6 or 7 lane values, at most "
+                         "5 wave bases, (shift, pad) pairs and (mask, base, "
+                         "shift) triples");
+  for (size_t j = 0; j < tuples[2].size(); j += 2)
+    if (tuples[2][j] < 0 || tuples[2][j] >= 32 || tuples[2][j + 1] < 0 ||
+        tuples[2][j + 1] >= 32)
+      return op->emitError("rocdl.lds_access pad out of range");
+  for (size_t j = 0; j < tuples[3].size(); j += 3) {
+    int64_t m = tuples[3][j], b = tuples[3][j + 1], h = tuples[3][j + 2];
+    if (m < 1 || b < 0 || h < 0 || m + b + h > 32)
+      return op->emitError("rocdl.lds_access swizzle out of range");
+  }
+  return success();
+}
+
 LogicalResult ROCDLDialect::verifyOperationAttribute(Operation *op,
                                                      NamedAttribute attr) {
   // Kernel function attribute should be attached to functions.
@@ -108,6 +160,8 @@ LogicalResult ROCDLDialect::verifyOperationAttribute(Operation *op,
     if (!isa<BoolAttr>(attr.getValue()))
       return op->emitError() << attr.getName() << " must be a boolean";
   }
+  if (ldsAccessAttrName.getName() == attr.getName())
+    return verifyLDSAccess(op, attr.getValue());
   return success();
 }
 

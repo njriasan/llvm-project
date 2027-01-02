@@ -3,6 +3,8 @@
 
 target datalayout = "e-m:e-p:64:64:64-i64:64-f80:128-n8:16:32:64-S128"
 
+@lds_src = private unnamed_addr constant [4 x i32] [i32 1, i32 2, i32 3, i32 4], align 16
+
 define i32 @test_load_cast_combine_tbaa(ptr %ptr) {
 ; Ensure (cast (load (...))) -> (load (cast (...))) preserves TBAA.
 ; CHECK-LABEL: define i32 @test_load_cast_combine_tbaa(
@@ -424,6 +426,42 @@ entry:
   ret i32 %c
 }
 
+define <4 x half> @test_load_cast_combine_amdgpu_lds_access(ptr addrspace(3) %ptr) {
+; Ensure (cast (load (...))) -> (load (cast (...))) preserves
+; amdgpu.lds.access metadata.
+; CHECK-LABEL: define <4 x half> @test_load_cast_combine_amdgpu_lds_access(
+; CHECK-SAME: ptr addrspace(3) [[PTR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[L1:%.*]] = load <4 x half>, ptr addrspace(3) [[PTR]], align 8, !amdgpu.lds.access [[META21:![0-9]+]]
+; CHECK-NEXT:    ret <4 x half> [[L1]]
+;
+entry:
+  %l = load <2 x i32>, ptr addrspace(3) %ptr, align 8, !amdgpu.lds.access !20
+  %c = bitcast <2 x i32> %l to <4 x half>
+  ret <4 x half> %c
+}
+
+; Replacing a local allocation with the constant it was copied from drops
+; amdgpu.lds.access: the new load is not in the local address space.
+define i32 @test_ptr_replace_amdgpu_lds_access(i32 %i) {
+; CHECK-LABEL: define i32 @test_ptr_replace_amdgpu_lds_access(
+; CHECK-SAME: i32 [[I:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[I]] to i64
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr @lds_src, i64 [[TMP0]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  %a = alloca [4 x i32], align 16, addrspace(3)
+  call void @llvm.memcpy.p3.p0.i64(ptr addrspace(3) align 16 %a, ptr align 16 @lds_src, i64 16, i1 false)
+  %p = getelementptr i8, ptr addrspace(3) %a, i32 %i
+  %v = load i32, ptr addrspace(3) %p, align 4, !amdgpu.lds.access !20
+  ret i32 %v
+}
+
+declare void @llvm.memcpy.p3.p0.i64(ptr addrspace(3) noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
+
 !0 = !{!1, !1, i64 0}
 !1 = !{!"scalar type", !2}
 !2 = !{!"root"}
@@ -444,6 +482,9 @@ entry:
 !17 = !{ i32 0, !18 }
 !18 = !{ !"nvvm.l1_eviction", !"first" }
 !19 = !{ !"foo", !"bar" }
+!20 = !{!21, !22, !22, !22}
+!21 = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
+!22 = !{}
 
 ;.
 ; CHECK: [[SCALAR_TYPE_TBAA0]] = !{[[LOOP1]], [[LOOP1]], i64 0}
@@ -467,4 +508,6 @@ entry:
 ; CHECK: [[META18]] = !{i32 0, [[META19:![0-9]+]]}
 ; CHECK: [[META19]] = !{!"nvvm.l1_eviction", !"first"}
 ; CHECK: [[META20]] = !{!"foo", !"bar"}
+; CHECK: [[META21]] = !{[[META22:![0-9]+]], [[META10]], [[META10]], [[META10]]}
+; CHECK: [[META22]] = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
 ;.

@@ -838,8 +838,16 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
 
     const MCSchedClassDesc *InstrSchedClassDesc =
         SchedModel.resolveSchedClass(&Instr);
+    // Resource release is an issue distance only for VALUs. A memory
+    // instruction issues in one pass however long it holds its pipe.
     uint16_t Latency =
-        SchedModel.getWriteProcResBegin(InstrSchedClassDesc)->ReleaseAtCycle;
+        SIInstrInfo::isVALU(Instr, false)
+            ? SchedModel.getWriteProcResBegin(InstrSchedClassDesc)
+                  ->ReleaseAtCycle
+            : SchedModel.getWriteProcResBegin(InstrSchedClassDesc) !=
+                      SchedModel.getWriteProcResEnd(InstrSchedClassDesc)
+                  ? 1
+                  : 0;
     TotalCyclesBetweenCandidates += Latency;
 
     if (TotalCyclesBetweenCandidates >= NumMFMACycles - 1)
@@ -1100,6 +1108,8 @@ public:
 } // end anonymous namespace
 
 unsigned CrossWaveVALUCoexecScanner::getPasses(const MachineInstr &MI) const {
+  if (!SIInstrInfo::isVALU(MI, false))
+    return 1;
   const TargetSchedModel &SchedModel = TII.getSchedModel();
   const MCSchedClassDesc *SC = SchedModel.resolveSchedClass(&MI);
   const MCWriteProcResEntry *WPR = SchedModel.getWriteProcResBegin(SC);

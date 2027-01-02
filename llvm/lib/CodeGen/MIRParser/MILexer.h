@@ -170,6 +170,7 @@ struct MIToken {
     md_noalias_addrspace,
     md_range,
     md_mem_cache_hint,
+    md_amdgpu_lds_access,
     md_diexpr,
     md_dilocation,
 

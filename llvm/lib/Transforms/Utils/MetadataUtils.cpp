@@ -21,6 +21,7 @@
 #include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/ProfDataUtils.h"
+#include "llvm/Support/AMDGPUAddrSpace.h"
 
 using namespace llvm;
 
@@ -140,6 +141,24 @@ Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
   // Keep cache hints out of getMetadataForVectorization(): VPlan changes
   // operand layouts without remapping cache-hint indices.
   propagateMemCacheHint(*Inst, VL);
+
+  // The LDS lane-address annotation of a per-lane consecutive chain carries
+  // over to the combined access only if every member has the same node.
+  // Canonical annotations make contiguous chain elements share one node.
+  MDNode *LDSAccess = nullptr;
+  if (isa<LoadInst, StoreInst>(Inst) &&
+      getLoadStorePointerOperand(Inst)->getType()->getPointerAddressSpace() ==
+          AMDGPUAS::LOCAL_ADDRESS) {
+    LDSAccess = cast<Instruction>(VL[0])->getMetadata(
+        LLVMContext::MD_amdgpu_lds_access);
+    for (Value *V : VL) {
+      const Instruction *Member = cast<Instruction>(V);
+      if (Member->getOpcode() != Inst->getOpcode() ||
+          Member->getMetadata(LLVMContext::MD_amdgpu_lds_access) != LDSAccess)
+        LDSAccess = nullptr;
+    }
+  }
+  Inst->setMetadata(LLVMContext::MD_amdgpu_lds_access, LDSAccess);
 
   SmallVector<std::pair<unsigned, MDNode *>> Metadata;
   getMetadataForVectorization(cast<Instruction>(VL[0]), Metadata);
@@ -308,6 +327,16 @@ static void combineMetadata(Instruction *K, const Instruction *J,
       if (DoesKMove)
         K->setMetadata(Kind, MDNode::getMostGenericNoaliasAddrspace(JMD, KMD));
       break;
+    case LLVMContext::MD_amdgpu_lds_access:
+      // The annotation describes the lanes that execute K relative to one
+      // wave-uniform base. It stays valid while K itself does not move, even
+      // if J carried a different node or none. A moved K can execute for a
+      // different set of lanes or through a PHI of pointers, so neither the
+      // same node nor the same pointer value proves that one base still
+      // describes it.
+      if (!AAOnly && DoesKMove)
+        K->setMetadata(Kind, nullptr);
+      break;
     case LLVMContext::MD_nosanitize:
       // Preserve !nosanitize if both K and J have it.
       K->setMetadata(Kind, JMD);
@@ -426,6 +455,12 @@ void llvm::copyMetadataForLoad(LoadInst &Dest, const LoadInst &Source) {
       Dest.setMetadata(ID, N);
       break;
 
+    case LLVMContext::MD_amdgpu_lds_access:
+      // SROA can recreate a load reached through an addrspacecast against
+      // the underlying allocation, which need not be local.
+      if (Dest.getPointerAddressSpace() == AMDGPUAS::LOCAL_ADDRESS)
+        Dest.setMetadata(ID, N);
+      break;
     case LLVMContext::MD_nonnull:
       copyNonnullMetadata(Source, N, Dest);
       break;

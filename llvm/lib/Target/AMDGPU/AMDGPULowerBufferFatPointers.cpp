@@ -588,6 +588,8 @@ bool StoreFatPtrsAsIntsAndExpandMemcpyVisitor::visitLoadInst(LoadInst &LI) {
               IntLeafTy, Ptr, commonAlignment(LI.getAlign(), Off), Name);
           NewLI->setVolatile(LI.isVolatile());
           copyMetadataForLoad(*NewLI, LI);
+          if (Off % 4)
+            NewLI->setMetadata(LLVMContext::MD_amdgpu_lds_access, nullptr);
           NewLI->setAAMetadata(AATags.adjustForAccess(Off, IntLeafTy, DL));
           Value *V = NewLI;
           if (LeafTy != IntLeafTy)
@@ -635,6 +637,8 @@ bool StoreFatPtrsAsIntsAndExpandMemcpyVisitor::visitStoreInst(StoreInst &SI) {
           NewSI->setOperand(1, applyOffset(SI.getPointerOperand(), Off));
           // Each leaf covers only part of the original assignment.
           NewSI->setMetadata(LLVMContext::MD_DIAssignID, nullptr);
+          if (Off % 4)
+            NewSI->setMetadata(LLVMContext::MD_amdgpu_lds_access, nullptr);
           IRB.Insert(NewSI);
           NewSI->setAAMetadata(AATags.adjustForAccess(Off, IntLeafTy, DL));
         });

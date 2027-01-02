@@ -2240,6 +2240,30 @@ bool BranchFolder::HoistCommonCodeInSuccs(MachineBasicBlock *MBB) {
       assert(TI->isIdenticalTo(*FI, MachineInstr::CheckDefs) &&
              "Expected non-debug lockstep");
 
+      // An LDS annotation that differs between outcomes describes neither
+      // the hoisted access nor every execution of it. Merging operands
+      // here could break generic instructions or discard operands when one
+      // side has none, so drop only the annotation.
+      auto LDSNodes = [](const MachineInstr &MI) {
+        SmallVector<const MDNode *> Nodes;
+        for (const MachineMemOperand *MMO : MI.memoperands())
+          Nodes.push_back(MMO->getLDSAccess());
+        return Nodes;
+      };
+      if (LDSNodes(*TI) != LDSNodes(*FI)) {
+        MachineFunction &MF = *MBB->getParent();
+        SmallVector<MachineMemOperand *> MMOs;
+        for (const MachineMemOperand *MMO : TI->memoperands())
+          MMOs.push_back(MF.getMachineMemOperand(
+              MMO->getPointerInfo(), MMO->getFlags(), MMO->getMemoryType(),
+              MMO->getAlign(),
+              MMOMetadata(MMO->getAAInfo(), MMO->getRanges(),
+                          MMO->getMemCacheHint()),
+              MMO->getSyncScopeID(), MMO->getSuccessOrdering(),
+              MMO->getFailureOrdering()));
+        TI->setMemRefs(MF, MMOs);
+      }
+
       // Drop undef flag on the hoisted instruction if it was not present in
       // both of the original ones.
       mergeUndefFlag(*TI, *FI);

@@ -233,6 +233,9 @@ void verifyAMDGPUAlloca(VerifierSupport &VS, const AllocaInst &AI);
 void verifyAMDGPUIntrinsicCall(VerifierSupport &VS, Intrinsic::ID ID,
                                CallBase &Call);
 
+void verifyAMDGPULDSAccessMetadata(VerifierSupport &VS, Instruction &I,
+                                   MDNode *MD);
+
 bool isAMDGPUCallBrIntrinsic(Intrinsic::ID ID);
 
 //==============================================================================

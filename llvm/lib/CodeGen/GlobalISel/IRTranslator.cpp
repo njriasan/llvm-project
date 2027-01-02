@@ -2164,6 +2164,7 @@ bool IRTranslatorImpl::translateLoad(const User &U,
   Register Base = getOrCreateVReg(*LI.getPointerOperand());
   AAMDNodes AAInfo = LI.getAAMetadata();
   const MDNode *MemCacheHint = getMemCacheHint(LI);
+  const MDNode *LDSAccess = LI.getMetadata(LLVMContext::MD_amdgpu_lds_access);
 
   const Value *Ptr = LI.getPointerOperand();
 
@@ -2189,8 +2190,8 @@ bool IRTranslatorImpl::translateLoad(const User &U,
     auto *MMO = MF->getMachineMemOperand(
         MachinePointerInfo(LI.getPointerOperand()), Flags,
         MRI->getType(Regs[0]), getMemOpAlign(LI),
-        MMOMetadata(AAInfo, LI.getMetadata(LLVMContext::MD_range),
-                    MemCacheHint),
+        MMOMetadata(AAInfo, LI.getMetadata(LLVMContext::MD_range), MemCacheHint,
+                    LDSAccess),
         LI.getSyncScopeID(), LI.getOrdering());
     MIRBuilder.buildLoad(Regs[0], Base, *MMO);
     return true;
@@ -2205,11 +2206,12 @@ bool IRTranslatorImpl::translateLoad(const User &U,
 
     MachinePointerInfo Ptr(LI.getPointerOperand(), Offsets[i]);
     Align BaseAlign = getMemOpAlign(LI);
-    auto *MMO =
-        MF->getMachineMemOperand(Ptr, Flags, MRI->getType(Regs[i]),
-                                 commonAlignment(BaseAlign, Offsets[i]),
-                                 MMOMetadata(AAInfo, nullptr, MemCacheHint),
-                                 LI.getSyncScopeID(), LI.getOrdering());
+    auto *MMO = MF->getMachineMemOperand(
+        Ptr, Flags, MRI->getType(Regs[i]),
+        commonAlignment(BaseAlign, Offsets[i]),
+        MMOMetadata(AAInfo, nullptr, MemCacheHint,
+                    Offsets[i] % 4 == 0 ? LDSAccess : nullptr),
+        LI.getSyncScopeID(), LI.getOrdering());
     MIRBuilder.buildLoad(Regs[i], Addr, *MMO);
   }
 
@@ -2236,12 +2238,13 @@ bool IRTranslatorImpl::translateStore(const User &U,
 
   MachineMemOperand::Flags Flags = TLI->getStoreMemOperandFlags(SI, *DL);
   const MDNode *MemCacheHint = getMemCacheHint(SI, SI.getPointerOperandIndex());
+  const MDNode *LDSAccess = SI.getMetadata(LLVMContext::MD_amdgpu_lds_access);
   // Fast-path the common single-register store.
   if (Vals.size() == 1) {
     auto *MMO = MF->getMachineMemOperand(
         MachinePointerInfo(SI.getPointerOperand()), Flags,
         MRI->getType(Vals[0]), getMemOpAlign(SI),
-        MMOMetadata(SI.getAAMetadata(), nullptr, MemCacheHint),
+        MMOMetadata(SI.getAAMetadata(), nullptr, MemCacheHint, LDSAccess),
         SI.getSyncScopeID(), SI.getOrdering());
     MIRBuilder.buildStore(Vals[0], Base, *MMO);
     return true;
@@ -2259,7 +2262,8 @@ bool IRTranslatorImpl::translateStore(const User &U,
     auto *MMO = MF->getMachineMemOperand(
         Ptr, Flags, MRI->getType(Vals[i]),
         commonAlignment(BaseAlign, Offsets[i]),
-        MMOMetadata(SI.getAAMetadata(), nullptr, MemCacheHint),
+        MMOMetadata(SI.getAAMetadata(), nullptr, MemCacheHint,
+                    Offsets[i] % 4 == 0 ? LDSAccess : nullptr),
         SI.getSyncScopeID(), SI.getOrdering());
     MIRBuilder.buildStore(Vals[i], Addr, *MMO);
   }

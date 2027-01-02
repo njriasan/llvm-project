@@ -1727,7 +1727,9 @@ define void @instructions.aggregateops({ i8, i32 } %up, <{ i8, i32 }> %p,
 !11 = !{!"nvvm.l1_eviction", !"first", !"nvvm.l2_prefetch_size", i32 128}
 !12 = !{i32 1, !13}
 !13 = !{!"nvvm.l1_eviction", !"last"}
-define void @instructions.memops(ptr %base) {
+!19 = !{!20, !8, !8, !8}
+!20 = !{i32 0, i32 8, i32 16, i32 32, i32 64, i32 128, i32 256}
+define void @instructions.memops(ptr %base, ptr addrspace(3) %lds) {
   alloca i32, i8 4, align 4
   ; CHECK: alloca i32, i8 4, align 4
   alloca inalloca i32, i8 4, align 4
@@ -1746,6 +1748,8 @@ define void @instructions.memops(ptr %base) {
   ; CHECK: store volatile ptr null, ptr %base, align 4, !nontemporal !8
   store ptr null, ptr %base, align 4, !mem.cache_hint !12
   ; CHECK: store ptr null, ptr %base, align 4, !mem.cache_hint !12
+  load i32, ptr addrspace(3) %lds, align 4, !amdgpu.lds.access !19
+  ; CHECK: load i32, ptr addrspace(3) %lds, align 4, !amdgpu.lds.access !14
 
   ret void
 }
@@ -2010,13 +2014,13 @@ define void @intrinsics.codegen() {
   ; CHECK: call ptr @llvm.frameaddress.p0(i32 1)
 
   call i32 @llvm.read_register.i32(metadata !14)
-  ; CHECK: call i32 @llvm.read_register.i32(metadata !14)
+  ; CHECK: call i32 @llvm.read_register.i32(metadata !16)
   call i64 @llvm.read_register.i64(metadata !14)
-  ; CHECK: call i64 @llvm.read_register.i64(metadata !14)
+  ; CHECK: call i64 @llvm.read_register.i64(metadata !16)
   call void @llvm.write_register.i32(metadata !14, i32 0)
-  ; CHECK: call void @llvm.write_register.i32(metadata !14, i32 0)
+  ; CHECK: call void @llvm.write_register.i32(metadata !16, i32 0)
   call void @llvm.write_register.i64(metadata !14, i64 0)
-  ; CHECK: call void @llvm.write_register.i64(metadata !14, i64 0)
+  ; CHECK: call void @llvm.write_register.i64(metadata !16, i64 0)
 
   %stack = call ptr @llvm.stacksave()
   ; CHECK: %stack = call ptr @llvm.stacksave.p0()
@@ -2691,10 +2695,10 @@ declare void @f.sanitize_concurrency() sanitize_concurrency
 
 ; Metadata -- Check `distinct'
 !15 = distinct !{}
-; CHECK: !15 = distinct !{}
+; CHECK: !17 = distinct !{}
 !16 = distinct !{}
-; CHECK: !16 = distinct !{}
+; CHECK: !18 = distinct !{}
 !17 = !{!15}
-; CHECK: !17 = !{!15}
+; CHECK: !19 = !{!17}
 !18 = !{!16}
-; CHECK: !18 = !{!16}
+; CHECK: !20 = !{!18}

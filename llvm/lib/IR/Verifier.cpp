@@ -6468,6 +6468,9 @@ void Verifier::visitInstruction(Instruction &I) {
     case LLVMContext::MD_mem_cache_hint:
       visitMemCacheHintMetadata(I, MD);
       break;
+    case LLVMContext::MD_amdgpu_lds_access:
+      verifyAMDGPULDSAccessMetadata(*this, I, MD);
+      break;
     default:
       if (Kind == MDAMDGPUExpectedActiveLanes) {
         Check(MD->getNumOperands() == 1,
