@@ -8,7 +8,16 @@
   define amdgpu_kernel void @high-RP-reschedule() { ret void }
 ...
 
-# GCN: Unclustered High Register Pressure Reschedule stage successfully increased occupancy to 4
+# The default minimum of 4 waves leaves 64 allocatable VGPRs, so the
+# initial schedule's 65th VGPR spills rather than costing a wave and the
+# combined pressure still records 4. The unclustered stage therefore
+# chases 5, which it doesn't reach, while removing the spill.
+# GCN: Pressure after scheduling: VGPRs: 65 AGPRs: 0
+# GCN: Aggressively try to reduce register pressure to achieve occupancy 5.
+# GCN: Pressure after scheduling: VGPRs: 58 AGPRs: 0
+# GCN: Occupancy before scheduling: 3, after 4.
+# GCN-NOT: successfully increased occupancy
+# GCN: Ending scheduling stage: Unclustered High Register Pressure Reschedule
 
 # When using the GCN Trackers, the initial schedule already brings both regions
 # within the critical register limits, so occupancy stays at 4. The unclustered

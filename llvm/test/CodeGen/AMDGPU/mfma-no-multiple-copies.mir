@@ -18,13 +18,13 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   %p0:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %m3:areg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %m3:areg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p7:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}

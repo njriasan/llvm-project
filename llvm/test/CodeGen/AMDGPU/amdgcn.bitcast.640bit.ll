@@ -7641,10 +7641,10 @@ define inreg <20 x i32> @bitcast_v40f16_to_v20i32_scalar(<40 x half> inreg %a, i
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s61, s61, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s60, s60, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s61
-; VI-NEXT:    s_or_b32 s37, s17, s60
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s60, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s59, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17
@@ -15731,10 +15731,10 @@ define inreg <20 x float> @bitcast_v40f16_to_v20f32_scalar(<40 x half> inreg %a,
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s61, s61, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s60, s60, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s61
-; VI-NEXT:    s_or_b32 s37, s17, s60
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s60, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s59, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17
@@ -22068,10 +22068,10 @@ define inreg <10 x i64> @bitcast_v40f16_to_v10i64_scalar(<40 x half> inreg %a, i
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s61, s61, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s60, s60, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s61
-; VI-NEXT:    s_or_b32 s37, s17, s60
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s60, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s59, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17
@@ -23302,17 +23302,17 @@ define inreg <40 x i16> @bitcast_v10f64_to_v40i16_scalar(<10 x double> inreg %a,
 ; VI-NEXT:    v_mov_b32_e32 v12, s28
 ; VI-NEXT:    v_mov_b32_e32 v27, s41
 ; VI-NEXT:    v_mov_b32_e32 v13, s29
-; VI-NEXT:    v_mov_b32_e32 v26, s40
+; VI-NEXT:    v_mov_b32_e32 v25, s40
 ; VI-NEXT:    v_mov_b32_e32 v14, s8
-; VI-NEXT:    v_mov_b32_e32 v25, s15
+; VI-NEXT:    v_mov_b32_e32 v24, s15
 ; VI-NEXT:    v_mov_b32_e32 v15, s9
-; VI-NEXT:    v_mov_b32_e32 v23, s14
+; VI-NEXT:    v_mov_b32_e32 v22, s14
 ; VI-NEXT:    v_mov_b32_e32 v16, s6
 ; VI-NEXT:    v_mov_b32_e32 v17, s7
 ; VI-NEXT:    v_mov_b32_e32 v18, s4
 ; VI-NEXT:    v_mov_b32_e32 v19, s5
-; VI-NEXT:    v_mov_b32_e32 v24, s13
-; VI-NEXT:    v_mov_b32_e32 v22, s12
+; VI-NEXT:    v_mov_b32_e32 v26, s13
+; VI-NEXT:    v_mov_b32_e32 v23, s12
 ; VI-NEXT:    v_mov_b32_e32 v21, s11
 ; VI-NEXT:    v_mov_b32_e32 v20, s10
 ; VI-NEXT:    s_branch .LBB49_3
@@ -23329,11 +23329,11 @@ define inreg <40 x i16> @bitcast_v10f64_to_v40i16_scalar(<10 x double> inreg %a,
 ; VI-NEXT:    v_add_f64 v[0:1], s[16:17], 1.0
 ; VI-NEXT:    v_lshrrev_b32_e32 v20, 16, v19
 ; VI-NEXT:    v_lshrrev_b32_e32 v21, 16, v18
-; VI-NEXT:    v_lshrrev_b32_e32 v22, 16, v17
-; VI-NEXT:    v_lshrrev_b32_e32 v24, 16, v16
-; VI-NEXT:    v_lshrrev_b32_e32 v23, 16, v15
-; VI-NEXT:    v_lshrrev_b32_e32 v25, 16, v14
-; VI-NEXT:    v_lshrrev_b32_e32 v26, 16, v13
+; VI-NEXT:    v_lshrrev_b32_e32 v23, 16, v17
+; VI-NEXT:    v_lshrrev_b32_e32 v26, 16, v16
+; VI-NEXT:    v_lshrrev_b32_e32 v22, 16, v15
+; VI-NEXT:    v_lshrrev_b32_e32 v24, 16, v14
+; VI-NEXT:    v_lshrrev_b32_e32 v25, 16, v13
 ; VI-NEXT:    v_lshrrev_b32_e32 v27, 16, v12
 ; VI-NEXT:    v_lshrrev_b32_e32 v28, 16, v11
 ; VI-NEXT:    v_lshrrev_b32_e32 v29, 16, v10
@@ -23348,7 +23348,9 @@ define inreg <40 x i16> @bitcast_v10f64_to_v40i16_scalar(<10 x double> inreg %a,
 ; VI-NEXT:    v_lshrrev_b32_e32 v38, 16, v1
 ; VI-NEXT:    v_lshrrev_b32_e32 v39, 16, v0
 ; VI-NEXT:  .LBB49_3: ; %end
-; VI-NEXT:    v_lshlrev_b32_e32 v23, 16, v23
+; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v22
+; VI-NEXT:    v_or_b32_sdwa v15, v15, v22 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v26
 ; VI-NEXT:    v_lshlrev_b32_e32 v39, 16, v39
 ; VI-NEXT:    v_lshlrev_b32_e32 v38, 16, v38
 ; VI-NEXT:    v_lshlrev_b32_e32 v37, 16, v37
@@ -23362,11 +23364,10 @@ define inreg <40 x i16> @bitcast_v10f64_to_v40i16_scalar(<10 x double> inreg %a,
 ; VI-NEXT:    v_lshlrev_b32_e32 v29, 16, v29
 ; VI-NEXT:    v_lshlrev_b32_e32 v28, 16, v28
 ; VI-NEXT:    v_lshlrev_b32_e32 v27, 16, v27
-; VI-NEXT:    v_lshlrev_b32_e32 v26, 16, v26
 ; VI-NEXT:    v_lshlrev_b32_e32 v25, 16, v25
-; VI-NEXT:    v_or_b32_sdwa v15, v15, v23 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_lshlrev_b32_e32 v23, 16, v24
-; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v22
+; VI-NEXT:    v_lshlrev_b32_e32 v24, 16, v24
+; VI-NEXT:    v_or_b32_sdwa v16, v16, v22 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v23
 ; VI-NEXT:    v_lshlrev_b32_e32 v21, 16, v21
 ; VI-NEXT:    v_lshlrev_b32_e32 v20, 16, v20
 ; VI-NEXT:    v_or_b32_sdwa v0, v0, v39 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
@@ -23382,9 +23383,8 @@ define inreg <40 x i16> @bitcast_v10f64_to_v40i16_scalar(<10 x double> inreg %a,
 ; VI-NEXT:    v_or_b32_sdwa v10, v10, v29 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v11, v11, v28 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v12, v12, v27 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_or_b32_sdwa v13, v13, v26 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_or_b32_sdwa v14, v14, v25 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_or_b32_sdwa v16, v16, v23 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_or_b32_sdwa v13, v13, v25 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_or_b32_sdwa v14, v14, v24 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v17, v17, v22 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v18, v18, v21 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v19, v19, v20 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
@@ -26098,17 +26098,17 @@ define inreg <40 x half> @bitcast_v10f64_to_v40f16_scalar(<10 x double> inreg %a
 ; VI-NEXT:    v_mov_b32_e32 v12, s28
 ; VI-NEXT:    v_mov_b32_e32 v27, s41
 ; VI-NEXT:    v_mov_b32_e32 v13, s29
-; VI-NEXT:    v_mov_b32_e32 v26, s40
+; VI-NEXT:    v_mov_b32_e32 v25, s40
 ; VI-NEXT:    v_mov_b32_e32 v14, s8
-; VI-NEXT:    v_mov_b32_e32 v25, s15
+; VI-NEXT:    v_mov_b32_e32 v24, s15
 ; VI-NEXT:    v_mov_b32_e32 v15, s9
-; VI-NEXT:    v_mov_b32_e32 v23, s14
+; VI-NEXT:    v_mov_b32_e32 v22, s14
 ; VI-NEXT:    v_mov_b32_e32 v16, s6
 ; VI-NEXT:    v_mov_b32_e32 v17, s7
 ; VI-NEXT:    v_mov_b32_e32 v18, s4
 ; VI-NEXT:    v_mov_b32_e32 v19, s5
-; VI-NEXT:    v_mov_b32_e32 v24, s13
-; VI-NEXT:    v_mov_b32_e32 v22, s12
+; VI-NEXT:    v_mov_b32_e32 v26, s13
+; VI-NEXT:    v_mov_b32_e32 v23, s12
 ; VI-NEXT:    v_mov_b32_e32 v21, s11
 ; VI-NEXT:    v_mov_b32_e32 v20, s10
 ; VI-NEXT:    s_branch .LBB53_3
@@ -26125,11 +26125,11 @@ define inreg <40 x half> @bitcast_v10f64_to_v40f16_scalar(<10 x double> inreg %a
 ; VI-NEXT:    v_add_f64 v[0:1], s[16:17], 1.0
 ; VI-NEXT:    v_lshrrev_b32_e32 v20, 16, v19
 ; VI-NEXT:    v_lshrrev_b32_e32 v21, 16, v18
-; VI-NEXT:    v_lshrrev_b32_e32 v22, 16, v17
-; VI-NEXT:    v_lshrrev_b32_e32 v24, 16, v16
-; VI-NEXT:    v_lshrrev_b32_e32 v23, 16, v15
-; VI-NEXT:    v_lshrrev_b32_e32 v25, 16, v14
-; VI-NEXT:    v_lshrrev_b32_e32 v26, 16, v13
+; VI-NEXT:    v_lshrrev_b32_e32 v23, 16, v17
+; VI-NEXT:    v_lshrrev_b32_e32 v26, 16, v16
+; VI-NEXT:    v_lshrrev_b32_e32 v22, 16, v15
+; VI-NEXT:    v_lshrrev_b32_e32 v24, 16, v14
+; VI-NEXT:    v_lshrrev_b32_e32 v25, 16, v13
 ; VI-NEXT:    v_lshrrev_b32_e32 v27, 16, v12
 ; VI-NEXT:    v_lshrrev_b32_e32 v28, 16, v11
 ; VI-NEXT:    v_lshrrev_b32_e32 v29, 16, v10
@@ -26144,7 +26144,9 @@ define inreg <40 x half> @bitcast_v10f64_to_v40f16_scalar(<10 x double> inreg %a
 ; VI-NEXT:    v_lshrrev_b32_e32 v38, 16, v1
 ; VI-NEXT:    v_lshrrev_b32_e32 v39, 16, v0
 ; VI-NEXT:  .LBB53_3: ; %end
-; VI-NEXT:    v_lshlrev_b32_e32 v23, 16, v23
+; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v22
+; VI-NEXT:    v_or_b32_sdwa v15, v15, v22 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v26
 ; VI-NEXT:    v_lshlrev_b32_e32 v39, 16, v39
 ; VI-NEXT:    v_lshlrev_b32_e32 v38, 16, v38
 ; VI-NEXT:    v_lshlrev_b32_e32 v37, 16, v37
@@ -26158,11 +26160,10 @@ define inreg <40 x half> @bitcast_v10f64_to_v40f16_scalar(<10 x double> inreg %a
 ; VI-NEXT:    v_lshlrev_b32_e32 v29, 16, v29
 ; VI-NEXT:    v_lshlrev_b32_e32 v28, 16, v28
 ; VI-NEXT:    v_lshlrev_b32_e32 v27, 16, v27
-; VI-NEXT:    v_lshlrev_b32_e32 v26, 16, v26
 ; VI-NEXT:    v_lshlrev_b32_e32 v25, 16, v25
-; VI-NEXT:    v_or_b32_sdwa v15, v15, v23 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_lshlrev_b32_e32 v23, 16, v24
-; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v22
+; VI-NEXT:    v_lshlrev_b32_e32 v24, 16, v24
+; VI-NEXT:    v_or_b32_sdwa v16, v16, v22 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_lshlrev_b32_e32 v22, 16, v23
 ; VI-NEXT:    v_lshlrev_b32_e32 v21, 16, v21
 ; VI-NEXT:    v_lshlrev_b32_e32 v20, 16, v20
 ; VI-NEXT:    v_or_b32_sdwa v0, v0, v39 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
@@ -26178,9 +26179,8 @@ define inreg <40 x half> @bitcast_v10f64_to_v40f16_scalar(<10 x double> inreg %a
 ; VI-NEXT:    v_or_b32_sdwa v10, v10, v29 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v11, v11, v28 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v12, v12, v27 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_or_b32_sdwa v13, v13, v26 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_or_b32_sdwa v14, v14, v25 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
-; VI-NEXT:    v_or_b32_sdwa v16, v16, v23 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_or_b32_sdwa v13, v13, v25 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
+; VI-NEXT:    v_or_b32_sdwa v14, v14, v24 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v17, v17, v22 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v18, v18, v21 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v19, v19, v20 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:DWORD
@@ -27884,10 +27884,10 @@ define inreg <10 x double> @bitcast_v40f16_to_v10f64_scalar(<40 x half> inreg %a
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s61, s61, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s60, s60, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s61
-; VI-NEXT:    s_or_b32 s37, s17, s60
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s60, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s59, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17

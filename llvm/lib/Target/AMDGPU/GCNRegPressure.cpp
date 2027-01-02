@@ -252,43 +252,7 @@ GCNFunctionPressure::GCNFunctionPressure(const MachineFunction &MF)
   std::tie(MaxArchVGPRs, MaxAGPRs) =
       ST.getStressLimitedMaxNumVectorRegs(MF.getFunction());
   MaxSGPRs = ST.getStressLimitedMaxNumSGPRs(MF);
-}
-
-void GCNFunctionPressure::fitToBanks(unsigned &ArchVGPRs,
-                                     unsigned &AGPRs) const {
-  // Greedy RA split-spills a peak that doesn't fit its bank into the AV
-  // superclass, so move the excess where the other bank has room and spill
-  // only what fits nowhere. Pressure no longer knows the register classes,
-  // so this also moves tuple widths that have no AV superclass; those ranges
-  // can't actually change banks, and the estimate runs low for them.
-  if (ArchVGPRs > MaxArchVGPRs && AGPRs < MaxAGPRs) {
-    unsigned Transfer = std::min(ArchVGPRs - MaxArchVGPRs, MaxAGPRs - AGPRs);
-    ArchVGPRs -= Transfer;
-    AGPRs += Transfer;
-  } else if (AGPRs > MaxAGPRs && ArchVGPRs < MaxArchVGPRs) {
-    unsigned Transfer = std::min(AGPRs - MaxAGPRs, MaxArchVGPRs - ArchVGPRs);
-    AGPRs -= Transfer;
-    ArchVGPRs += Transfer;
-  }
-  ArchVGPRs = std::min(ArchVGPRs, MaxArchVGPRs);
-  AGPRs = std::min(AGPRs, MaxAGPRs);
-}
-
-GCNFunctionPressure::BankedPressure
-GCNFunctionPressure::getBankedPressure(const GCNRegPressure &RP) const {
-  // With `-amdgpu-avgpr-banking=0` the rest of the scheduler charges every
-  // AVGPR to ArchVGPRs, so only rigid excess may move here.
-  unsigned ArchVGPRs, AGPRs;
-  if (ST.getCLOpts().avgpr_banking) {
-    std::tie(ArchVGPRs, AGPRs) = RP.getBankedVGPRNum(MaxArchVGPRs, MaxAGPRs);
-    fitToBanks(ArchVGPRs, AGPRs);
-  } else {
-    ArchVGPRs = RP.getNumRegs(GCNRegPressure::VGPR);
-    AGPRs = RP.getAGPRNum();
-    fitToBanks(ArchVGPRs, AGPRs);
-    ArchVGPRs = std::min(MaxArchVGPRs, ArchVGPRs + RP.getAVGPRNum());
-  }
-  return {ArchVGPRs, AGPRs};
+  BankAVGPRs = ST.getCLOpts().avgpr_banking;
 }
 
 unsigned GCNFunctionPressure::getMaxSGPRSpillLanes(unsigned SGPRPeak) const {
@@ -360,12 +324,6 @@ GCNFunctionPressure::getOccupancy(ArrayRef<GCNRegPressure> RegionPressures,
   if (!MaxLanes || OccupancyWithLanes(MaxLanes) == OccupancyWithLanes(0))
     return OccupancyWithLanes(0);
   return OccupancyWithLanes(getSGPRSpillLanes(SGPRPeak));
-}
-
-unsigned llvm::getFunctionOccupancy(const MachineFunction &MF,
-                                    ArrayRef<GCNRegPressure> RegionPressures,
-                                    unsigned MaxOccupancy) {
-  return GCNFunctionPressure(MF).getOccupancy(RegionPressures, MaxOccupancy);
 }
 
 Printable llvm::print(const GCNRegPressure &RP, const GCNSubtarget *ST,

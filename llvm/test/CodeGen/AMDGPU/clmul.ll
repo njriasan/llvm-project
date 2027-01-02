@@ -1751,143 +1751,141 @@ define amdgpu_kernel void @test_clmulh_i32(ptr addrspace(1) %out, ptr addrspace(
 ;
 ; VI-LABEL: test_clmulh_i32:
 ; VI:       ; %bb.0:
-; VI-NEXT:    s_load_dwordx4 s[4:7], s[4:5], 0x24
+; VI-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; VI-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
-; VI-NEXT:    v_mov_b32_e32 v1, 0
+; VI-NEXT:    v_mov_b32_e32 v3, 0
+; VI-NEXT:    s_waitcnt lgkmcnt(0)
+; VI-NEXT:    v_mov_b32_e32 v1, s3
+; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v0
+; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
+; VI-NEXT:    flat_load_dwordx2 v[0:1], v[0:1]
 ; VI-NEXT:    s_mov_b32 s3, 0xf000
 ; VI-NEXT:    s_mov_b32 s2, -1
-; VI-NEXT:    s_waitcnt lgkmcnt(0)
-; VI-NEXT:    v_add_u32_e32 v2, vcc, s6, v0
-; VI-NEXT:    v_mov_b32_e32 v0, s7
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v0, vcc
-; VI-NEXT:    flat_load_dwordx2 v[2:3], v[2:3]
-; VI-NEXT:    s_mov_b32 s0, s4
-; VI-NEXT:    s_mov_b32 s1, s5
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_mov_b32_e32 v0, v2
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 1, v[0:1]
-; VI-NEXT:    v_bfe_i32 v2, v3, 1, 1
-; VI-NEXT:    v_and_b32_e32 v2, v2, v5
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 2, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 2, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 3, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 3, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 4, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 4, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 5, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 5, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 6, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 6, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 7, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 7, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 8, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 8, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 9, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 9, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 10, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 10, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 11, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 11, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 12, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 12, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 13, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 13, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 14, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 14, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 15, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 15, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 16, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 16, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 17, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 17, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 18, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 18, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 19, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 19, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 20, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 20, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 21, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 21, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 22, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 22, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 23, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 23, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 24, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 24, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 25, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 25, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 26, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 26, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 27, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 27, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 28, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 28, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 29, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 29, 1
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_lshlrev_b64 v[4:5], 30, v[0:1]
-; VI-NEXT:    v_bfe_i32 v6, v3, 30, 1
-; VI-NEXT:    v_lshlrev_b64 v[0:1], 31, v[0:1]
-; VI-NEXT:    v_and_b32_e32 v4, v6, v5
-; VI-NEXT:    v_ashrrev_i32_e32 v3, 31, v3
-; VI-NEXT:    v_xor_b32_e32 v2, v2, v4
-; VI-NEXT:    v_and_b32_e32 v0, v3, v1
-; VI-NEXT:    v_xor_b32_e32 v0, v2, v0
+; VI-NEXT:    v_mov_b32_e32 v2, v0
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 1, v[2:3]
+; VI-NEXT:    v_bfe_i32 v0, v1, 1, 1
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 2, v[2:3]
+; VI-NEXT:    v_bfe_i32 v8, v1, 2, 1
+; VI-NEXT:    v_and_b32_e32 v0, v0, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 3, v[2:3]
+; VI-NEXT:    v_bfe_i32 v9, v1, 3, 1
+; VI-NEXT:    v_and_b32_e32 v8, v8, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 4, v[2:3]
+; VI-NEXT:    v_bfe_i32 v10, v1, 4, 1
+; VI-NEXT:    v_and_b32_e32 v9, v9, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 5, v[2:3]
+; VI-NEXT:    v_bfe_i32 v11, v1, 5, 1
+; VI-NEXT:    v_and_b32_e32 v10, v10, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 6, v[2:3]
+; VI-NEXT:    v_bfe_i32 v12, v1, 6, 1
+; VI-NEXT:    v_and_b32_e32 v11, v11, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 7, v[2:3]
+; VI-NEXT:    v_bfe_i32 v13, v1, 7, 1
+; VI-NEXT:    v_and_b32_e32 v12, v12, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 8, v[2:3]
+; VI-NEXT:    v_bfe_i32 v14, v1, 8, 1
+; VI-NEXT:    v_and_b32_e32 v13, v13, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 9, v[2:3]
+; VI-NEXT:    v_bfe_i32 v15, v1, 9, 1
+; VI-NEXT:    v_and_b32_e32 v14, v14, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 10, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v8
+; VI-NEXT:    v_bfe_i32 v16, v1, 10, 1
+; VI-NEXT:    v_and_b32_e32 v15, v15, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 11, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v9
+; VI-NEXT:    v_bfe_i32 v17, v1, 11, 1
+; VI-NEXT:    v_and_b32_e32 v16, v16, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 12, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v10
+; VI-NEXT:    v_bfe_i32 v18, v1, 12, 1
+; VI-NEXT:    v_and_b32_e32 v17, v17, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 13, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v11
+; VI-NEXT:    v_bfe_i32 v19, v1, 13, 1
+; VI-NEXT:    v_and_b32_e32 v18, v18, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 14, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v12
+; VI-NEXT:    v_bfe_i32 v20, v1, 14, 1
+; VI-NEXT:    v_and_b32_e32 v19, v19, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 15, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v13
+; VI-NEXT:    v_bfe_i32 v21, v1, 15, 1
+; VI-NEXT:    v_and_b32_e32 v20, v20, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 16, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v14
+; VI-NEXT:    v_bfe_i32 v22, v1, 16, 1
+; VI-NEXT:    v_and_b32_e32 v21, v21, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 17, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v15
+; VI-NEXT:    v_bfe_i32 v23, v1, 17, 1
+; VI-NEXT:    v_and_b32_e32 v22, v22, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 18, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v16
+; VI-NEXT:    v_bfe_i32 v24, v1, 18, 1
+; VI-NEXT:    v_and_b32_e32 v23, v23, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 19, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v17
+; VI-NEXT:    v_bfe_i32 v25, v1, 19, 1
+; VI-NEXT:    v_and_b32_e32 v24, v24, v7
+; VI-NEXT:    v_lshlrev_b64 v[6:7], 20, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v18
+; VI-NEXT:    v_and_b32_e32 v6, v25, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 21, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v19
+; VI-NEXT:    v_bfe_i32 v4, v1, 21, 1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v20
+; VI-NEXT:    v_and_b32_e32 v25, v4, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 22, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v21
+; VI-NEXT:    v_bfe_i32 v26, v1, 20, 1
+; VI-NEXT:    v_bfe_i32 v4, v1, 22, 1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v22
+; VI-NEXT:    v_and_b32_e32 v7, v26, v7
+; VI-NEXT:    v_and_b32_e32 v26, v4, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 23, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v23
+; VI-NEXT:    v_bfe_i32 v4, v1, 23, 1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v24
+; VI-NEXT:    v_and_b32_e32 v27, v4, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 24, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v6
+; VI-NEXT:    v_bfe_i32 v28, v1, 24, 1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v7
+; VI-NEXT:    v_and_b32_e32 v28, v28, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 25, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v25
+; VI-NEXT:    v_bfe_i32 v29, v1, 25, 1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v26
+; VI-NEXT:    v_and_b32_e32 v29, v29, v5
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 26, v[2:3]
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v27
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v28
+; VI-NEXT:    v_bfe_i32 v4, v1, 26, 1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v29
+; VI-NEXT:    v_and_b32_e32 v4, v4, v5
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v4
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 27, v[2:3]
+; VI-NEXT:    v_bfe_i32 v4, v1, 27, 1
+; VI-NEXT:    v_and_b32_e32 v4, v4, v5
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v4
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 28, v[2:3]
+; VI-NEXT:    v_bfe_i32 v4, v1, 28, 1
+; VI-NEXT:    v_and_b32_e32 v4, v4, v5
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v4
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 29, v[2:3]
+; VI-NEXT:    v_bfe_i32 v4, v1, 29, 1
+; VI-NEXT:    v_and_b32_e32 v4, v4, v5
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v4
+; VI-NEXT:    v_lshlrev_b64 v[4:5], 30, v[2:3]
+; VI-NEXT:    v_bfe_i32 v4, v1, 30, 1
+; VI-NEXT:    v_lshlrev_b64 v[2:3], 31, v[2:3]
+; VI-NEXT:    v_and_b32_e32 v4, v4, v5
+; VI-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v4
+; VI-NEXT:    v_and_b32_e32 v1, v1, v3
+; VI-NEXT:    v_xor_b32_e32 v0, v0, v1
 ; VI-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; VI-NEXT:    s_endpgm
 ;

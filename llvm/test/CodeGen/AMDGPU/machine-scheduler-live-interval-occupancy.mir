@@ -1,0 +1,84 @@
+# NOTE: Do not autogenerate. Generated MIR checks don't assert machine function info.
+# REQUIRES: asserts
+# RUN: llc -mtriple=amdgpu9.50 -passes=machine-scheduler -amdgpu-sched-strategy=coexec %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.50 -passes=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -filetype=null %s 2>&1 | FileCheck %s --check-prefix=TRACE
+
+# The ILP initial stage schedules the loop to 138 VGPRs, which costs the
+# fourth wave. Live-interval rescheduling brings it back to 124, so the
+# recorded occupancy has to recover with the pressure rather than stay at
+# the low point of the pipeline. The rematerialization stage finds nothing
+# to do here, so it can't be what corrects the record.
+# CHECK-LABEL: name: live_interval_recovers_wave
+# CHECK: occupancy: 4
+# TRACE: Pressure after scheduling: VGPRs: 138
+# TRACE: Occupancy before scheduling: 4, after 3.
+# TRACE: Starting scheduling stage: Live Interval RP Reschedule
+# TRACE: Pressure after scheduling: VGPRs: 124
+# TRACE: Occupancy raised for the function to 4 by the combined pressure.
+
+--- |
+  define amdgpu_kernel void @live_interval_recovers_wave() #0 { ret void }
+  attributes #0 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="3,8" "amdgpu-agpr-alloc"="16" }
+...
+---
+name: live_interval_recovers_wave
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body: |
+  bb.0:
+    successors: %bb.1(0x80000000)
+    %ptr:vreg_64_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit-def %b0:vgpr_32, implicit-def %b1:vgpr_32, implicit-def %b2:vgpr_32, implicit-def %b3:vgpr_32, implicit-def %b4:vgpr_32, implicit-def %b5:vgpr_32, implicit-def %b6:vgpr_32, implicit-def %b7:vgpr_32, implicit-def %b8:vgpr_32, implicit-def %b9:vgpr_32, implicit-def %b10:vgpr_32, implicit-def %b11:vgpr_32, implicit-def %b12:vgpr_32, implicit-def %b13:vgpr_32, implicit-def %b14:vgpr_32, implicit-def %b15:vgpr_32, implicit-def %b16:vgpr_32, implicit-def %b17:vgpr_32, implicit-def %b18:vgpr_32, implicit-def %b19:vgpr_32, implicit-def %b20:vgpr_32, implicit-def %b21:vgpr_32, implicit-def %b22:vgpr_32, implicit-def %b23:vgpr_32, implicit-def %b24:vgpr_32, implicit-def %b25:vgpr_32, implicit-def %b26:vgpr_32, implicit-def %b27:vgpr_32, implicit-def %b28:vgpr_32, implicit-def %b29:vgpr_32, implicit-def %b30:vgpr_32, implicit-def %b31:vgpr_32, implicit-def %b32:vgpr_32, implicit-def %b33:vgpr_32, implicit-def %b34:vgpr_32, implicit-def %b35:vgpr_32, implicit-def %b36:vgpr_32, implicit-def %b37:vgpr_32, implicit-def %b38:vgpr_32, implicit-def %b39:vgpr_32, implicit-def %b40:vgpr_32, implicit-def %b41:vgpr_32, implicit-def %b42:vgpr_32, implicit-def %b43:vgpr_32, implicit-def %b44:vgpr_32, implicit-def %b45:vgpr_32, implicit-def %b46:vgpr_32, implicit-def %b47:vgpr_32, implicit-def %b48:vgpr_32, implicit-def %b49:vgpr_32, implicit-def %b50:vgpr_32, implicit-def %b51:vgpr_32, implicit-def %b52:vgpr_32, implicit-def %b53:vgpr_32, implicit-def %b54:vgpr_32, implicit-def %b55:vgpr_32, implicit-def %b56:vgpr_32, implicit-def %b57:vgpr_32, implicit-def %b58:vgpr_32, implicit-def %b59:vgpr_32, implicit-def %b60:vgpr_32, implicit-def %b61:vgpr_32, implicit-def %b62:vgpr_32, implicit-def %b63:vgpr_32, implicit-def %b64:vgpr_32, implicit-def %b65:vgpr_32, implicit-def %b66:vgpr_32, implicit-def %b67:vgpr_32, implicit-def %b68:vgpr_32, implicit-def %b69:vgpr_32, implicit-def %b70:vgpr_32, implicit-def %b71:vgpr_32
+    %cinit:vreg_512_align2 = IMPLICIT_DEF
+    S_NOP 0
+    S_BRANCH %bb.1
+  bb.1:
+    successors: %bb.1(0x40000000), %bb.2(0x40000000)
+    %c0_0:vreg_512_align2 = PHI %cinit, %bb.0, %cnext, %bb.1
+    %l0:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 0, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u0:vgpr_32 = V_ADD_U32_e32 %l0.sub0, %l0.sub1, implicit $exec
+    %l1:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 16, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u1:vgpr_32 = V_ADD_U32_e32 %l1.sub0, %l1.sub1, implicit $exec
+    %l2:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 32, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u2:vgpr_32 = V_ADD_U32_e32 %l2.sub0, %l2.sub1, implicit $exec
+    %l3:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 48, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u3:vgpr_32 = V_ADD_U32_e32 %l3.sub0, %l3.sub1, implicit $exec
+    %l4:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 64, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u4:vgpr_32 = V_ADD_U32_e32 %l4.sub0, %l4.sub1, implicit $exec
+    %l5:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 80, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u5:vgpr_32 = V_ADD_U32_e32 %l5.sub0, %l5.sub1, implicit $exec
+    %l6:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 96, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u6:vgpr_32 = V_ADD_U32_e32 %l6.sub0, %l6.sub1, implicit $exec
+    %l7:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 112, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u7:vgpr_32 = V_ADD_U32_e32 %l7.sub0, %l7.sub1, implicit $exec
+    %l8:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 128, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u8:vgpr_32 = V_ADD_U32_e32 %l8.sub0, %l8.sub1, implicit $exec
+    %l9:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 144, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u9:vgpr_32 = V_ADD_U32_e32 %l9.sub0, %l9.sub1, implicit $exec
+    %l10:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 160, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u10:vgpr_32 = V_ADD_U32_e32 %l10.sub0, %l10.sub1, implicit $exec
+    %l11:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 176, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u11:vgpr_32 = V_ADD_U32_e32 %l11.sub0, %l11.sub1, implicit $exec
+    %l12:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 192, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u12:vgpr_32 = V_ADD_U32_e32 %l12.sub0, %l12.sub1, implicit $exec
+    %l13:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 208, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u13:vgpr_32 = V_ADD_U32_e32 %l13.sub0, %l13.sub1, implicit $exec
+    %l14:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 224, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u14:vgpr_32 = V_ADD_U32_e32 %l14.sub0, %l14.sub1, implicit $exec
+    %l15:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 240, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u15:vgpr_32 = V_ADD_U32_e32 %l15.sub0, %l15.sub1, implicit $exec
+    %c0_1:vreg_512_align2 = IMPLICIT_DEF
+    KILL %c0_0
+    %c0_2:vreg_512_align2 = IMPLICIT_DEF
+    KILL %c0_1
+    %cnext:vreg_512_align2 = IMPLICIT_DEF
+    KILL %c0_2
+    S_NOP 0, implicit %u0, implicit %u1, implicit %u2, implicit %u3, implicit %u4, implicit %u5, implicit %u6, implicit %u7, implicit %u8, implicit %u9, implicit %u10, implicit %u11, implicit %u12, implicit %u13, implicit %u14, implicit %u15
+    S_CBRANCH_SCC1 %bb.1, implicit undef $scc
+    S_BRANCH %bb.2
+  bb.2:
+    S_NOP 0, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5, implicit %b6, implicit %b7, implicit %b8, implicit %b9, implicit %b10, implicit %b11, implicit %b12, implicit %b13, implicit %b14, implicit %b15, implicit %b16, implicit %b17, implicit %b18, implicit %b19, implicit %b20, implicit %b21, implicit %b22, implicit %b23, implicit %b24, implicit %b25, implicit %b26, implicit %b27, implicit %b28, implicit %b29, implicit %b30, implicit %b31, implicit %b32, implicit %b33, implicit %b34, implicit %b35, implicit %b36, implicit %b37, implicit %b38, implicit %b39, implicit %b40, implicit %b41, implicit %b42, implicit %b43, implicit %b44, implicit %b45, implicit %b46, implicit %b47, implicit %b48, implicit %b49, implicit %b50, implicit %b51, implicit %b52, implicit %b53, implicit %b54, implicit %b55, implicit %b56, implicit %b57, implicit %b58, implicit %b59, implicit %b60, implicit %b61, implicit %b62, implicit %b63, implicit %b64, implicit %b65, implicit %b66, implicit %b67, implicit %b68, implicit %b69, implicit %b70, implicit %b71, implicit %cnext
+    S_NOP 0
+    S_ENDPGM 0
+...

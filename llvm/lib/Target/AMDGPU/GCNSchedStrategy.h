@@ -308,6 +308,11 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
 
   SIMachineFunctionInfo &MFI;
 
+  // One pressure model for the whole scheduler. Its register limits and
+  // whole-wave pool don't change while the stages run, and the stages fold
+  // the pressure cache once per region.
+  GCNFunctionPressure FunctionPressure;
+
   // Cap using the final static LDS size, which can include allocations made
   // during instruction selection after MFI computed the max waves per EU.
   const unsigned MaxOccupancy;
@@ -317,6 +322,13 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
 
   // Minimal real occupancy recorder for the function.
   unsigned MinOccupancy;
+
+  // The highest occupancy any stage has targeted, starting with the
+  // initial target after relaxed occupancy applies. A stage that removes
+  // the pressure that lowered MinOccupancy can recover the target up to
+  // here, but it can't undo a deliberately relaxed target or invent a
+  // wave no stage chased.
+  unsigned HighestTargetOccupancy;
 
   // Vector of regions recorder for later rescheduling
   SmallVector<RegionBoundaries, 32> Regions;
@@ -331,10 +343,21 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   // Regions that have IGLP instructions (SCHED_GROUP_BARRIER or IGLP_OPT).
   BitVector RegionsWithIGLPInstrs;
 
+  // Regions in blocks reachable from the entry block. The scheduler still
+  // accepts and schedules unreachable blocks, but their pressure can't
+  // limit the occupancy of code that runs, so combined-pressure decisions
+  // leave them out.
+  BitVector ReachableRegions;
+
   // Region live-in cache.
   SmallVector<GCNRPTracker::LiveRegSet, 32> LiveIns;
 
-  // Region pressure cache.
+  // Region pressure cache. The initial stage fills this in a block at a
+  // time, including regions it doesn't schedule, and every later change to
+  // a region's registers or schedule updates the entry it touches. It is
+  // therefore current for all regions once the initial stage ends, which is
+  // what lets a stage reason about the whole function rather than only about
+  // the regions it happened to reschedule.
   SmallVector<GCNRegPressure, 32> Pressure;
 
   // Temporary basic block live-in cache.
@@ -369,6 +392,23 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   void computeBlockPressure(unsigned RegionIdx, const MachineBasicBlock *MBB);
 
   unsigned getMaxOccupancy() const { return MaxOccupancy; }
+
+  /// \returns the occupancy that the pressure of the first \p NumRegions
+  /// regions allows; see GCNFunctionPressure::getOccupancy(). Taking a prefix
+  /// is how the initial stage leaves out regions it hasn't scheduled yet.
+  unsigned computeFunctionOccupancy(unsigned NumRegions) const;
+
+  unsigned computeFunctionOccupancy() const;
+
+  /// Reconciles MinOccupancy and the recorded occupancy with what the
+  /// first \p NumRegions regions allow. MinOccupancy rises no further
+  /// than HighestTargetOccupancy, so a stage can recover a wave it
+  /// removed the pressure for without undoing a relaxed target. The
+  /// recorded value can still sit above MinOccupancy under relaxed
+  /// occupancy, so the two are updated separately.
+  void updateOccupancyFromPressure(unsigned NumRegions);
+
+  void updateOccupancyFromPressure();
 
   /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy,
   /// clamped to getMaxOccupancy().
@@ -421,6 +461,27 @@ protected:
 
   GCNSchedStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG);
 
+  bool isInitialScheduleStage() const;
+
+  /// Whether this stage chases a provisional occupancy target that several
+  /// regions may have to move for. The combined pressure can't judge such a
+  /// stage a region at a time, because the first region to improve still
+  /// leaves the others holding the old peaks, so checkScheduling keeps using
+  /// the region's own occupancy and the stage validates the folded result
+  /// when it finalizes.
+  virtual bool isOccupancyTrialStage() const { return false; }
+
+  /// The combined occupancy a trial stage must not drop below while it is
+  /// running, if it has one.
+  virtual std::optional<unsigned> getFunctionOccupancyFloor() const {
+    return std::nullopt;
+  }
+
+  /// \returns the combined occupancy with \p Current as the current
+  /// region's pressure, leaving it in the cache. The initial stage folds
+  /// only the regions it has already decided.
+  unsigned computeFunctionOccupancy(const GCNRegPressure &Current);
+
 public:
   // Initialize state for a scheduling stage. Returns false if the current stage
   // should be skipped.
@@ -449,8 +510,12 @@ public:
                                   DenseMap<unsigned, unsigned> &ReadyCycles,
                                   const TargetSchedModel &SM);
 
-  // Returns true if scheduling should be reverted.
-  virtual bool shouldRevertScheduling(unsigned WavesAfter);
+  // Returns true if scheduling should be reverted. WavesAfter is the
+  // function's occupancy outside a trial; RegionWavesAfter is always
+  // this region's own, which the spill checks need because the combined
+  // model clamps pressure past the allocatable counts.
+  virtual bool shouldRevertScheduling(unsigned WavesAfter,
+                                      unsigned RegionWavesAfter);
 
   // Returns true if current region has known excess pressure.
   bool isRegionWithExcessRP() const {
@@ -461,7 +526,7 @@ public:
   unsigned getRegionIdx() { return RegionIdx; }
 
   // Returns true if the new schedule may result in more spilling.
-  bool mayCauseSpilling(unsigned WavesAfter);
+  bool mayCauseSpilling(unsigned RegionWavesAfter);
 
   // Returns true if the new schedule has a better latency metric than the old
   // one.
@@ -471,7 +536,7 @@ public:
   // neither pressure is less than the other and the new schedule reduces
   // latency. For the initial stages, whose old schedule is the input order,
   // which was never selected for latency.
-  bool shouldRevertInitialSchedule(unsigned WavesAfter);
+  bool shouldRevertInitialSchedule(unsigned RegionWavesAfter);
 
   /// Sets the schedule of region \p RegionIdx to \p MIOrder. The MIs in \p
   /// MIOrder must be exactly the same as the ones currently existing inside the
@@ -486,7 +551,8 @@ public:
 
 class OccInitialScheduleStage : public GCNSchedStage {
 public:
-  bool shouldRevertScheduling(unsigned WavesAfter) override;
+  bool shouldRevertScheduling(unsigned WavesAfter,
+                              unsigned RegionWavesAfter) override;
 
   OccInitialScheduleStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : GCNSchedStage(StageID, DAG) {}
@@ -500,6 +566,17 @@ private:
   unsigned TempTargetOccupancy;
   // Track whether any region was scheduled by this stage.
   bool IsAnyRegionScheduled;
+  // Regions worth rescheduling: the ones with excess pressure, plus the
+  // ones whose pressure could keep the function from the temporary target.
+  BitVector CandidateRegions;
+
+  bool isOccupancyTrialStage() const override { return true; }
+
+  std::optional<unsigned> getFunctionOccupancyFloor() const override {
+    return InitialOccupancy;
+  }
+
+  void computeCandidateRegions();
 
 public:
   bool initGCNSchedStage() override;
@@ -508,7 +585,8 @@ public:
 
   bool initGCNRegion() override;
 
-  bool shouldRevertScheduling(unsigned WavesAfter) override;
+  bool shouldRevertScheduling(unsigned WavesAfter,
+                              unsigned RegionWavesAfter) override;
 
   UnclusteredHighRPStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : GCNSchedStage(StageID, DAG) {}
@@ -523,7 +601,8 @@ public:
 
   bool initGCNRegion() override;
 
-  bool shouldRevertScheduling(unsigned WavesAfter) override;
+  bool shouldRevertScheduling(unsigned WavesAfter,
+                              unsigned RegionWavesAfter) override;
 
   ClusteredLowOccStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : GCNSchedStage(StageID, DAG) {}
@@ -551,10 +630,6 @@ private:
   /// After successful stage initialization, indicates which regions should be
   /// rescheduled.
   BitVector RescheduleRegions;
-  /// Regions in blocks reachable from the entry block. The scheduler still
-  /// accepts and schedules unreachable blocks, but their pressure can't
-  /// limit the occupancy of code that runs.
-  BitVector ReachableRegions;
   /// Whether the rematerializations reduced SGPR pressure above the
   /// numbered-register limit. finalizeGCNSchedStage() uses it when only
   /// the combined ranges missed the target.
@@ -584,9 +659,7 @@ private:
   /// Returns the occupancy the stage is trying to achieve.
   unsigned getStageTargetOccupancy() const;
 
-  /// Returns the occupancy that the register pressure of the reachable
-  /// regions allows, capped by GCNScheduleDAGMILive::getMaxOccupancy().
-  unsigned computeFunctionOccupancy() const;
+  bool isOccupancyTrialStage() const override { return true; }
 
   /// Returns the SGPR pressure of the reachable regions above the
   /// numbered-register limit, summed over regions so that reducing
@@ -608,7 +681,8 @@ public:
 
   void finalizeGCNRegion() override;
 
-  bool shouldRevertScheduling(unsigned WavesAfter) override;
+  bool shouldRevertScheduling(unsigned WavesAfter,
+                              unsigned RegionWavesAfter) override;
 
   PreRARematStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : GCNSchedStage(StageID, DAG) {}
@@ -616,7 +690,8 @@ public:
 
 class ILPInitialScheduleStage : public GCNSchedStage {
 public:
-  bool shouldRevertScheduling(unsigned WavesAfter) override;
+  bool shouldRevertScheduling(unsigned WavesAfter,
+                              unsigned RegionWavesAfter) override;
 
   ILPInitialScheduleStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : GCNSchedStage(StageID, DAG) {}
@@ -624,7 +699,8 @@ public:
 
 class MemoryClauseInitialScheduleStage : public GCNSchedStage {
 public:
-  bool shouldRevertScheduling(unsigned WavesAfter) override;
+  bool shouldRevertScheduling(unsigned WavesAfter,
+                              unsigned RegionWavesAfter) override;
 
   MemoryClauseInitialScheduleStage(GCNSchedStageID StageID,
                                    GCNScheduleDAGMILive &DAG)

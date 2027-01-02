@@ -276,10 +276,27 @@ class GCNFunctionPressure {
   unsigned MaxArchVGPRs;
   unsigned MaxAGPRs;
   unsigned MaxSGPRs;
+  bool BankAVGPRs;
   mutable std::optional<unsigned> NumWWMRegs;
 
-  void fitToBanks(unsigned &ArchVGPRs, unsigned &AGPRs) const;
-  unsigned getMaxSGPRSpillLanes(unsigned SGPRPeak) const;
+  void fitToBanks(unsigned &ArchVGPRs, unsigned &AGPRs) const {
+    // Greedy RA split-spills a peak that doesn't fit its bank into the AV
+    // superclass, so move the excess where the other bank has room and spill
+    // only what fits nowhere. Pressure no longer knows the register classes,
+    // so this also moves tuple widths that have no AV superclass; those
+    // ranges can't actually change banks, and the estimate runs low for them.
+    if (ArchVGPRs > MaxArchVGPRs && AGPRs < MaxAGPRs) {
+      unsigned Transfer = std::min(ArchVGPRs - MaxArchVGPRs, MaxAGPRs - AGPRs);
+      ArchVGPRs -= Transfer;
+      AGPRs += Transfer;
+    } else if (AGPRs > MaxAGPRs && ArchVGPRs < MaxArchVGPRs) {
+      unsigned Transfer = std::min(AGPRs - MaxAGPRs, MaxArchVGPRs - ArchVGPRs);
+      AGPRs -= Transfer;
+      ArchVGPRs += Transfer;
+    }
+    ArchVGPRs = std::min(ArchVGPRs, MaxArchVGPRs);
+    AGPRs = std::min(AGPRs, MaxAGPRs);
+  }
 
 public:
   explicit GCNFunctionPressure(const MachineFunction &MF);
@@ -291,11 +308,36 @@ public:
 
   /// \returns one region's vector pressure with flexible registers banked
   /// and rigid excess moved or spilled, the way getOccupancy() folds it.
-  BankedPressure getBankedPressure(const GCNRegPressure &RP) const;
+  BankedPressure getBankedPressure(const GCNRegPressure &RP) const {
+    // With `-amdgpu-avgpr-banking=0` the rest of the scheduler charges every
+    // AVGPR to ArchVGPRs, so only rigid excess may move here.
+    // Most regions have no flexible registers and fit both banks, and the
+    // stages fold the whole cache once per region.
+    if (!RP.getAVGPRNum() &&
+        RP.getNumRegs(GCNRegPressure::VGPR) <= MaxArchVGPRs &&
+        RP.getAGPRNum() <= MaxAGPRs)
+      return {RP.getNumRegs(GCNRegPressure::VGPR), RP.getAGPRNum()};
+    unsigned ArchVGPRs, AGPRs;
+    if (BankAVGPRs) {
+      std::tie(ArchVGPRs, AGPRs) = RP.getBankedVGPRNum(MaxArchVGPRs, MaxAGPRs);
+      fitToBanks(ArchVGPRs, AGPRs);
+    } else {
+      ArchVGPRs = RP.getNumRegs(GCNRegPressure::VGPR);
+      AGPRs = RP.getAGPRNum();
+      fitToBanks(ArchVGPRs, AGPRs);
+      ArchVGPRs = std::min(MaxArchVGPRs, ArchVGPRs + RP.getAVGPRNum());
+    }
+    return {ArchVGPRs, AGPRs};
+  }
 
   /// \returns the VGPR lanes spilled SGPRs need for an SGPR peak of
   /// \p SGPRPeak, as far as the whole-wave pool allows.
   unsigned getSGPRSpillLanes(unsigned SGPRPeak) const;
+
+  /// \returns the lanes an SGPR peak could need before the whole-wave pool
+  /// limits them, without asking about the pool. A selection heuristic that
+  /// may over-select should use this rather than rebuild the pool.
+  unsigned getMaxSGPRSpillLanes(unsigned SGPRPeak) const;
 
   unsigned getMaxSGPRs() const { return MaxSGPRs; }
 
@@ -304,12 +346,6 @@ public:
   unsigned getOccupancy(ArrayRef<GCNRegPressure> RegionPressures,
                         unsigned MaxOccupancy) const;
 };
-
-/// \returns GCNFunctionPressure(MF).getOccupancy(RegionPressures,
-/// MaxOccupancy), for a caller that folds only once.
-unsigned getFunctionOccupancy(const MachineFunction &MF,
-                              ArrayRef<GCNRegPressure> RegionPressures,
-                              unsigned MaxOccupancy);
 
 ////////////////////////////////////////////////////////////////////////////////
 // GCNRPTarget

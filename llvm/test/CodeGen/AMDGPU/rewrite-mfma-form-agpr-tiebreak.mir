@@ -30,6 +30,13 @@ body: |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   %p0:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %q0:areg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %q1:areg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initc0:areg_256_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initc1:areg_256_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initc2:areg_256_align2 = IMPLICIT_DEF
@@ -41,13 +48,6 @@ body: |
   ; CHECK-NEXT:   %initc8:areg_256_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initc9:vreg_256_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initc10:vreg_256_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p0:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %q0:areg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %q1:areg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   SCHED_BARRIER 0
   ; CHECK-NEXT:   S_BRANCH %bb.1
@@ -157,6 +157,14 @@ body: |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   %p0:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %q0:areg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %q1:areg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initf0:areg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initf1:areg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initf2:areg_128_align2 = IMPLICIT_DEF
@@ -169,14 +177,6 @@ body: |
   ; CHECK-NEXT:   %initg3:vreg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initg4:vreg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initg5:vreg_128_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p0:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %q0:areg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %q1:areg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   SCHED_BARRIER 0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}

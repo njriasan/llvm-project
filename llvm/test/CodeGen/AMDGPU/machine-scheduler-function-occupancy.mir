@@ -1,0 +1,300 @@
+# NOTE: Do not autogenerate. Generated MIR checks don't assert machine function info.
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler %s -o - | FileCheck %s --check-prefixes=CHECK,DEFAULT
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=max-ilp %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=max-memory-clause %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.50 -passes=machine-scheduler -amdgpu-sched-strategy=coexec %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.08 -passes=machine-scheduler %s -o - | FileCheck %s --check-prefix=NONUNIFIED
+
+# The staged scheduler has to price ArchVGPR and AGPR peaks that live in
+# different regions together, because the allocator fixes one range of each
+# kind for the whole function. Most of these cases use the strategies that
+# have no rematerialization stage, or pressure that rematerialization can't
+# change, so a correct number at the end can't be rematerialization papering
+# over the earlier stages. The strategies share the occupancy checks;
+# DEFAULT adds the clustered stage's load order.
+
+--- |
+  define amdgpu_kernel void @early_exit_combined_peaks() #0 { ret void }
+  define amdgpu_kernel void @peaks_without_waves_attribute() #1 { ret void }
+  define amdgpu_kernel void @single_instruction_region_peak() #0 { ret void }
+  define amdgpu_kernel void @peaks_across_debug_only_block() #0 { ret void }
+  define amdgpu_kernel void @register_limit_spills_to_allocatable() #2 { ret void }
+  define amdgpu_kernel void @avgpr_overflow_uses_other_bank() #3 { ret void }
+  define amdgpu_kernel void @asymmetric_banks() #1 { ret void }
+  define amdgpu_kernel void @clustered_stage_relaxes_loads() #0 { ret void }
+
+  attributes #0 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,4" }
+  attributes #1 = { "amdgpu-flat-work-group-size"="1,256" }
+  attributes #2 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-vgpr"="32" }
+  attributes #3 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="2,4" }
+...
+
+# 112 VGPRs and 112 AGPRs are each inside the 4-wave critical limits, so
+# checkScheduling used to take its early exit without computing an occupancy
+# at all. Together they need 224 registers of one file.
+# CHECK-LABEL: name: early_exit_combined_peaks
+# CHECK: occupancy: 2
+---
+name:            early_exit_combined_peaks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Without a waves-per-EU attribute the scheduler starts at the hardware
+# maximum and has to lower it on its own. Each 128-register region allows 4
+# waves; the pair allows 2.
+# CHECK-LABEL: name: peaks_without_waves_attribute
+# CHECK: occupancy: 2
+---
+name:            peaks_without_waves_attribute
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# The AGPR peak is in blocks with one instruction each, which no stage
+# schedules. Their pressure was still measured with their blocks, so the
+# fold has to include it.
+# CHECK-LABEL: name: single_instruction_region_peak
+# CHECK: occupancy: 2
+---
+name:            single_instruction_region_peak
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+
+  bb.2:
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# The middle block holds only scheduling boundaries and a debug
+# instruction, so it contributes no region of its own. The peaks on either
+# side of it still add up.
+# CHECK-LABEL: name: peaks_across_debug_only_block
+# CHECK: occupancy: 2
+---
+name:            peaks_across_debug_only_block
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6
+    S_NOP 0
+
+  bb.1:
+    S_SETREG_IMM32_B32 0, 1, implicit-def $mode, implicit $mode
+    DBG_VALUE
+    S_SETREG_IMM32_B32 0, 1, implicit-def $mode, implicit $mode
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# "amdgpu-num-vgpr"="32" leaves 32 allocatable registers in each bank.
+# 128 VGPRs and 128 AGPRs spill down to that and really do run at 8 waves;
+# a per-region occupancy of the raw pressure claims 4, and there is nothing
+# to rematerialize that could put it right at the end.
+# CHECK-LABEL: name: register_limit_spills_to_allocatable
+# CHECK: occupancy: 8
+# NONUNIFIED-LABEL: name: register_limit_spills_to_allocatable
+# NONUNIFIED: occupancy: 8
+---
+name:            register_limit_spills_to_allocatable
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# At least 2 waves leaves 128 registers in each bank, so 64 of the 192
+# flexible registers have to use the AGPR bank, inside the range the rigid
+# 128 AGPRs elsewhere already need. Charging every flexible register to
+# ArchVGPRs would count that range twice. The same banking is why the
+# non-unified answer isn't the 1 wave the raw ArchVGPR peak suggests.
+# CHECK-LABEL: name: avgpr_overflow_uses_other_bank
+# CHECK: occupancy: 2
+# NONUNIFIED-LABEL: name: avgpr_overflow_uses_other_bank
+# NONUNIFIED: occupancy: 2
+---
+name:            avgpr_overflow_uses_other_bank
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:av_512, implicit-def %v1:av_512, implicit-def %v2:av_512, implicit-def %v3:av_512, implicit-def %v4:av_512, implicit-def %v5:av_512, implicit-def %v6:av_512, implicit-def %v7:av_512, implicit-def %v8:av_512, implicit-def %v9:av_512, implicit-def %v10:av_512, implicit-def %v11:av_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9, implicit %v10, implicit %v11
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Without a unified file there is nothing to add up: the larger bank
+# decides. 16 VGPRs plus 112 AGPRs fill a 4-wave unified budget exactly,
+# while 112 AGPRs alone allow only 2 waves on gfx908.
+# CHECK-LABEL: name: asymmetric_banks
+# CHECK: occupancy: 4
+# NONUNIFIED-LABEL: name: asymmetric_banks
+# NONUNIFIED: occupancy: 2
+---
+name:            asymmetric_banks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512
+    S_NOP 0, implicit %v0
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# A stage decision, not just a final number. The load region and the
+# 128 AGPRs in bb.2 each fit 4 waves, so the scheduler used to leave the
+# loads spread out and never run the clustered low-occupancy stage. The
+# combined pressure is 2 waves, which is room the clustered stage can spend:
+# every load now issues before the first use.
+# CHECK-LABEL: name: clustered_stage_relaxes_loads
+# CHECK: occupancy: 2
+# DEFAULT: %l23:vreg_128_align2 = GLOBAL_LOAD_DWORDX4
+# DEFAULT: %u0:vgpr_32 = V_ADD_U32_e32
+---
+name:            clustered_stage_relaxes_loads
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    %ptr:vreg_64_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit-def %b0:vreg_512, implicit-def %b1:vreg_512, implicit-def %b2:vreg_512, implicit-def %b3:vreg_512
+
+  bb.1:
+    %l0:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 0, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u0:vgpr_32 = V_ADD_U32_e32 %l0.sub0, %l0.sub1, implicit $exec
+    %l1:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 16, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u1:vgpr_32 = V_ADD_U32_e32 %l1.sub0, %l1.sub1, implicit $exec
+    %l2:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 32, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u2:vgpr_32 = V_ADD_U32_e32 %l2.sub0, %l2.sub1, implicit $exec
+    %l3:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 48, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u3:vgpr_32 = V_ADD_U32_e32 %l3.sub0, %l3.sub1, implicit $exec
+    %l4:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 64, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u4:vgpr_32 = V_ADD_U32_e32 %l4.sub0, %l4.sub1, implicit $exec
+    %l5:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 80, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u5:vgpr_32 = V_ADD_U32_e32 %l5.sub0, %l5.sub1, implicit $exec
+    %l6:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 96, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u6:vgpr_32 = V_ADD_U32_e32 %l6.sub0, %l6.sub1, implicit $exec
+    %l7:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 112, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u7:vgpr_32 = V_ADD_U32_e32 %l7.sub0, %l7.sub1, implicit $exec
+    %l8:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 128, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u8:vgpr_32 = V_ADD_U32_e32 %l8.sub0, %l8.sub1, implicit $exec
+    %l9:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 144, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u9:vgpr_32 = V_ADD_U32_e32 %l9.sub0, %l9.sub1, implicit $exec
+    %l10:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 160, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u10:vgpr_32 = V_ADD_U32_e32 %l10.sub0, %l10.sub1, implicit $exec
+    %l11:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 176, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u11:vgpr_32 = V_ADD_U32_e32 %l11.sub0, %l11.sub1, implicit $exec
+    %l12:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 192, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u12:vgpr_32 = V_ADD_U32_e32 %l12.sub0, %l12.sub1, implicit $exec
+    %l13:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 208, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u13:vgpr_32 = V_ADD_U32_e32 %l13.sub0, %l13.sub1, implicit $exec
+    %l14:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 224, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u14:vgpr_32 = V_ADD_U32_e32 %l14.sub0, %l14.sub1, implicit $exec
+    %l15:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 240, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u15:vgpr_32 = V_ADD_U32_e32 %l15.sub0, %l15.sub1, implicit $exec
+    %l16:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 256, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u16:vgpr_32 = V_ADD_U32_e32 %l16.sub0, %l16.sub1, implicit $exec
+    %l17:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 272, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u17:vgpr_32 = V_ADD_U32_e32 %l17.sub0, %l17.sub1, implicit $exec
+    %l18:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 288, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u18:vgpr_32 = V_ADD_U32_e32 %l18.sub0, %l18.sub1, implicit $exec
+    %l19:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 304, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u19:vgpr_32 = V_ADD_U32_e32 %l19.sub0, %l19.sub1, implicit $exec
+    %l20:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 320, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u20:vgpr_32 = V_ADD_U32_e32 %l20.sub0, %l20.sub1, implicit $exec
+    %l21:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 336, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u21:vgpr_32 = V_ADD_U32_e32 %l21.sub0, %l21.sub1, implicit $exec
+    %l22:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 352, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u22:vgpr_32 = V_ADD_U32_e32 %l22.sub0, %l22.sub1, implicit $exec
+    %l23:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 368, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u23:vgpr_32 = V_ADD_U32_e32 %l23.sub0, %l23.sub1, implicit $exec
+    S_NOP 0, implicit %u0, implicit %u1, implicit %u2, implicit %u3, implicit %u4, implicit %u5, implicit %u6, implicit %u7, implicit %u8, implicit %u9, implicit %u10, implicit %u11, implicit %u12, implicit %u13, implicit %u14, implicit %u15, implicit %u16, implicit %u17, implicit %u18, implicit %u19, implicit %u20, implicit %u21, implicit %u22, implicit %u23, implicit %b0, implicit %b1, implicit %b2, implicit %b3
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+

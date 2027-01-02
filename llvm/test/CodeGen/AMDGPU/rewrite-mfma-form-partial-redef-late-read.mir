@@ -29,14 +29,14 @@ body: |
   ; CHECK-NEXT:   %mfma:vreg_128_align2 = COPY [[V_MFMA_F32_16X16X4F32_e64_]]
   ; CHECK-NEXT:   GLOBAL_STORE_DWORD %ptr, %mfma.sub1, 0, 0, implicit $exec
   ; CHECK-NEXT:   %val:vgpr_32 = GLOBAL_LOAD_DWORD %ptr, 0, 0, implicit $exec
-  ; CHECK-NEXT:   %mfma.sub2:vreg_128_align2 = COPY %val
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:areg_128_align2 = COPY %mfma
   ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %mfma.sub2:vreg_128_align2 = COPY %val
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:areg_128_align2 = COPY %mfma
   ; CHECK-NEXT:   %p7:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p8:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   S_BRANCH %bb.1

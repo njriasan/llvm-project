@@ -1146,103 +1146,103 @@ define <3 x double> @v_exp2_v3f64(<3 x double> %in) #0 {
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-SDAG-NEXT:    v_rndne_f64_e32 v[6:7], v[0:1]
 ; VI-SDAG-NEXT:    v_rndne_f64_e32 v[8:9], v[2:3]
+; VI-SDAG-NEXT:    v_rndne_f64_e32 v[10:11], v[4:5]
 ; VI-SDAG-NEXT:    s_mov_b32 s4, 0x3b39803f
 ; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3c7abc9e
-; VI-SDAG-NEXT:    v_rndne_f64_e32 v[16:17], v[4:5]
-; VI-SDAG-NEXT:    s_mov_b32 s6, 0xfefa39ef
-; VI-SDAG-NEXT:    s_mov_b32 s7, 0x3fe62e42
+; VI-SDAG-NEXT:    s_mov_b32 s6, 0xfca7ab0c
+; VI-SDAG-NEXT:    s_mov_b32 s7, 0x3e928af3
 ; VI-SDAG-NEXT:    s_mov_b32 s8, 0x6a5dcb37
-; VI-SDAG-NEXT:    v_add_f64 v[10:11], v[0:1], -v[6:7]
-; VI-SDAG-NEXT:    v_add_f64 v[12:13], v[2:3], -v[8:9]
+; VI-SDAG-NEXT:    v_add_f64 v[12:13], v[0:1], -v[6:7]
+; VI-SDAG-NEXT:    v_add_f64 v[14:15], v[2:3], -v[8:9]
+; VI-SDAG-NEXT:    v_add_f64 v[16:17], v[4:5], -v[10:11]
 ; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3e5ade15
-; VI-SDAG-NEXT:    s_mov_b32 s10, 0x623fde64
-; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3ec71dee
-; VI-SDAG-NEXT:    s_mov_b32 s12, 0x1852b7b0
-; VI-SDAG-NEXT:    s_mov_b32 s13, 0x3f56c16c
-; VI-SDAG-NEXT:    s_mov_b32 s14, 0x11122322
-; VI-SDAG-NEXT:    v_mul_f64 v[14:15], v[10:11], s[4:5]
-; VI-SDAG-NEXT:    v_mul_f64 v[18:19], v[12:13], s[4:5]
-; VI-SDAG-NEXT:    s_mov_b32 s15, 0x3f811111
-; VI-SDAG-NEXT:    s_mov_b32 s16, 0x555502a1
-; VI-SDAG-NEXT:    s_mov_b32 s17, 0x3fa55555
-; VI-SDAG-NEXT:    s_mov_b32 s18, 0x55555511
-; VI-SDAG-NEXT:    s_mov_b32 s19, 0x3fc55555
-; VI-SDAG-NEXT:    s_mov_b32 s20, 11
-; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[10:11], s[6:7], v[14:15]
-; VI-SDAG-NEXT:    v_add_f64 v[14:15], v[4:5], -v[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], s[6:7], v[18:19]
-; VI-SDAG-NEXT:    s_mov_b32 s21, 0x3fe00000
-; VI-SDAG-NEXT:    v_mul_f64 v[18:19], v[14:15], s[4:5]
-; VI-SDAG-NEXT:    s_mov_b32 s4, 0xfca7ab0c
-; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3e928af3
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[14:15], s[6:7], v[18:19]
-; VI-SDAG-NEXT:    v_mov_b32_e32 v19, s5
-; VI-SDAG-NEXT:    v_mov_b32_e32 v18, s4
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], s[8:9], v[18:19]
-; VI-SDAG-NEXT:    s_mov_b32 s4, 0x7c89e6b0
-; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3efa0199
-; VI-SDAG-NEXT:    s_mov_b32 s6, 0x14761f6e
-; VI-SDAG-NEXT:    s_mov_b32 s7, 0x3f2a01a0
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[4:5]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[6:7]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[12:13]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[20:21]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[10:11], v[20:21], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], s[8:9], v[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], s[8:9], v[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[10:11]
 ; VI-SDAG-NEXT:    s_mov_b32 s10, 0
 ; VI-SDAG-NEXT:    s_mov_b32 s11, 0x40900000
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e32 vcc, s[10:11], v[0:1]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[4:5]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[6:7]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[6:7]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[6:7], s[10:11], v[2:3]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[10:11], s[10:11], v[4:5]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[12:13]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[12:13]
 ; VI-SDAG-NEXT:    s_mov_b32 s12, 0
 ; VI-SDAG-NEXT:    s_mov_b32 s13, 0xc090cc00
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[4:5], s[12:13], v[0:1]
+; VI-SDAG-NEXT:    v_mul_f64 v[18:19], v[12:13], s[4:5]
+; VI-SDAG-NEXT:    v_mul_f64 v[20:21], v[14:15], s[4:5]
+; VI-SDAG-NEXT:    v_mul_f64 v[22:23], v[16:17], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0xfefa39ef
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3fe62e42
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e32 vcc, s[10:11], v[0:1]
+; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], s[4:5], v[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[14:15], s[4:5], v[20:21]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[16:17], s[4:5], v[22:23]
+; VI-SDAG-NEXT:    v_mov_b32_e32 v19, s7
+; VI-SDAG-NEXT:    v_mov_b32_e32 v18, s6
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x623fde64
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3ec71dee
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[6:7], s[10:11], v[2:3]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], s[8:9], v[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], s[8:9], v[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], s[8:9], v[18:19]
 ; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[12:13], v[2:3]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[10:11], s[10:11], v[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x7c89e6b0
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3efa0199
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x14761f6e
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3f2a01a0
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x1852b7b0
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3f56c16c
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x11122322
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3f811111
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x555502a1
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3fa55555
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x55555511
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3fc55555
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 11
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3fe00000
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[4:5]
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[4:5], s[12:13], v[0:1]
 ; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[12:13], v[4:5]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], s[20:21]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], s[20:21]
 ; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[14:15], v[22:23], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], 1.0
 ; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], v[20:21], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[14:15], v[22:23], 1.0
 ; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v20, v[6:7]
-; VI-SDAG-NEXT:    v_fma_f64 v[6:7], v[14:15], v[18:19], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[6:7], v[16:17], v[18:19], 1.0
 ; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v21, v[8:9]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v14, v[16:17]
-; VI-SDAG-NEXT:    v_ldexp_f64 v[8:9], v[10:11], v20
-; VI-SDAG-NEXT:    v_ldexp_f64 v[10:11], v[12:13], v21
-; VI-SDAG-NEXT:    v_mov_b32_e32 v12, 0x7ff00000
-; VI-SDAG-NEXT:    v_ldexp_f64 v[6:7], v[6:7], v14
-; VI-SDAG-NEXT:    v_cndmask_b32_e32 v9, v12, v9, vcc
+; VI-SDAG-NEXT:    v_ldexp_f64 v[8:9], v[12:13], v20
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v12, v[10:11]
+; VI-SDAG-NEXT:    v_ldexp_f64 v[10:11], v[14:15], v21
+; VI-SDAG-NEXT:    v_mov_b32_e32 v13, 0x7ff00000
+; VI-SDAG-NEXT:    v_ldexp_f64 v[6:7], v[6:7], v12
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v9, v13, v9, vcc
 ; VI-SDAG-NEXT:    s_and_b64 vcc, s[4:5], vcc
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, 0, v9, s[4:5]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v0, v12, v11, s[6:7]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v0, v13, v11, s[6:7]
 ; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, 0, v0, s[8:9]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v2, v12, v7, s[10:11]
 ; VI-SDAG-NEXT:    v_cndmask_b32_e32 v0, 0, v8, vcc
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v2, v13, v7, s[10:11]
 ; VI-SDAG-NEXT:    s_and_b64 vcc, s[8:9], s[6:7]
 ; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, 0, v2, s[12:13]
 ; VI-SDAG-NEXT:    v_cndmask_b32_e32 v2, 0, v10, vcc
 ; VI-SDAG-NEXT:    s_and_b64 vcc, s[12:13], s[10:11]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, 0, v9, s[4:5]
 ; VI-SDAG-NEXT:    v_cndmask_b32_e32 v4, 0, v6, vcc
 ; VI-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1250,103 +1250,103 @@ define <3 x double> @v_exp2_v3f64(<3 x double> %in) #0 {
 ; VI-GISEL:       ; %bb.0:
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-GISEL-NEXT:    v_rndne_f64_e32 v[6:7], v[0:1]
-; VI-GISEL-NEXT:    v_rndne_f64_e32 v[10:11], v[2:3]
-; VI-GISEL-NEXT:    v_rndne_f64_e32 v[12:13], v[4:5]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v14, 0x3b39803f
-; VI-GISEL-NEXT:    v_mov_b32_e32 v15, 0x3c7abc9e
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0xfefa39ef
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3fe62e42
-; VI-GISEL-NEXT:    v_add_f64 v[8:9], v[0:1], -v[6:7]
-; VI-GISEL-NEXT:    v_add_f64 v[18:19], v[2:3], -v[10:11]
-; VI-GISEL-NEXT:    v_add_f64 v[20:21], v[4:5], -v[12:13]
-; VI-GISEL-NEXT:    v_mul_f64 v[16:17], v[8:9], v[14:15]
-; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[8:9], v[22:23], v[16:17]
-; VI-GISEL-NEXT:    v_mul_f64 v[16:17], v[18:19], v[14:15]
-; VI-GISEL-NEXT:    v_mul_f64 v[14:15], v[20:21], v[14:15]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[18:19], v[22:23], v[16:17]
-; VI-GISEL-NEXT:    v_fma_f64 v[14:15], v[20:21], v[22:23], v[14:15]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x6a5dcb37
-; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3e5ade15
-; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0xfca7ab0c
-; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3e928af3
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[18:19], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[18:19], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_rndne_f64_e32 v[8:9], v[2:3]
+; VI-GISEL-NEXT:    v_rndne_f64_e32 v[10:11], v[4:5]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x3b39803f
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3c7abc9e
+; VI-GISEL-NEXT:    v_mov_b32_e32 v24, 0xfefa39ef
+; VI-GISEL-NEXT:    v_mov_b32_e32 v25, 0x3fe62e42
+; VI-GISEL-NEXT:    v_add_f64 v[12:13], v[0:1], -v[6:7]
+; VI-GISEL-NEXT:    v_add_f64 v[14:15], v[2:3], -v[8:9]
+; VI-GISEL-NEXT:    v_add_f64 v[16:17], v[4:5], -v[10:11]
+; VI-GISEL-NEXT:    v_mul_f64 v[20:21], v[12:13], v[18:19]
+; VI-GISEL-NEXT:    v_mul_f64 v[22:23], v[14:15], v[18:19]
+; VI-GISEL-NEXT:    v_mul_f64 v[18:19], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[12:13], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[14:15], v[14:15], v[24:25], v[22:23]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x6a5dcb37
+; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3e5ade15
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[16:17], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0xfca7ab0c
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3e928af3
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[20:21], v[18:19]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x623fde64
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3ec71dee
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x7c89e6b0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3efa0199
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x14761f6e
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3f2a01a0
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x1852b7b0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3f56c16c
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x11122322
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3f811111
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x555502a1
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3fa55555
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0x55555511
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3fc55555
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 11
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3fe00000
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[8:9], v[22:23], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[16:17], v[24:25], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], v[20:21]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[22:23], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[16:17], v[24:25], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[14:15], v[18:19], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[8:9], v[20:21], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v20, v[6:7]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[16:17], v[22:23], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[6:7], v[14:15], v[18:19], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v18, v[10:11]
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v19, v[12:13]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v14, 0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v15, 0x40900000
-; VI-GISEL-NEXT:    v_ldexp_f64 v[8:9], v[8:9], v20
-; VI-GISEL-NEXT:    v_mov_b32_e32 v10, 0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v11, 0xc090cc00
-; VI-GISEL-NEXT:    v_ldexp_f64 v[12:13], v[16:17], v18
-; VI-GISEL-NEXT:    v_ldexp_f64 v[6:7], v[6:7], v19
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, v[0:1], v[14:15]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[4:5], v[2:3], v[14:15]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[6:7], v[4:5], v[14:15]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[8:9], v[0:1], v[10:11]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[10:11], v[2:3], v[10:11]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[12:13], v[4:5], v[10:11]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v16, 0x7ff00000
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[22:23], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[14:15], v[24:25], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[12:13], v[20:21], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[14:15], v[14:15], v[22:23], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v22, v[6:7]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x40900000
+; VI-GISEL-NEXT:    v_fma_f64 v[6:7], v[16:17], v[18:19], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v16, v[8:9]
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, v[0:1], v[20:21]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[8:9], v[12:13], v22
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v17, v[10:11]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x7ff00000
+; VI-GISEL-NEXT:    v_ldexp_f64 v[10:11], v[14:15], v16
+; VI-GISEL-NEXT:    v_mov_b32_e32 v12, 0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v13, 0xc090cc00
+; VI-GISEL-NEXT:    v_ldexp_f64 v[6:7], v[6:7], v17
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[4:5], v[2:3], v[20:21]
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[6:7], v[4:5], v[20:21]
 ; VI-GISEL-NEXT:    v_cndmask_b32_e32 v8, 0, v8, vcc
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, v12, s[4:5]
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v9, v18, v9, vcc
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e32 vcc, v[0:1], v[12:13]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[8:9], v[2:3], v[12:13]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[10:11], v[4:5], v[12:13]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, v10, s[4:5]
 ; VI-GISEL-NEXT:    v_cndmask_b32_e64 v3, 0, v6, s[6:7]
-; VI-GISEL-NEXT:    v_cndmask_b32_e32 v5, v16, v9, vcc
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v6, v16, v13, s[4:5]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v7, v16, v7, s[6:7]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, v8, s[8:9]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v2, 0, v1, s[10:11]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v4, 0, v3, s[12:13]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, v5, s[8:9]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v3, 0, v6, s[10:11]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, v7, s[12:13]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, v18, v11, s[4:5]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v6, v18, v7, s[6:7]
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v0, 0, v8, vcc
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v2, 0, v1, s[8:9]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v4, 0, v3, s[10:11]
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v1, 0, v9, vcc
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v3, 0, v5, s[8:9]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, v6, s[10:11]
 ; VI-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX900-SDAG-LABEL: v_exp2_v3f64:
@@ -1871,128 +1871,128 @@ define <4 x double> @v_exp2_v4f64(<4 x double> %in) #0 {
 ; VI-SDAG:       ; %bb.0:
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-SDAG-NEXT:    v_rndne_f64_e32 v[8:9], v[0:1]
-; VI-SDAG-NEXT:    s_mov_b32 s16, 0x3b39803f
-; VI-SDAG-NEXT:    s_mov_b32 s17, 0x3c7abc9e
-; VI-SDAG-NEXT:    s_mov_b32 s18, 0xfefa39ef
-; VI-SDAG-NEXT:    s_mov_b32 s19, 0x3fe62e42
+; VI-SDAG-NEXT:    v_rndne_f64_e32 v[10:11], v[2:3]
+; VI-SDAG-NEXT:    v_rndne_f64_e32 v[14:15], v[4:5]
+; VI-SDAG-NEXT:    v_rndne_f64_e32 v[18:19], v[6:7]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x3b39803f
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3c7abc9e
+; VI-SDAG-NEXT:    s_mov_b32 s6, 0xfefa39ef
+; VI-SDAG-NEXT:    s_mov_b32 s7, 0x3fe62e42
+; VI-SDAG-NEXT:    v_add_f64 v[12:13], v[0:1], -v[8:9]
+; VI-SDAG-NEXT:    v_add_f64 v[16:17], v[2:3], -v[10:11]
+; VI-SDAG-NEXT:    v_add_f64 v[22:23], v[4:5], -v[14:15]
+; VI-SDAG-NEXT:    v_add_f64 v[26:27], v[6:7], -v[18:19]
+; VI-SDAG-NEXT:    s_mov_b32 s8, 0x6a5dcb37
+; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3e5ade15
+; VI-SDAG-NEXT:    s_mov_b32 s10, 0x14761f6e
+; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3f2a01a0
+; VI-SDAG-NEXT:    v_mul_f64 v[20:21], v[12:13], s[4:5]
+; VI-SDAG-NEXT:    v_mul_f64 v[24:25], v[16:17], s[4:5]
+; VI-SDAG-NEXT:    s_mov_b32 s12, 0x1852b7b0
+; VI-SDAG-NEXT:    s_mov_b32 s13, 0x3f56c16c
+; VI-SDAG-NEXT:    s_mov_b32 s14, 0x11122322
+; VI-SDAG-NEXT:    s_mov_b32 s15, 0x3f811111
+; VI-SDAG-NEXT:    s_mov_b32 s16, 0x555502a1
+; VI-SDAG-NEXT:    s_mov_b32 s17, 0x3fa55555
+; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], s[6:7], v[20:21]
+; VI-SDAG-NEXT:    v_mul_f64 v[20:21], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[16:17], s[6:7], v[24:25]
+; VI-SDAG-NEXT:    v_mul_f64 v[24:25], v[26:27], s[4:5]
 ; VI-SDAG-NEXT:    s_mov_b32 s4, 0xfca7ab0c
 ; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3e928af3
-; VI-SDAG-NEXT:    s_mov_b32 s20, 0x6a5dcb37
-; VI-SDAG-NEXT:    v_add_f64 v[10:11], v[0:1], -v[8:9]
-; VI-SDAG-NEXT:    s_mov_b32 s21, 0x3e5ade15
-; VI-SDAG-NEXT:    s_mov_b32 s22, 0x623fde64
-; VI-SDAG-NEXT:    s_mov_b32 s23, 0x3ec71dee
-; VI-SDAG-NEXT:    s_mov_b32 s24, 0x7c89e6b0
-; VI-SDAG-NEXT:    s_mov_b32 s25, 0x3efa0199
-; VI-SDAG-NEXT:    s_mov_b32 s26, 0x14761f6e
-; VI-SDAG-NEXT:    s_mov_b32 s27, 0x3f2a01a0
-; VI-SDAG-NEXT:    v_mul_f64 v[12:13], v[10:11], s[16:17]
-; VI-SDAG-NEXT:    s_mov_b32 s28, 0x1852b7b0
-; VI-SDAG-NEXT:    s_mov_b32 s29, 0x3f56c16c
-; VI-SDAG-NEXT:    s_mov_b32 s40, 0x11122322
-; VI-SDAG-NEXT:    s_mov_b32 s41, 0x3f811111
-; VI-SDAG-NEXT:    s_mov_b32 s42, 0x555502a1
-; VI-SDAG-NEXT:    s_mov_b32 s43, 0x3fa55555
-; VI-SDAG-NEXT:    s_mov_b32 s44, 0x55555511
-; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[10:11], s[18:19], v[12:13]
-; VI-SDAG-NEXT:    v_mov_b32_e32 v13, s5
-; VI-SDAG-NEXT:    v_mov_b32_e32 v12, s4
-; VI-SDAG-NEXT:    s_mov_b32 s45, 0x3fc55555
-; VI-SDAG-NEXT:    s_mov_b32 s46, 11
-; VI-SDAG-NEXT:    s_mov_b32 s47, 0x3fe00000
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v8, v[8:9]
-; VI-SDAG-NEXT:    s_mov_b32 s56, 0
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], s[20:21], v[12:13]
-; VI-SDAG-NEXT:    s_mov_b32 s57, 0x40900000
-; VI-SDAG-NEXT:    s_mov_b32 s58, 0
-; VI-SDAG-NEXT:    s_mov_b32 s59, 0xc090cc00
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e32 vcc, s[56:57], v[0:1]
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[4:5], s[58:59], v[0:1]
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[58:59], v[2:3]
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[58:59], v[4:5]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[22:23]
-; VI-SDAG-NEXT:    s_and_b64 s[6:7], s[4:5], vcc
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[26:27]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[28:29]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[40:41]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[42:43]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[44:45]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], s[46:47]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[10:11], v[14:15], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[10:11], v[14:15], 1.0
-; VI-SDAG-NEXT:    v_ldexp_f64 v[8:9], v[10:11], v8
-; VI-SDAG-NEXT:    v_rndne_f64_e32 v[10:11], v[2:3]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, v8, s[6:7]
-; VI-SDAG-NEXT:    v_add_f64 v[14:15], v[2:3], -v[10:11]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v1, v[10:11]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[6:7], s[56:57], v[2:3]
-; VI-SDAG-NEXT:    v_mul_f64 v[16:17], v[14:15], s[16:17]
-; VI-SDAG-NEXT:    s_and_b64 s[10:11], s[8:9], s[6:7]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[14:15], s[18:19], v[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], s[20:21], v[12:13]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[26:27]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[28:29]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[40:41]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[42:43]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[44:45]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[46:47]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[14:15], v[16:17], 1.0
-; VI-SDAG-NEXT:    v_ldexp_f64 v[10:11], v[14:15], v1
-; VI-SDAG-NEXT:    v_rndne_f64_e32 v[14:15], v[4:5]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v2, 0, v10, s[10:11]
-; VI-SDAG-NEXT:    v_add_f64 v[16:17], v[4:5], -v[14:15]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v1, v[14:15]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[10:11], s[56:57], v[4:5]
-; VI-SDAG-NEXT:    v_mul_f64 v[18:19], v[16:17], s[16:17]
-; VI-SDAG-NEXT:    s_and_b64 s[14:15], s[12:13], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[16:17], s[18:19], v[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], s[20:21], v[12:13]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[26:27]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[28:29]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[40:41]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[42:43]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[44:45]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], s[46:47]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[16:17], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[16:17], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_ldexp_f64 v[14:15], v[16:17], v1
-; VI-SDAG-NEXT:    v_rndne_f64_e32 v[16:17], v[6:7]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v4, 0, v14, s[14:15]
-; VI-SDAG-NEXT:    v_add_f64 v[18:19], v[6:7], -v[16:17]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v1, v[16:17]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[14:15], s[56:57], v[6:7]
-; VI-SDAG-NEXT:    v_mul_f64 v[20:21], v[18:19], s[16:17]
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[16:17], s[58:59], v[6:7]
-; VI-SDAG-NEXT:    v_mov_b32_e32 v7, 0x7ff00000
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, v7, v11, s[6:7]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, v7, v15, s[10:11]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, 0, v3, s[8:9]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, 0, v5, s[12:13]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[18:19], s[18:19], v[20:21]
-; VI-SDAG-NEXT:    s_and_b64 s[18:19], s[16:17], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], s[20:21], v[12:13]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[26:27]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[28:29]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[40:41]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[42:43]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[44:45]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], s[46:47]
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[18:19], v[12:13], 1.0
-; VI-SDAG-NEXT:    v_ldexp_f64 v[12:13], v[12:13], v1
-; VI-SDAG-NEXT:    v_cndmask_b32_e32 v1, v7, v9, vcc
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, 0, v1, s[4:5]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, v7, v13, s[14:15]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v6, 0, v12, s[18:19]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, 0, v7, s[16:17]
+; VI-SDAG-NEXT:    s_mov_b32 s18, 0x55555511
+; VI-SDAG-NEXT:    s_mov_b32 s19, 0x3fc55555
+; VI-SDAG-NEXT:    s_mov_b32 s20, 11
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[22:23], s[6:7], v[20:21]
+; VI-SDAG-NEXT:    v_mov_b32_e32 v23, s5
+; VI-SDAG-NEXT:    v_mov_b32_e32 v22, s4
+; VI-SDAG-NEXT:    v_fma_f64 v[24:25], v[26:27], s[6:7], v[24:25]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], s[8:9], v[22:23]
+; VI-SDAG-NEXT:    s_mov_b32 s4, 0x623fde64
+; VI-SDAG-NEXT:    s_mov_b32 s5, 0x3ec71dee
+; VI-SDAG-NEXT:    s_mov_b32 s6, 0x7c89e6b0
+; VI-SDAG-NEXT:    s_mov_b32 s7, 0x3efa0199
+; VI-SDAG-NEXT:    s_mov_b32 s21, 0x3fe00000
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v28, v[8:9]
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v29, v[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[4:5]
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v18, v[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[6:7]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[12:13]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[14:15]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], s[20:21]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[12:13], v[26:27], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], v[26:27], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], s[8:9], v[22:23]
+; VI-SDAG-NEXT:    v_ldexp_f64 v[12:13], v[12:13], v28
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[6:7]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[12:13]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[14:15]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], s[20:21]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[16:17], v[26:27], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[16:17], v[26:27], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], s[8:9], v[22:23]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], s[8:9], v[22:23]
+; VI-SDAG-NEXT:    s_mov_b32 s8, 0
+; VI-SDAG-NEXT:    s_mov_b32 s9, 0x40900000
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e32 vcc, s[8:9], v[0:1]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[4:5]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[4:5]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[4:5], s[8:9], v[2:3]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[6:7]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[6:7]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[6:7], s[8:9], v[4:5]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[8:9], s[8:9], v[6:7]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[12:13]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[12:13]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[14:15]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[14:15]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[16:17]
+; VI-SDAG-NEXT:    s_mov_b32 s16, 0
+; VI-SDAG-NEXT:    s_mov_b32 s17, 0xc090cc00
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[10:11], s[16:17], v[0:1]
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[16:17], v[2:3]
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[14:15], s[16:17], v[4:5]
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[16:17], s[16:17], v[6:7]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], s[20:21]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], s[20:21]
+; VI-SDAG-NEXT:    v_fma_f64 v[26:27], v[20:21], v[26:27], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[24:25], v[22:23], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[8:9], v[20:21], v[26:27], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[24:25], v[22:23], 1.0
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v20, v[14:15]
+; VI-SDAG-NEXT:    v_ldexp_f64 v[14:15], v[16:17], v29
+; VI-SDAG-NEXT:    v_mov_b32_e32 v16, 0x7ff00000
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v13, v16, v13, vcc
+; VI-SDAG-NEXT:    s_and_b64 vcc, s[10:11], vcc
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v0, 0, v12, vcc
+; VI-SDAG-NEXT:    v_ldexp_f64 v[8:9], v[8:9], v20
+; VI-SDAG-NEXT:    v_ldexp_f64 v[10:11], v[10:11], v18
+; VI-SDAG-NEXT:    s_and_b64 vcc, s[12:13], s[4:5]
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v2, 0, v14, vcc
+; VI-SDAG-NEXT:    s_and_b64 vcc, s[14:15], s[6:7]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v15, v16, v15, s[4:5]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, 0, v13, s[10:11]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, 0, v15, s[12:13]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v9, v16, v9, s[6:7]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v11, v16, v11, s[8:9]
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v4, 0, v8, vcc
+; VI-SDAG-NEXT:    s_and_b64 vcc, s[16:17], s[8:9]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, 0, v9, s[14:15]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, 0, v11, s[16:17]
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v6, 0, v10, vcc
 ; VI-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; VI-GISEL-LABEL: v_exp2_v4f64:
@@ -2010,7 +2010,6 @@ define <4 x double> @v_exp2_v4f64(<4 x double> %in) #0 {
 ; VI-GISEL-NEXT:    v_add_f64 v[20:21], v[2:3], -v[10:11]
 ; VI-GISEL-NEXT:    v_add_f64 v[24:25], v[4:5], -v[14:15]
 ; VI-GISEL-NEXT:    v_add_f64 v[26:27], v[6:7], -v[16:17]
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v14, v[14:15]
 ; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v16, v[16:17]
 ; VI-GISEL-NEXT:    v_mul_f64 v[22:23], v[12:13], v[18:19]
 ; VI-GISEL-NEXT:    v_mul_f64 v[30:31], v[20:21], v[18:19]
@@ -2080,45 +2079,46 @@ define <4 x double> @v_exp2_v4f64(<4 x double> %in) #0 {
 ; VI-GISEL-NEXT:    v_fma_f64 v[28:29], v[20:21], v[28:29], 1.0
 ; VI-GISEL-NEXT:    v_fma_f64 v[30:31], v[22:23], v[32:33], 1.0
 ; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[18:19], v[24:25], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v32, v[8:9]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v33, 0x7ff00000
 ; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[12:13], v[26:27], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[20:21], v[28:29], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[20:21], v[28:29], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v28, v[10:11]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v26, 0
+; VI-GISEL-NEXT:    v_fma_f64 v[10:11], v[22:23], v[30:31], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v22, v[14:15]
+; VI-GISEL-NEXT:    v_fma_f64 v[14:15], v[18:19], v[24:25], 1.0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v27, 0x40900000
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[22:23], v[30:31], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v31, v[8:9]
-; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[18:19], v[24:25], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v18, v[10:11]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v28, 0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v29, 0xc090cc00
-; VI-GISEL-NEXT:    v_ldexp_f64 v[10:11], v[12:13], v31
-; VI-GISEL-NEXT:    v_ldexp_f64 v[12:13], v[20:21], v18
-; VI-GISEL-NEXT:    v_ldexp_f64 v[14:15], v[22:23], v14
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, v[4:5], v[26:27]
-; VI-GISEL-NEXT:    v_ldexp_f64 v[8:9], v[8:9], v16
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[4:5], v[6:7], v[26:27]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[6:7], v[0:1], v[26:27]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[10:11], v[2:3], v[26:27]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[8:9], v[0:1], v[28:29]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[12:13], v[2:3], v[28:29]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[14:15], v[4:5], v[28:29]
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[16:17], v[6:7], v[28:29]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v30, 0x7ff00000
-; VI-GISEL-NEXT:    v_cndmask_b32_e32 v3, 0, v14, vcc
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v10, 0, v10, s[6:7]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, v12, s[10:11]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, v8, s[4:5]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v7, v30, v11, s[6:7]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v8, v30, v13, s[10:11]
-; VI-GISEL-NEXT:    v_cndmask_b32_e32 v11, v30, v15, vcc
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v9, v30, v9, s[4:5]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, v10, s[8:9]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v2, 0, v1, s[12:13]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v4, 0, v3, s[14:15]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v6, 0, v5, s[16:17]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, v7, s[8:9]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v3, 0, v8, s[12:13]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, v11, s[14:15]
-; VI-GISEL-NEXT:    v_cndmask_b32_e64 v7, 0, v9, s[16:17]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[12:13], v[12:13], v32
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, v[0:1], v[26:27]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[8:9], v[8:9], v28
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[4:5], v[2:3], v[26:27]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[10:11], v[10:11], v22
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[6:7], v[4:5], v[26:27]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[14:15], v[14:15], v16
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[8:9], v[6:7], v[26:27]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0xc090cc00
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v12, 0, v12, vcc
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v13, v33, v13, vcc
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e32 vcc, v[0:1], v[20:21]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, v8, s[4:5]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v8, v33, v9, s[4:5]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[4:5], v[2:3], v[20:21]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v3, 0, v10, s[6:7]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v9, v33, v11, s[6:7]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[6:7], v[4:5], v[20:21]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, v14, s[8:9]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v10, v33, v15, s[8:9]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[8:9], v[6:7], v[20:21]
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v0, 0, v12, vcc
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v2, 0, v1, s[4:5]
+; VI-GISEL-NEXT:    v_cndmask_b32_e32 v1, 0, v13, vcc
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v4, 0, v3, s[6:7]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v3, 0, v8, s[4:5]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v6, 0, v5, s[8:9]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, v9, s[6:7]
+; VI-GISEL-NEXT:    v_cndmask_b32_e64 v7, 0, v10, s[8:9]
 ; VI-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX900-SDAG-LABEL: v_exp2_v4f64:
@@ -3737,10 +3737,12 @@ define amdgpu_ps <6 x i32> @s_exp2_v3f64(<3 x double> inreg %in) #0 {
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v13, 0x3c7abc9e
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0xfefa39ef
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3fe62e42
-; VI-GISEL-NEXT:    s_mov_b32 s10, 0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0
 ; VI-GISEL-NEXT:    v_add_f64 v[6:7], s[0:1], -v[0:1]
 ; VI-GISEL-NEXT:    v_add_f64 v[8:9], s[2:3], -v[2:3]
 ; VI-GISEL-NEXT:    v_add_f64 v[10:11], s[4:5], -v[4:5]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0xc090cc00
+; VI-GISEL-NEXT:    s_mov_b32 s10, 0
 ; VI-GISEL-NEXT:    s_mov_b32 s11, 0x7ff00000
 ; VI-GISEL-NEXT:    v_mul_f64 v[14:15], v[6:7], v[12:13]
 ; VI-GISEL-NEXT:    v_mul_f64 v[16:17], v[8:9], v[12:13]
@@ -3748,13 +3750,13 @@ define amdgpu_ps <6 x i32> @s_exp2_v3f64(<3 x double> inreg %in) #0 {
 ; VI-GISEL-NEXT:    v_fma_f64 v[6:7], v[6:7], v[18:19], v[14:15]
 ; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[8:9], v[18:19], v[16:17]
 ; VI-GISEL-NEXT:    v_fma_f64 v[10:11], v[10:11], v[18:19], v[12:13]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v14, 0x6a5dcb37
-; VI-GISEL-NEXT:    v_mov_b32_e32 v15, 0x3e5ade15
-; VI-GISEL-NEXT:    v_mov_b32_e32 v12, 0xfca7ab0c
-; VI-GISEL-NEXT:    v_mov_b32_e32 v13, 0x3e928af3
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[6:7], v[14:15], v[12:13]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[8:9], v[14:15], v[12:13]
-; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[10:11], v[14:15], v[12:13]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v12, 0x6a5dcb37
+; VI-GISEL-NEXT:    v_mov_b32_e32 v13, 0x3e5ade15
+; VI-GISEL-NEXT:    v_mov_b32_e32 v14, 0xfca7ab0c
+; VI-GISEL-NEXT:    v_mov_b32_e32 v15, 0x3e928af3
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[6:7], v[12:13], v[14:15]
+; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[8:9], v[12:13], v[14:15]
+; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[10:11], v[12:13], v[14:15]
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v14, 0x623fde64
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v15, 0x3ec71dee
 ; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[6:7], v[16:17], v[14:15]
@@ -3801,22 +3803,20 @@ define amdgpu_ps <6 x i32> @s_exp2_v3f64(<3 x double> inreg %in) #0 {
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x40900000
 ; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, s[0:1], v[18:19]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[0:1], s[0:1], v[20:21]
 ; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[6:7], s[2:3], v[18:19]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[4:5], v[18:19]
 ; VI-GISEL-NEXT:    v_fma_f64 v[6:7], v[6:7], v[14:15], 1.0
 ; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[8:9], v[16:17], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v16, v[0:1]
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v14, v[0:1]
 ; VI-GISEL-NEXT:    v_fma_f64 v[0:1], v[10:11], v[12:13], 1.0
 ; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v10, v[2:3]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v14, 0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v15, 0xc090cc00
 ; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v11, v[4:5]
-; VI-GISEL-NEXT:    v_ldexp_f64 v[2:3], v[6:7], v16
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[0:1], s[0:1], v[14:15]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[2:3], s[2:3], v[20:21]
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[4:5], v[18:19]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[2:3], v[6:7], v14
 ; VI-GISEL-NEXT:    v_ldexp_f64 v[4:5], v[8:9], v10
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[2:3], s[2:3], v[14:15]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[4:5], s[4:5], v[20:21]
 ; VI-GISEL-NEXT:    v_ldexp_f64 v[0:1], v[0:1], v11
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[4:5], s[4:5], v[14:15]
 ; VI-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
 ; VI-GISEL-NEXT:    v_readfirstlane_b32 s12, v2
 ; VI-GISEL-NEXT:    v_readfirstlane_b32 s13, v3
@@ -4423,134 +4423,134 @@ define amdgpu_ps <8 x i32> @s_exp2_v4f64(<4 x double> inreg %in) #0 {
 ; VI-SDAG:       ; %bb.0:
 ; VI-SDAG-NEXT:    v_rndne_f64_e32 v[0:1], s[6:7]
 ; VI-SDAG-NEXT:    v_rndne_f64_e32 v[2:3], s[4:5]
-; VI-SDAG-NEXT:    v_rndne_f64_e32 v[6:7], s[2:3]
-; VI-SDAG-NEXT:    v_rndne_f64_e32 v[10:11], s[0:1]
+; VI-SDAG-NEXT:    v_rndne_f64_e32 v[4:5], s[2:3]
+; VI-SDAG-NEXT:    v_rndne_f64_e32 v[6:7], s[0:1]
 ; VI-SDAG-NEXT:    s_mov_b32 s8, 0x3b39803f
 ; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3c7abc9e
 ; VI-SDAG-NEXT:    s_mov_b32 s10, 0xfefa39ef
 ; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3fe62e42
-; VI-SDAG-NEXT:    v_add_f64 v[4:5], s[6:7], -v[0:1]
-; VI-SDAG-NEXT:    v_add_f64 v[8:9], s[4:5], -v[2:3]
-; VI-SDAG-NEXT:    v_add_f64 v[14:15], s[2:3], -v[6:7]
-; VI-SDAG-NEXT:    v_add_f64 v[18:19], s[0:1], -v[10:11]
+; VI-SDAG-NEXT:    v_add_f64 v[8:9], s[6:7], -v[0:1]
+; VI-SDAG-NEXT:    v_add_f64 v[10:11], s[4:5], -v[2:3]
+; VI-SDAG-NEXT:    v_add_f64 v[12:13], s[2:3], -v[4:5]
+; VI-SDAG-NEXT:    v_add_f64 v[14:15], s[0:1], -v[6:7]
 ; VI-SDAG-NEXT:    s_mov_b32 s12, 0x6a5dcb37
 ; VI-SDAG-NEXT:    s_mov_b32 s13, 0x3e5ade15
-; VI-SDAG-NEXT:    s_mov_b32 s14, 0x14761f6e
-; VI-SDAG-NEXT:    s_mov_b32 s15, 0x3f2a01a0
-; VI-SDAG-NEXT:    v_mul_f64 v[12:13], v[4:5], s[8:9]
 ; VI-SDAG-NEXT:    v_mul_f64 v[16:17], v[8:9], s[8:9]
-; VI-SDAG-NEXT:    s_mov_b32 s16, 0x1852b7b0
-; VI-SDAG-NEXT:    s_mov_b32 s17, 0x3f56c16c
-; VI-SDAG-NEXT:    s_mov_b32 s18, 0x11122322
-; VI-SDAG-NEXT:    s_mov_b32 s19, 0x3f811111
-; VI-SDAG-NEXT:    s_mov_b32 s20, 0x555502a1
-; VI-SDAG-NEXT:    s_mov_b32 s21, 0x3fa55555
-; VI-SDAG-NEXT:    v_fma_f64 v[4:5], v[4:5], s[10:11], v[12:13]
-; VI-SDAG-NEXT:    v_mul_f64 v[12:13], v[14:15], s[8:9]
-; VI-SDAG-NEXT:    v_fma_f64 v[8:9], v[8:9], s[10:11], v[16:17]
-; VI-SDAG-NEXT:    v_mul_f64 v[16:17], v[18:19], s[8:9]
+; VI-SDAG-NEXT:    v_mul_f64 v[18:19], v[10:11], s[8:9]
+; VI-SDAG-NEXT:    v_mul_f64 v[20:21], v[12:13], s[8:9]
+; VI-SDAG-NEXT:    v_mul_f64 v[22:23], v[14:15], s[8:9]
 ; VI-SDAG-NEXT:    s_mov_b32 s8, 0xfca7ab0c
 ; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3e928af3
-; VI-SDAG-NEXT:    s_mov_b32 s22, 0x55555511
-; VI-SDAG-NEXT:    s_mov_b32 s23, 0x3fc55555
-; VI-SDAG-NEXT:    s_mov_b32 s24, 11
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[14:15], s[10:11], v[12:13]
-; VI-SDAG-NEXT:    v_mov_b32_e32 v15, s9
-; VI-SDAG-NEXT:    v_mov_b32_e32 v14, s8
-; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[18:19], s[10:11], v[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], s[12:13], v[14:15]
+; VI-SDAG-NEXT:    v_fma_f64 v[8:9], v[8:9], s[10:11], v[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[10:11], s[10:11], v[18:19]
+; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], s[10:11], v[20:21]
+; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[14:15], s[10:11], v[22:23]
+; VI-SDAG-NEXT:    v_mov_b32_e32 v17, s9
+; VI-SDAG-NEXT:    v_mov_b32_e32 v16, s8
 ; VI-SDAG-NEXT:    s_mov_b32 s8, 0x623fde64
 ; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3ec71dee
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], s[12:13], v[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], s[12:13], v[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], s[12:13], v[16:17]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], s[12:13], v[16:17]
 ; VI-SDAG-NEXT:    s_mov_b32 s10, 0x7c89e6b0
 ; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3efa0199
-; VI-SDAG-NEXT:    s_mov_b32 s25, 0x3fe00000
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v20, v[0:1]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v21, v[2:3]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[8:9]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v10, v[10:11]
-; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v6, v[6:7]
-; VI-SDAG-NEXT:    v_mov_b32_e32 v11, 0x7ff00000
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[20:21]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[4:5], v[4:5], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], s[12:13], v[14:15]
-; VI-SDAG-NEXT:    v_ldexp_f64 v[2:3], v[4:5], v20
 ; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[8:9]
+; VI-SDAG-NEXT:    s_mov_b32 s8, 0x14761f6e
+; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3f2a01a0
 ; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[20:21]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[24:25]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[10:11]
+; VI-SDAG-NEXT:    s_mov_b32 s10, 0x1852b7b0
+; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3f56c16c
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[8:9]
+; VI-SDAG-NEXT:    s_mov_b32 s8, 0x11122322
+; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3f811111
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[10:11]
+; VI-SDAG-NEXT:    s_mov_b32 s10, 0x555502a1
+; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3fa55555
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[8:9]
+; VI-SDAG-NEXT:    s_mov_b32 s8, 0x55555511
+; VI-SDAG-NEXT:    s_mov_b32 s9, 0x3fc55555
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[10:11]
+; VI-SDAG-NEXT:    s_mov_b32 s10, 11
+; VI-SDAG-NEXT:    s_mov_b32 s11, 0x3fe00000
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[8:9]
+; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], s[10:11]
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], s[10:11]
 ; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[8:9], v[18:19], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[20:21], v[10:11], v[20:21], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[22:23], v[12:13], v[22:23], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], 1.0
 ; VI-SDAG-NEXT:    v_fma_f64 v[8:9], v[8:9], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], s[12:13], v[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], s[12:13], v[14:15]
-; VI-SDAG-NEXT:    v_ldexp_f64 v[4:5], v[8:9], v21
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[8:9]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[8:9]
-; VI-SDAG-NEXT:    v_mov_b32_e32 v8, 0
-; VI-SDAG-NEXT:    v_mov_b32_e32 v9, 0xc090cc00
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[10:11]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[14:15]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[14:15]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[14:15], s[0:1], v[8:9]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[16:17]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[16:17]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[16:17], s[2:3], v[8:9]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[18:19]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[18:19]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[18:19], s[4:5], v[8:9]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[20:21]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[20:21]
-; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[20:21], s[6:7], v[8:9]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[22:23]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], s[24:25]
-; VI-SDAG-NEXT:    v_fma_f64 v[18:19], v[12:13], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[14:15], v[16:17], v[14:15], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[12:13], v[12:13], v[18:19], 1.0
-; VI-SDAG-NEXT:    v_fma_f64 v[0:1], v[16:17], v[14:15], 1.0
+; VI-SDAG-NEXT:    v_fma_f64 v[10:11], v[10:11], v[20:21], 1.0
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v20, v[0:1]
+; VI-SDAG-NEXT:    v_fma_f64 v[0:1], v[12:13], v[22:23], 1.0
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v12, v[2:3]
+; VI-SDAG-NEXT:    v_fma_f64 v[2:3], v[14:15], v[16:17], 1.0
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v13, v[4:5]
+; VI-SDAG-NEXT:    v_cvt_i32_f64_e32 v14, v[6:7]
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v18, 0
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v19, 0x40900000
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[0:1], v[18:19]
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e32 vcc, s[6:7], v[18:19]
-; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[4:5], v[18:19]
+; VI-SDAG-NEXT:    v_ldexp_f64 v[4:5], v[8:9], v20
+; VI-SDAG-NEXT:    v_ldexp_f64 v[0:1], v[0:1], v13
+; VI-SDAG-NEXT:    v_mov_b32_e32 v8, 0
+; VI-SDAG-NEXT:    v_mov_b32_e32 v9, 0xc090cc00
 ; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[10:11], s[2:3], v[18:19]
-; VI-SDAG-NEXT:    v_ldexp_f64 v[6:7], v[12:13], v6
-; VI-SDAG-NEXT:    v_ldexp_f64 v[0:1], v[0:1], v10
-; VI-SDAG-NEXT:    v_cndmask_b32_e32 v3, v11, v3, vcc
+; VI-SDAG-NEXT:    v_ldexp_f64 v[2:3], v[2:3], v14
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e32 vcc, s[6:7], v[18:19]
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[0:1], v[18:19]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[20:21], s[6:7], v[8:9]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[16:17], s[2:3], v[8:9]
+; VI-SDAG-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[4:5], v[18:19]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[18:19], s[4:5], v[8:9]
+; VI-SDAG-NEXT:    v_cmp_nlt_f64_e64 s[14:15], s[0:1], v[8:9]
+; VI-SDAG-NEXT:    v_ldexp_f64 v[6:7], v[10:11], v12
+; VI-SDAG-NEXT:    v_mov_b32_e32 v10, 0x7ff00000
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, v10, v1, s[10:11]
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v5, v10, v5, vcc
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, v10, v3, s[12:13]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, 0, v1, s[16:17]
 ; VI-SDAG-NEXT:    s_and_b64 vcc, s[20:21], vcc
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, 0, v3, s[20:21]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, v11, v5, s[8:9]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, v11, v1, s[12:13]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v1, 0, v1, s[14:15]
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s1, v1
-; VI-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0, v2, vcc
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v3, 0, v3, s[14:15]
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s3, v1
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0, v4, vcc
 ; VI-SDAG-NEXT:    s_and_b64 vcc, s[18:19], s[8:9]
-; VI-SDAG-NEXT:    v_cndmask_b32_e32 v2, 0, v4, vcc
-; VI-SDAG-NEXT:    s_and_b64 vcc, s[16:17], s[10:11]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, v11, v7, s[10:11]
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s7, v3
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s1, v3
 ; VI-SDAG-NEXT:    v_cndmask_b32_e32 v3, 0, v6, vcc
-; VI-SDAG-NEXT:    s_and_b64 vcc, s[14:15], s[12:13]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, 0, v5, s[18:19]
-; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, 0, v7, s[16:17]
+; VI-SDAG-NEXT:    s_and_b64 vcc, s[16:17], s[10:11]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, v10, v7, s[8:9]
 ; VI-SDAG-NEXT:    v_cndmask_b32_e32 v0, 0, v0, vcc
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s3, v7
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s5, v5
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s2, v3
-; VI-SDAG-NEXT:    v_readfirstlane_b32 s4, v2
+; VI-SDAG-NEXT:    s_and_b64 vcc, s[14:15], s[12:13]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v5, 0, v5, s[20:21]
+; VI-SDAG-NEXT:    v_cndmask_b32_e64 v7, 0, v7, s[18:19]
+; VI-SDAG-NEXT:    v_cndmask_b32_e32 v2, 0, v2, vcc
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s5, v7
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s7, v5
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s0, v2
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s2, v0
+; VI-SDAG-NEXT:    v_readfirstlane_b32 s4, v3
 ; VI-SDAG-NEXT:    v_readfirstlane_b32 s6, v1
 ; VI-SDAG-NEXT:    ; return to shader part epilog
 ;
@@ -4558,111 +4558,111 @@ define amdgpu_ps <8 x i32> @s_exp2_v4f64(<4 x double> inreg %in) #0 {
 ; VI-GISEL:       ; %bb.0:
 ; VI-GISEL-NEXT:    v_rndne_f64_e32 v[0:1], s[0:1]
 ; VI-GISEL-NEXT:    v_rndne_f64_e32 v[2:3], s[2:3]
-; VI-GISEL-NEXT:    v_rndne_f64_e32 v[6:7], s[4:5]
-; VI-GISEL-NEXT:    v_rndne_f64_e32 v[8:9], s[6:7]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v10, 0x3b39803f
-; VI-GISEL-NEXT:    v_mov_b32_e32 v11, 0x3c7abc9e
-; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0xfefa39ef
-; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0x3fe62e42
-; VI-GISEL-NEXT:    v_add_f64 v[4:5], s[0:1], -v[0:1]
-; VI-GISEL-NEXT:    v_add_f64 v[12:13], s[2:3], -v[2:3]
-; VI-GISEL-NEXT:    v_add_f64 v[16:17], s[4:5], -v[6:7]
-; VI-GISEL-NEXT:    v_add_f64 v[18:19], s[6:7], -v[8:9]
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v8, v[8:9]
+; VI-GISEL-NEXT:    v_rndne_f64_e32 v[4:5], s[4:5]
+; VI-GISEL-NEXT:    v_rndne_f64_e32 v[6:7], s[6:7]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v16, 0x3b39803f
+; VI-GISEL-NEXT:    v_mov_b32_e32 v17, 0x3c7abc9e
+; VI-GISEL-NEXT:    v_mov_b32_e32 v24, 0xfefa39ef
+; VI-GISEL-NEXT:    v_mov_b32_e32 v25, 0x3fe62e42
+; VI-GISEL-NEXT:    v_add_f64 v[8:9], s[0:1], -v[0:1]
+; VI-GISEL-NEXT:    v_add_f64 v[10:11], s[2:3], -v[2:3]
+; VI-GISEL-NEXT:    v_add_f64 v[12:13], s[4:5], -v[4:5]
+; VI-GISEL-NEXT:    v_add_f64 v[14:15], s[6:7], -v[6:7]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v26, 0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v27, 0x40900000
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, s[0:1], v[26:27]
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[2:3], v[26:27]
+; VI-GISEL-NEXT:    v_mul_f64 v[18:19], v[8:9], v[16:17]
+; VI-GISEL-NEXT:    v_mul_f64 v[20:21], v[10:11], v[16:17]
+; VI-GISEL-NEXT:    v_mul_f64 v[22:23], v[12:13], v[16:17]
+; VI-GISEL-NEXT:    v_mul_f64 v[16:17], v[14:15], v[16:17]
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[10:11], s[4:5], v[26:27]
+; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[6:7], v[26:27]
 ; VI-GISEL-NEXT:    s_mov_b32 s14, 0
 ; VI-GISEL-NEXT:    s_mov_b32 s15, 0x7ff00000
-; VI-GISEL-NEXT:    v_mul_f64 v[14:15], v[4:5], v[10:11]
-; VI-GISEL-NEXT:    v_mul_f64 v[22:23], v[12:13], v[10:11]
-; VI-GISEL-NEXT:    v_fma_f64 v[4:5], v[4:5], v[20:21], v[14:15]
-; VI-GISEL-NEXT:    v_mul_f64 v[14:15], v[16:17], v[10:11]
-; VI-GISEL-NEXT:    v_mul_f64 v[10:11], v[18:19], v[10:11]
-; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x6a5dcb37
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3e5ade15
-; VI-GISEL-NEXT:    v_fma_f64 v[14:15], v[16:17], v[20:21], v[14:15]
-; VI-GISEL-NEXT:    v_fma_f64 v[10:11], v[18:19], v[20:21], v[10:11]
+; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[8:9], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[10:11], v[10:11], v[24:25], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[12:13], v[24:25], v[22:23]
+; VI-GISEL-NEXT:    v_fma_f64 v[14:15], v[14:15], v[24:25], v[16:17]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x6a5dcb37
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3e5ade15
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v16, 0xfca7ab0c
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v17, 0x3e928af3
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[22:23], v[16:17]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[22:23], v[16:17]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[22:23], v[16:17]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[22:23], v[16:17]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x623fde64
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3ec71dee
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x7c89e6b0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3efa0199
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x14761f6e
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3f2a01a0
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x1852b7b0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3f56c16c
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x11122322
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3f811111
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x555502a1
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3fa55555
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 0x55555511
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3fc55555
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_mov_b32_e32 v22, 11
-; VI-GISEL-NEXT:    v_mov_b32_e32 v23, 0x3fe00000
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[14:15], v[24:25], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], v[22:23]
-; VI-GISEL-NEXT:    v_fma_f64 v[18:19], v[4:5], v[18:19], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[12:13], v[20:21], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[14:15], v[24:25], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[10:11], v[16:17], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v24, v[0:1]
-; VI-GISEL-NEXT:    v_fma_f64 v[4:5], v[4:5], v[18:19], 1.0
-; VI-GISEL-NEXT:    v_fma_f64 v[12:13], v[12:13], v[20:21], 1.0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x40900000
-; VI-GISEL-NEXT:    v_fma_f64 v[0:1], v[14:15], v[22:23], 1.0
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v14, v[2:3]
-; VI-GISEL-NEXT:    v_fma_f64 v[2:3], v[10:11], v[16:17], 1.0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v20, 0
-; VI-GISEL-NEXT:    v_mov_b32_e32 v21, 0xc090cc00
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e32 vcc, s[0:1], v[18:19]
-; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v10, v[6:7]
-; VI-GISEL-NEXT:    v_ldexp_f64 v[4:5], v[4:5], v24
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[0:1], s[0:1], v[20:21]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[8:9], s[2:3], v[18:19]
-; VI-GISEL-NEXT:    v_ldexp_f64 v[6:7], v[12:13], v14
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[2:3], s[2:3], v[20:21]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[10:11], s[4:5], v[18:19]
-; VI-GISEL-NEXT:    v_ldexp_f64 v[0:1], v[0:1], v10
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[4:5], s[4:5], v[20:21]
-; VI-GISEL-NEXT:    v_cmp_ngt_f64_e64 s[12:13], s[6:7], v[18:19]
-; VI-GISEL-NEXT:    v_ldexp_f64 v[2:3], v[2:3], v8
-; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[6:7], s[6:7], v[20:21]
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[18:19], v[16:17]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[18:19], v[16:17]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[18:19], v[16:17]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[18:19], v[16:17]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x623fde64
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3ec71dee
 ; VI-GISEL-NEXT:    s_cmp_lg_u64 vcc, 0
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x7c89e6b0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3efa0199
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x14761f6e
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3f2a01a0
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x1852b7b0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3f56c16c
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x11122322
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3f811111
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x555502a1
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3fa55555
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0x55555511
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3fc55555
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 11
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0x3fe00000
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], v[18:19]
+; VI-GISEL-NEXT:    v_mov_b32_e32 v18, 0
+; VI-GISEL-NEXT:    v_mov_b32_e32 v19, 0xc090cc00
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[0:1], s[0:1], v[18:19]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[2:3], s[2:3], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[20:21], v[8:9], v[20:21], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[22:23], v[10:11], v[22:23], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[24:25], v[12:13], v[24:25], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[16:17], v[14:15], v[16:17], 1.0
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[4:5], s[4:5], v[18:19]
+; VI-GISEL-NEXT:    v_cmp_nlt_f64_e64 s[6:7], s[6:7], v[18:19]
+; VI-GISEL-NEXT:    v_fma_f64 v[8:9], v[8:9], v[20:21], 1.0
+; VI-GISEL-NEXT:    v_fma_f64 v[10:11], v[10:11], v[22:23], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v20, v[0:1]
+; VI-GISEL-NEXT:    v_fma_f64 v[0:1], v[12:13], v[24:25], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v12, v[2:3]
+; VI-GISEL-NEXT:    v_fma_f64 v[2:3], v[14:15], v[16:17], 1.0
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v13, v[4:5]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[4:5], v[8:9], v20
+; VI-GISEL-NEXT:    v_cvt_i32_f64_e32 v8, v[6:7]
+; VI-GISEL-NEXT:    v_ldexp_f64 v[6:7], v[10:11], v12
+; VI-GISEL-NEXT:    v_ldexp_f64 v[0:1], v[0:1], v13
+; VI-GISEL-NEXT:    v_ldexp_f64 v[2:3], v[2:3], v8
 ; VI-GISEL-NEXT:    v_readfirstlane_b32 s16, v4
 ; VI-GISEL-NEXT:    v_readfirstlane_b32 s17, v5
 ; VI-GISEL-NEXT:    s_cselect_b64 s[16:17], s[16:17], s[14:15]

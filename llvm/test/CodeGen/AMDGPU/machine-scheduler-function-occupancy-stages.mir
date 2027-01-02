@@ -1,0 +1,292 @@
+# NOTE: Do not autogenerate. Check the decisions in the scheduler trace.
+# REQUIRES: asserts
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -debug-only=machine-scheduler -filetype=null %s 2>&1 | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.50 -passes=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -filetype=null %s 2>&1 | FileCheck %s --check-prefix=COEXEC
+
+# The recorded occupancy alone wouldn't show what the middle stages
+# decided, so these checks read the trace. The first function is the
+# coexec case as well: its ILP initial stage has to lower the target
+# before the MFMA rewrite and live-interval stages run.
+
+# CHECK-LABEL: Starting scheduling stage: Max Occupancy Initial Schedule
+# CHECK: Pressure in desired limits, done.
+# CHECK: Occupancy before scheduling: 2, after 2.
+# CHECK: Occupancy lowered for the function to 2.
+# CHECK: Ending scheduling stage: Max Occupancy Initial Schedule
+# CHECK: Starting scheduling stage: Unclustered High Register Pressure Reschedule
+# CHECK: Aggressively try to reduce register pressure to achieve occupancy 3.
+# CHECK: Pressure after scheduling: VGPRs: 112 AGPRs: 0
+# CHECK: Pressure after scheduling: VGPRs: 0 AGPRs: 112
+# CHECK: Ending scheduling stage: Unclustered High Register Pressure Reschedule
+# CHECK: Starting scheduling stage: Clustered Low Occupancy Reschedule
+# CHECK: Retrying function scheduling with lowest recorded occupancy 2.
+# CHECK: In function @unclustered_trial_pulled_back: rematerializing to increase occupancy from 2
+
+# The clustered stage relaxes the load region to 130 VGPRs, which fits the
+# whole 2-wave budget on its own. With 128 AGPRs elsewhere it costs a wave,
+# so the combined check reverts a schedule a per-region check would keep.
+# CHECK: Starting scheduling stage: Max Occupancy Initial Schedule
+# CHECK: Starting scheduling stage: Clustered Low Occupancy Reschedule
+# CHECK: Retrying function scheduling with lowest recorded occupancy 2.
+# CHECK: Pressure after scheduling: VGPRs: 130 AGPRs: 0
+# CHECK: Occupancy before scheduling: 2, after 1.
+# CHECK: Reverting scheduling for region 1
+# CHECK: In function @clustered_revert_keeps_wave: rematerializing to increase occupancy from 2
+
+# SGPR spill lanes stay live for the whole function, so the load
+# region's 79 VGPRs, which fit it alone, don't fit the 6-wave budget.
+# Candidate selection has to charge the lanes or the unclustered stage
+# never tries the region that can win the wave back.
+# CHECK: Starting scheduling stage: Max Occupancy Initial Schedule
+# CHECK: Occupancy lowered for the function to 5.
+# CHECK: Starting scheduling stage: Unclustered High Register Pressure Reschedule
+# CHECK: Aggressively try to reduce register pressure to achieve occupancy 6.
+# CHECK: Pressure after scheduling: VGPRs: 77 AGPRs: 0
+# CHECK: stage successfully increased occupancy to 6
+# CHECK: Starting scheduling stage: Clustered Low Occupancy Reschedule
+# CHECK: Retrying function scheduling with lowest recorded occupancy 6.
+# CHECK: Occupancy before scheduling: 6, after 5.
+# CHECK: Reverting scheduling for region 1
+# CHECK: In function @sgpr_spill_lanes_pick_load_region: rematerializing to increase occupancy from 6
+
+# Same loads, with a dead 304-VGPR block in between. Rescheduling has
+# to skip it too, or the trial stage judges it by its own waves and the
+# load region never gets tried.
+# CHECK: Occupancy lowered for the function to 5.
+# CHECK: Aggressively try to reduce register pressure to achieve occupancy 6.
+# CHECK: Pressure after scheduling: VGPRs: 77 AGPRs: 0
+# CHECK: stage successfully increased occupancy to 6
+# CHECK: In function @unreachable_excess_doesnt_block_candidate: rematerializing to increase occupancy from 6
+
+# The LDS size already caps this function, so the first region has to see
+# that target's critical limits rather than the ones from the uncapped
+# starting estimate.
+# CHECK: Starting occupancy is 1.
+# CHECK: VGPRCriticalLimit = 253
+
+# COEXEC: Starting scheduling stage: Max ILP Initial Schedule
+# COEXEC: Pressure after scheduling: VGPRs: 112 AGPRs: 0
+# COEXEC: Occupancy before scheduling: 2, after 2.
+# COEXEC: Occupancy lowered for the function to 2.
+# COEXEC: Ending scheduling stage: Max ILP Initial Schedule
+# COEXEC: Rewrite MFMA form: skipped
+# COEXEC: Starting scheduling stage: Live Interval RP Reschedule
+# COEXEC: In function @unclustered_trial_pulled_back: rematerializing to increase occupancy from 2
+
+--- |
+  define amdgpu_kernel void @unclustered_trial_pulled_back() #0 { ret void }
+  define amdgpu_kernel void @clustered_revert_keeps_wave() #0 { ret void }
+  define amdgpu_kernel void @sgpr_spill_lanes_pick_load_region() #1 { ret void }
+  define amdgpu_kernel void @unreachable_excess_doesnt_block_candidate() #1 { ret void }
+  define amdgpu_kernel void @lds_cap_applies_to_first_region() #2 { ret void }
+  attributes #0 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,4" }
+  attributes #1 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,8" }
+  attributes #2 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,8" "amdgpu-lds-size"="65536" }
+...
+
+# Neither 112-register region tested a critical limit during the initial
+# stage, and each of them reaches the unclustered stage's provisional target
+# of 3 waves on its own. The stage still has to pick both of them, and its
+# finalization has to pull the target back to the 2 waves the pair allows
+# before the clustered stage decides whether to run.
+---
+name:            unclustered_trial_pulled_back
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# 96 live VGPRs plus the loads in bb.1, with 128 AGPRs in bb.2.
+---
+name:            clustered_revert_keeps_wave
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 4
+body:             |
+  bb.0:
+    %ptr:vreg_64_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit-def %b0:vreg_512, implicit-def %b1:vreg_512, implicit-def %b2:vreg_512, implicit-def %b3:vreg_512, implicit-def %b4:vreg_512, implicit-def %b5:vreg_512
+
+  bb.1:
+    %l0:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 0, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u0:vgpr_32 = V_ADD_U32_e32 %l0.sub0, %l0.sub1, implicit $exec
+    %l1:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 16, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u1:vgpr_32 = V_ADD_U32_e32 %l1.sub0, %l1.sub1, implicit $exec
+    %l2:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 32, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u2:vgpr_32 = V_ADD_U32_e32 %l2.sub0, %l2.sub1, implicit $exec
+    %l3:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 48, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u3:vgpr_32 = V_ADD_U32_e32 %l3.sub0, %l3.sub1, implicit $exec
+    %l4:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 64, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u4:vgpr_32 = V_ADD_U32_e32 %l4.sub0, %l4.sub1, implicit $exec
+    %l5:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 80, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u5:vgpr_32 = V_ADD_U32_e32 %l5.sub0, %l5.sub1, implicit $exec
+    %l6:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 96, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u6:vgpr_32 = V_ADD_U32_e32 %l6.sub0, %l6.sub1, implicit $exec
+    %l7:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 112, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u7:vgpr_32 = V_ADD_U32_e32 %l7.sub0, %l7.sub1, implicit $exec
+    %l8:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 128, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u8:vgpr_32 = V_ADD_U32_e32 %l8.sub0, %l8.sub1, implicit $exec
+    %l9:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 144, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u9:vgpr_32 = V_ADD_U32_e32 %l9.sub0, %l9.sub1, implicit $exec
+    %l10:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 160, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u10:vgpr_32 = V_ADD_U32_e32 %l10.sub0, %l10.sub1, implicit $exec
+    %l11:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 176, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u11:vgpr_32 = V_ADD_U32_e32 %l11.sub0, %l11.sub1, implicit $exec
+    %l12:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 192, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u12:vgpr_32 = V_ADD_U32_e32 %l12.sub0, %l12.sub1, implicit $exec
+    %l13:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 208, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u13:vgpr_32 = V_ADD_U32_e32 %l13.sub0, %l13.sub1, implicit $exec
+    %l14:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 224, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u14:vgpr_32 = V_ADD_U32_e32 %l14.sub0, %l14.sub1, implicit $exec
+    %l15:vreg_128_align2 = GLOBAL_LOAD_DWORDX4 %ptr, 240, 0, implicit $exec :: (load (s128), addrspace 1)
+    %u15:vgpr_32 = V_ADD_U32_e32 %l15.sub0, %l15.sub1, implicit $exec
+    S_NOP 0, implicit %u0, implicit %u1, implicit %u2, implicit %u3, implicit %u4, implicit %u5, implicit %u6, implicit %u7, implicit %u8, implicit %u9, implicit %u10, implicit %u11, implicit %u12, implicit %u13, implicit %u14, implicit %u15, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# 240 SGPRs in bb.0, and 70 live VGPRs plus the loads in bb.1.
+---
+name:            sgpr_spill_lanes_pick_load_region
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %s0:sgpr_512, implicit-def %s1:sgpr_512, implicit-def %s2:sgpr_512, implicit-def %s3:sgpr_512, implicit-def %s4:sgpr_512, implicit-def %s5:sgpr_512, implicit-def %s6:sgpr_512, implicit-def %s7:sgpr_512, implicit-def %s8:sgpr_512, implicit-def %s9:sgpr_512, implicit-def %s10:sgpr_512, implicit-def %s11:sgpr_512, implicit-def %s12:sgpr_512, implicit-def %s13:sgpr_512, implicit-def %s14:sgpr_512
+    S_NOP 0, implicit %s0, implicit %s1, implicit %s2, implicit %s3, implicit %s4, implicit %s5, implicit %s6, implicit %s7, implicit %s8, implicit %s9, implicit %s10, implicit %s11, implicit %s12, implicit %s13, implicit %s14
+    S_NOP 0
+
+  bb.1:
+    %saddr:sreg_64_xexec_xnull = IMPLICIT_DEF
+    %off:vgpr_32 = IMPLICIT_DEF
+    S_NOP 0, implicit-def %b0:vgpr_32, implicit-def %b1:vgpr_32, implicit-def %b2:vgpr_32, implicit-def %b3:vgpr_32, implicit-def %b4:vgpr_32, implicit-def %b5:vgpr_32, implicit-def %b6:vgpr_32, implicit-def %b7:vgpr_32, implicit-def %b8:vgpr_32, implicit-def %b9:vgpr_32, implicit-def %b10:vgpr_32, implicit-def %b11:vgpr_32, implicit-def %b12:vgpr_32, implicit-def %b13:vgpr_32, implicit-def %b14:vgpr_32, implicit-def %b15:vgpr_32, implicit-def %b16:vgpr_32, implicit-def %b17:vgpr_32, implicit-def %b18:vgpr_32, implicit-def %b19:vgpr_32, implicit-def %b20:vgpr_32, implicit-def %b21:vgpr_32, implicit-def %b22:vgpr_32, implicit-def %b23:vgpr_32, implicit-def %b24:vgpr_32, implicit-def %b25:vgpr_32, implicit-def %b26:vgpr_32, implicit-def %b27:vgpr_32, implicit-def %b28:vgpr_32, implicit-def %b29:vgpr_32, implicit-def %b30:vgpr_32, implicit-def %b31:vgpr_32, implicit-def %b32:vgpr_32, implicit-def %b33:vgpr_32, implicit-def %b34:vgpr_32, implicit-def %b35:vgpr_32, implicit-def %b36:vgpr_32, implicit-def %b37:vgpr_32, implicit-def %b38:vgpr_32, implicit-def %b39:vgpr_32, implicit-def %b40:vgpr_32, implicit-def %b41:vgpr_32, implicit-def %b42:vgpr_32, implicit-def %b43:vgpr_32, implicit-def %b44:vgpr_32, implicit-def %b45:vgpr_32, implicit-def %b46:vgpr_32, implicit-def %b47:vgpr_32, implicit-def %b48:vgpr_32, implicit-def %b49:vgpr_32, implicit-def %b50:vgpr_32, implicit-def %b51:vgpr_32, implicit-def %b52:vgpr_32, implicit-def %b53:vgpr_32, implicit-def %b54:vgpr_32, implicit-def %b55:vgpr_32, implicit-def %b56:vgpr_32, implicit-def %b57:vgpr_32, implicit-def %b58:vgpr_32, implicit-def %b59:vgpr_32, implicit-def %b60:vgpr_32, implicit-def %b61:vgpr_32, implicit-def %b62:vgpr_32, implicit-def %b63:vgpr_32, implicit-def %b64:vgpr_32, implicit-def %b65:vgpr_32, implicit-def %b66:vgpr_32, implicit-def %b67:vgpr_32, implicit-def %b68:vgpr_32, implicit-def %b69:vgpr_32
+    %l0:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 0, 0, implicit $exec :: (load (s32))
+    %l1:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 4, 0, implicit $exec :: (load (s32))
+    %l2:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 8, 0, implicit $exec :: (load (s32))
+    %l3:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 12, 0, implicit $exec :: (load (s32))
+    %l4:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 16, 0, implicit $exec :: (load (s32))
+    %l5:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 20, 0, implicit $exec :: (load (s32))
+    %l6:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 24, 0, implicit $exec :: (load (s32))
+    %l7:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 28, 0, implicit $exec :: (load (s32))
+    %l8:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 32, 0, implicit $exec :: (load (s32))
+    %l9:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 36, 0, implicit $exec :: (load (s32))
+    %l10:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 40, 0, implicit $exec :: (load (s32))
+    %l11:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 44, 0, implicit $exec :: (load (s32))
+    %t0:vgpr_32 = V_ADD_U32_e32 %l0, %l1, implicit $exec
+    %t1:vgpr_32 = V_ADD_U32_e32 %l2, %l3, implicit $exec
+    %t2:vgpr_32 = V_ADD_U32_e32 %l4, %l5, implicit $exec
+    %t3:vgpr_32 = V_ADD_U32_e32 %l6, %l7, implicit $exec
+    %t4:vgpr_32 = V_ADD_U32_e32 %l8, %l9, implicit $exec
+    %t5:vgpr_32 = V_ADD_U32_e32 %l10, %l11, implicit $exec
+    %t6:vgpr_32 = V_ADD_U32_e32 %t0, %t1, implicit $exec
+    %t7:vgpr_32 = V_ADD_U32_e32 %t2, %t3, implicit $exec
+    %t8:vgpr_32 = V_ADD_U32_e32 %t4, %t5, implicit $exec
+    %t9:vgpr_32 = V_ADD_U32_e32 %t6, %t7, implicit $exec
+    %t10:vgpr_32 = V_ADD_U32_e32 %t9, %t8, implicit $exec
+    S_NOP 0, implicit %t10, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5, implicit %b6, implicit %b7, implicit %b8, implicit %b9, implicit %b10, implicit %b11, implicit %b12, implicit %b13, implicit %b14, implicit %b15, implicit %b16, implicit %b17, implicit %b18, implicit %b19, implicit %b20, implicit %b21, implicit %b22, implicit %b23, implicit %b24, implicit %b25, implicit %b26, implicit %b27, implicit %b28, implicit %b29, implicit %b30, implicit %b31, implicit %b32, implicit %b33, implicit %b34, implicit %b35, implicit %b36, implicit %b37, implicit %b38, implicit %b39, implicit %b40, implicit %b41, implicit %b42, implicit %b43, implicit %b44, implicit %b45, implicit %b46, implicit %b47, implicit %b48, implicit %b49, implicit %b50, implicit %b51, implicit %b52, implicit %b53, implicit %b54, implicit %b55, implicit %b56, implicit %b57, implicit %b58, implicit %b59, implicit %b60, implicit %b61, implicit %b62, implicit %b63, implicit %b64, implicit %b65, implicit %b66, implicit %b67, implicit %b68, implicit %b69
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+---
+name:            unreachable_excess_doesnt_block_candidate
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    successors: %bb.2(0x80000000)
+
+    S_NOP 0, implicit-def %e0:vreg_512
+    S_NOP 0, implicit %e0
+    S_NOP 0
+    S_BRANCH %bb.2
+
+  bb.1:
+    successors: %bb.2(0x80000000)
+
+    S_NOP 0, implicit-def %d0:vreg_512, implicit-def %d1:vreg_512, implicit-def %d2:vreg_512, implicit-def %d3:vreg_512, implicit-def %d4:vreg_512, implicit-def %d5:vreg_512, implicit-def %d6:vreg_512, implicit-def %d7:vreg_512, implicit-def %d8:vreg_512, implicit-def %d9:vreg_512, implicit-def %d10:vreg_512, implicit-def %d11:vreg_512, implicit-def %d12:vreg_512, implicit-def %d13:vreg_512, implicit-def %d14:vreg_512, implicit-def %d15:vreg_512, implicit-def %d16:vreg_512, implicit-def %d17:vreg_512, implicit-def %d18:vreg_512
+    S_NOP 0, implicit %d0, implicit %d1, implicit %d2, implicit %d3, implicit %d4, implicit %d5, implicit %d6, implicit %d7, implicit %d8, implicit %d9, implicit %d10, implicit %d11, implicit %d12, implicit %d13, implicit %d14, implicit %d15, implicit %d16, implicit %d17, implicit %d18
+    S_NOP 0
+    S_BRANCH %bb.2
+
+  bb.2:
+    successors: %bb.3(0x80000000)
+
+    S_NOP 0, implicit-def %s0:sgpr_512, implicit-def %s1:sgpr_512, implicit-def %s2:sgpr_512, implicit-def %s3:sgpr_512, implicit-def %s4:sgpr_512, implicit-def %s5:sgpr_512, implicit-def %s6:sgpr_512, implicit-def %s7:sgpr_512, implicit-def %s8:sgpr_512, implicit-def %s9:sgpr_512, implicit-def %s10:sgpr_512, implicit-def %s11:sgpr_512, implicit-def %s12:sgpr_512, implicit-def %s13:sgpr_512, implicit-def %s14:sgpr_512
+    S_NOP 0, implicit %s0, implicit %s1, implicit %s2, implicit %s3, implicit %s4, implicit %s5, implicit %s6, implicit %s7, implicit %s8, implicit %s9, implicit %s10, implicit %s11, implicit %s12, implicit %s13, implicit %s14
+    S_NOP 0
+    S_BRANCH %bb.3
+
+  bb.3:
+    successors: %bb.4(0x80000000)
+
+    %saddr:sreg_64_xexec_xnull = IMPLICIT_DEF
+    %off:vgpr_32 = IMPLICIT_DEF
+    S_NOP 0, implicit-def %b0:vgpr_32, implicit-def %b1:vgpr_32, implicit-def %b2:vgpr_32, implicit-def %b3:vgpr_32, implicit-def %b4:vgpr_32, implicit-def %b5:vgpr_32, implicit-def %b6:vgpr_32, implicit-def %b7:vgpr_32, implicit-def %b8:vgpr_32, implicit-def %b9:vgpr_32, implicit-def %b10:vgpr_32, implicit-def %b11:vgpr_32, implicit-def %b12:vgpr_32, implicit-def %b13:vgpr_32, implicit-def %b14:vgpr_32, implicit-def %b15:vgpr_32, implicit-def %b16:vgpr_32, implicit-def %b17:vgpr_32, implicit-def %b18:vgpr_32, implicit-def %b19:vgpr_32, implicit-def %b20:vgpr_32, implicit-def %b21:vgpr_32, implicit-def %b22:vgpr_32, implicit-def %b23:vgpr_32, implicit-def %b24:vgpr_32, implicit-def %b25:vgpr_32, implicit-def %b26:vgpr_32, implicit-def %b27:vgpr_32, implicit-def %b28:vgpr_32, implicit-def %b29:vgpr_32, implicit-def %b30:vgpr_32, implicit-def %b31:vgpr_32, implicit-def %b32:vgpr_32, implicit-def %b33:vgpr_32, implicit-def %b34:vgpr_32, implicit-def %b35:vgpr_32, implicit-def %b36:vgpr_32, implicit-def %b37:vgpr_32, implicit-def %b38:vgpr_32, implicit-def %b39:vgpr_32, implicit-def %b40:vgpr_32, implicit-def %b41:vgpr_32, implicit-def %b42:vgpr_32, implicit-def %b43:vgpr_32, implicit-def %b44:vgpr_32, implicit-def %b45:vgpr_32, implicit-def %b46:vgpr_32, implicit-def %b47:vgpr_32, implicit-def %b48:vgpr_32, implicit-def %b49:vgpr_32, implicit-def %b50:vgpr_32, implicit-def %b51:vgpr_32, implicit-def %b52:vgpr_32, implicit-def %b53:vgpr_32, implicit-def %b54:vgpr_32, implicit-def %b55:vgpr_32, implicit-def %b56:vgpr_32, implicit-def %b57:vgpr_32, implicit-def %b58:vgpr_32, implicit-def %b59:vgpr_32, implicit-def %b60:vgpr_32, implicit-def %b61:vgpr_32, implicit-def %b62:vgpr_32, implicit-def %b63:vgpr_32, implicit-def %b64:vgpr_32, implicit-def %b65:vgpr_32, implicit-def %b66:vgpr_32, implicit-def %b67:vgpr_32, implicit-def %b68:vgpr_32, implicit-def %b69:vgpr_32
+    %l0:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 0, 0, implicit $exec :: (load (s32))
+    %l1:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 4, 0, implicit $exec :: (load (s32))
+    %l2:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 8, 0, implicit $exec :: (load (s32))
+    %l3:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 12, 0, implicit $exec :: (load (s32))
+    %l4:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 16, 0, implicit $exec :: (load (s32))
+    %l5:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 20, 0, implicit $exec :: (load (s32))
+    %l6:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 24, 0, implicit $exec :: (load (s32))
+    %l7:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 28, 0, implicit $exec :: (load (s32))
+    %l8:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 32, 0, implicit $exec :: (load (s32))
+    %l9:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 36, 0, implicit $exec :: (load (s32))
+    %l10:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 40, 0, implicit $exec :: (load (s32))
+    %l11:vgpr_32 = GLOBAL_LOAD_DWORD_SADDR %saddr, %off, 44, 0, implicit $exec :: (load (s32))
+    %t0:vgpr_32 = V_ADD_U32_e32 %l0, %l1, implicit $exec
+    %t1:vgpr_32 = V_ADD_U32_e32 %l2, %l3, implicit $exec
+    %t2:vgpr_32 = V_ADD_U32_e32 %l4, %l5, implicit $exec
+    %t3:vgpr_32 = V_ADD_U32_e32 %l6, %l7, implicit $exec
+    %t4:vgpr_32 = V_ADD_U32_e32 %l8, %l9, implicit $exec
+    %t5:vgpr_32 = V_ADD_U32_e32 %l10, %l11, implicit $exec
+    %t6:vgpr_32 = V_ADD_U32_e32 %t0, %t1, implicit $exec
+    %t7:vgpr_32 = V_ADD_U32_e32 %t2, %t3, implicit $exec
+    %t8:vgpr_32 = V_ADD_U32_e32 %t4, %t5, implicit $exec
+    %t9:vgpr_32 = V_ADD_U32_e32 %t6, %t7, implicit $exec
+    %t10:vgpr_32 = V_ADD_U32_e32 %t9, %t8, implicit $exec
+    S_NOP 0, implicit %t10, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5, implicit %b6, implicit %b7, implicit %b8, implicit %b9, implicit %b10, implicit %b11, implicit %b12, implicit %b13, implicit %b14, implicit %b15, implicit %b16, implicit %b17, implicit %b18, implicit %b19, implicit %b20, implicit %b21, implicit %b22, implicit %b23, implicit %b24, implicit %b25, implicit %b26, implicit %b27, implicit %b28, implicit %b29, implicit %b30, implicit %b31, implicit %b32, implicit %b33, implicit %b34, implicit %b35, implicit %b36, implicit %b37, implicit %b38, implicit %b39, implicit %b40, implicit %b41, implicit %b42, implicit %b43, implicit %b44, implicit %b45, implicit %b46, implicit %b47, implicit %b48, implicit %b49, implicit %b50, implicit %b51, implicit %b52, implicit %b53, implicit %b54, implicit %b55, implicit %b56, implicit %b57, implicit %b58, implicit %b59, implicit %b60, implicit %b61, implicit %b62, implicit %b63, implicit %b64, implicit %b65, implicit %b66, implicit %b67, implicit %b68, implicit %b69
+    S_BRANCH %bb.4
+
+  bb.4:
+    S_ENDPGM 0
+
+...
+
+---
+name:            lds_cap_applies_to_first_region
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512
+    S_NOP 0, implicit %v0
+    S_NOP 0
+
+  bb.1:
+    S_ENDPGM 0
+...
