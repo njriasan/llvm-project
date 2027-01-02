@@ -478,6 +478,17 @@ static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
   auto IsDivergentUse = [&](const Use &U) {
     return !UI || UI->isDivergentAtUse(U);
   };
+  // On targets with divergent branches a divergent i1 is a lane mask or
+  // predicate, so bit counts do not measure what keeping it live costs.
+  // Holding it out of Dest also keeps the instructions computing it from
+  // following it there. A load or a call doesn't get the exemption: moving
+  // one is a question about memory and side effects, not about masks, and
+  // the safety checks above are not the place to re-litigate it here.
+  if (UI && Inst->getType()->isIntOrIntVectorTy(1) &&
+      !Inst->mayReadOrWriteMemory() && !isa<CallBase>(Inst) &&
+      any_of(Inst->uses(), IsDivergentUse))
+    return false;
+
   uint64_t FreedBits =
       any_of(Inst->uses(), IsDivergentUse) ? SizeInBits(Inst) : 0;
   // On its own an extract is charged for the whole value it reads. A sibling
