@@ -2,6 +2,7 @@ add_header_library(
   fenv_impl
   HDRS
     FEnvImpl.h
+    FEnvInternalImpl.h
   DEPENDS
     libc.hdr.types.fenv_t
     libc.hdr.fenv_macros
@@ -125,6 +126,8 @@ add_header_library(
     .rounding_mode
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.bit
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.type_traits
     libc.src.__support.macros.attributes

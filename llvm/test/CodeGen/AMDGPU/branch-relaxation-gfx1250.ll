@@ -782,6 +782,7 @@ define amdgpu_kernel void @analyze_mask_branch() #0 {
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    v_mov_b32_e64 v0, 0
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    v_nop
 ; GCN-NEXT:    v_cmpx_nlt_f32_e32 0, v0
 ; GCN-NEXT:    s_xor_b32 s0, exec_lo, s0
 ; GCN-NEXT:    s_cbranch_execz .LBB9_2
@@ -834,6 +835,7 @@ define amdgpu_kernel void @analyze_mask_branch() #0 {
 ; GCN-ADD-PC64-NEXT:    ;;#ASMSTART
 ; GCN-ADD-PC64-NEXT:    v_mov_b32_e64 v0, 0
 ; GCN-ADD-PC64-NEXT:    ;;#ASMEND
+; GCN-ADD-PC64-NEXT:    v_nop
 ; GCN-ADD-PC64-NEXT:    v_cmpx_nlt_f32_e32 0, v0
 ; GCN-ADD-PC64-NEXT:    s_xor_b32 s0, exec_lo, s0
 ; GCN-ADD-PC64-NEXT:    s_cbranch_execz .LBB9_2

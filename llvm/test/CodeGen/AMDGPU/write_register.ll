@@ -791,6 +791,7 @@ define void @write_uniform_vgpr_into_src_flat_scratch_base_lo(ptr addrspace(3) i
 ; CHECK-NEXT:    ; use src_flat_scratch_base_lo
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_wait_dscnt 0x0
+; CHECK-NEXT:    v_nop
 ; CHECK-NEXT:    v_readfirstlane_b32 src_flat_scratch_base_lo, v0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %load = load i32, ptr addrspace(3) %ptr
@@ -843,6 +844,7 @@ define void @write_uniform_vgpr_into_src_flat_scratch_base_hi(ptr addrspace(3) i
 ; CHECK-NEXT:    ; use src_flat_scratch_base_hi
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_wait_dscnt 0x0
+; CHECK-NEXT:    v_nop
 ; CHECK-NEXT:    v_readfirstlane_b32 src_flat_scratch_base_hi, v0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %load = load i32, ptr addrspace(3) %ptr
