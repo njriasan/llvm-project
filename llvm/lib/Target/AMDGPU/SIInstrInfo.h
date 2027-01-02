@@ -1131,7 +1131,11 @@ public:
 
   bool isXDLWMMA(const MachineInstr &MI) const;
 
+  bool isXDLWMMA(unsigned Opcode) const;
+
   bool isXDL(const MachineInstr &MI) const;
+
+  bool isXDL(unsigned Opcode) const;
 
   /// On gfx1250, an XDL instruction whose destination spans at least eight
   /// VGPRs decrements VA_VDST only after every earlier-issued VALU instruction,
