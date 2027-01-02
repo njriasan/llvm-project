@@ -125,6 +125,8 @@ public:
                              TTI::PeelingPreferences &PP) const override;
 
   unsigned getNumberOfRegisters(unsigned RCID) const override;
+  std::optional<unsigned>
+  getLICMRegisterPressureLimit(const Function &F) const override;
   TypeSize
   getRegisterBitWidth(TargetTransformInfo::RegisterKind Vector) const override;
   unsigned getMinVectorRegisterBitWidth() const override;

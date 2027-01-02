@@ -621,6 +621,11 @@ unsigned TargetTransformInfo::getRegUsageForType(Type *Ty) const {
   return TTIImpl->getRegUsageForType(Ty);
 }
 
+std::optional<unsigned>
+TargetTransformInfo::getLICMRegisterPressureLimit(const Function &F) const {
+  return TTIImpl->getLICMRegisterPressureLimit(F);
+}
+
 bool TargetTransformInfo::shouldBuildLookupTables() const {
   return TTIImpl->shouldBuildLookupTables();
 }
