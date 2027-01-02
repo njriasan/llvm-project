@@ -65,13 +65,13 @@ define void @adjacent_atomic_buffer_stores(ptr addrspace(8) inreg %ptr, i32 %a, 
   ret void
 }
 
-; Bit 31 makes the store volatile, so the legalizer promotes it to system
-; scope and adds its waits instead of keeping the requested policy.
+; Bit 31 makes the store volatile. It stays atomic, so the legalizer
+; keeps the requested policy instead of promoting it to system scope.
 define void @raw_atomic_buffer_store_volatile(ptr addrspace(8) inreg %ptr, i32 %v) {
 ; GFX942-LABEL: raw_atomic_buffer_store_volatile:
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-NEXT:    buffer_store_dword v0, off, s[0:3], 0 sc0 sc1
+; GFX942-NEXT:    buffer_store_dword v0, off, s[0:3], 0 sc1
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -79,8 +79,7 @@ define void @raw_atomic_buffer_store_volatile(ptr addrspace(8) inreg %ptr, i32 %
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    buffer_store_b32 v0, off, s[0:3], null scope:SCOPE_SYS
-; GFX1250-NEXT:    s_wait_storecnt 0x0
+; GFX1250-NEXT:    buffer_store_b32 v0, off, s[0:3], null scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   call void @llvm.amdgcn.raw.ptr.atomic.buffer.store.i32(i32 %v, ptr addrspace(8) %ptr, i32 0, i32 0, i32 -2147483632)
   ret void
