@@ -2900,6 +2900,10 @@ class VOPProfile <list<ValueType> _ArgVT, bit _EnableClamp = 0> {
   field bit IsRealTrue16 = 0;
 
   field ValueType DstVT = ArgVT[0];
+  // The type the hardware computes the destination in, where DstVT only
+  // describes the register. The pseudo-scalar f16 transcendentals keep
+  // DstVT = f32 for their SGPR result, but clamp and omod act on f16.
+  field ValueType OutputVT = DstVT;
   field ValueType Src0VT = ArgVT[1];
   field ValueType Src1VT = ArgVT[2];
   field ValueType Src2VT = ArgVT[3];
@@ -3111,6 +3115,7 @@ class VOPProfile <list<ValueType> _ArgVT, bit _EnableClamp = 0> {
 }
 
   class VOP_NO_EXT <VOPProfile p> : VOPProfile <p.ArgVT> {
+  let OutputVT = p.OutputVT;
   let HasExt = 0;
   let HasExtDPP = 0;
   let HasExtVOP3DPP = 0;
@@ -3121,6 +3126,7 @@ class VOPProfile <list<ValueType> _ArgVT, bit _EnableClamp = 0> {
 }
 
 class VOP_PAT_GEN <VOPProfile p, int mode=PatGenMode.NoPattern> : VOPProfile <p.ArgVT> {
+  let OutputVT = p.OutputVT;
   let NeedPatGen = mode;
 }
 
@@ -3128,6 +3134,7 @@ class VOP_PAT_GEN <VOPProfile p, int mode=PatGenMode.NoPattern> : VOPProfile <p.
 // VOPC_Class_NoSdst_Profile_t16, and  VOP_MAC_F16_t16 do not inherit from this
 // class, so copy changes to this class in those profiles
 class VOPProfile_True16<VOPProfile P> : VOPProfile<P.ArgVT> {
+  let OutputVT = P.OutputVT;
   let IsTrue16 = 1;
   let IsRealTrue16 = 1;
 
@@ -3161,6 +3168,7 @@ class VOPProfile_True16<VOPProfile P> : VOPProfile<P.ArgVT> {
 }
 
 class VOPProfile_Fake16<VOPProfile P> : VOPProfile<P.ArgVT> {
+  let OutputVT = P.OutputVT;
   let IsTrue16 = 1;
   // Most DstVT are 16-bit, but not all
   let DstRC = getVALUDstForVT_fake16<DstVT>.ret;

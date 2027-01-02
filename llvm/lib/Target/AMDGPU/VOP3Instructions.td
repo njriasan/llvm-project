@@ -2179,6 +2179,9 @@ class VOP_Pseudo_Scalar<RegisterClass Dst, RegisterOperand SrcOp,
 
   let HasOMod = 1;
   let HasModifiers = 1;
+  // dstVt sizes the SGPR result; a transcendental computes in its source
+  // type, which is what clamp and omod see.
+  let OutputVT = srcVt;
 }
 
 def VOP_Pseudo_Scalar_F32 : VOP_Pseudo_Scalar<SReg_32_XEXEC, SSrc_f32, f32>;

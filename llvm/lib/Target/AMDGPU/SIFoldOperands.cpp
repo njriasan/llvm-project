@@ -2497,8 +2497,12 @@ bool SIFoldOperandsImpl::tryFoldClamp(MachineInstr &MI) {
   if (!Def)
     return false;
 
-  // The type of clamp must be compatible.
-  if (!SIInstrInfo::hasSameClamp(*Def, MI))
+  // The type of clamp must be compatible. hasSameClamp covers the lanes and
+  // the floating-point/integer kind, but it can't tell f32 from f16 or f16
+  // from bf16, so a clamp written for one type would otherwise move across a
+  // bitcast onto an instruction that clamps in another.
+  if (!SIInstrInfo::hasSameClamp(*Def, MI) ||
+      !SIInstrInfo::hasSameFPOutputElementType(*Def, MI))
     return false;
 
   if (Def->mayRaiseFPException())
@@ -2647,7 +2651,9 @@ SIFoldOperandsImpl::isOMod(const MachineInstr &MI) const {
         ((Op == AMDGPU::V_ADD_F64_e64 || Op == AMDGPU::V_ADD_F64_pseudo_e64 ||
           Op == AMDGPU::V_ADD_F16_e64 || Op == AMDGPU::V_ADD_F16_t16_e64 ||
           Op == AMDGPU::V_ADD_F16_fake16_e64) &&
-         MFI->getMode().FP64FP16Denormals.Output != DenormalMode::PreserveSign))
+         MFI->getMode().FP64FP16Denormals.Output !=
+             DenormalMode::PreserveSign) ||
+        MI.mayRaiseFPException())
       return {nullptr, SIOutMods::NONE};
 
     // Look through the DAGCombiner canonicalization fmul x, 2 -> fadd x, x
@@ -2702,7 +2708,8 @@ SIFoldOperandsImpl::isOMod(const MachineInstr &MI) const {
   case AMDGPU::V_PK_ADD_BF16: {
     // OMOD folding for BF16 packed add: x + x -> x * 2. See the bf16 denormal
     // mode note in the V_PK_MUL_BF16 case above.
-    if (MFI->getMode().FP64FP16Denormals.Output != DenormalMode::PreserveSign)
+    if (MFI->getMode().FP64FP16Denormals.Output != DenormalMode::PreserveSign ||
+        MI.mayRaiseFPException())
       return {nullptr, SIOutMods::NONE};
 
     const MachineOperand *Src0 = TII->getNamedOperand(MI, AMDGPU::OpName::src0);
@@ -2766,6 +2773,15 @@ bool SIFoldOperandsImpl::tryFoldOMod(MachineInstr &MI) {
 
   MachineOperand *DefOMod = TII->getNamedOperand(*Def, AMDGPU::OpName::omod);
   if (!DefOMod || DefOMod->getImm() != SIOutMods::NONE)
+    return false;
+
+  // A bitcast doesn't show up here, so check that the producer writes the
+  // type the multiply or self-add read. Carrying an omod operand isn't
+  // enough on its own: integer conversions have one that only clears
+  // exceptions, and packed conversions write pairs of another type. This
+  // can't reuse hasSameClamp, because DPP producers carry clamp and omod
+  // operands without any of the clamp flags.
+  if (!SIInstrInfo::hasSameFPOutputElementType(*Def, MI))
     return false;
 
   if (Def->mayRaiseFPException())

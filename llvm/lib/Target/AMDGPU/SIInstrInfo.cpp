@@ -50,10 +50,17 @@ namespace llvm::AMDGPU {
 #define GET_BufferIntrinsicsTable_IMPL
 #define GET_GFX1250BlockingCyclesTable_DECL
 #define GET_GFX1250BlockingCyclesTable_IMPL
+#define GET_FPOutputElementTypeTable_DECL
+#define GET_FPOutputElementTypeTable_IMPL
 
 struct AMDGPUBlockingCyclesInfo {
   uint16_t Opcode;
   uint8_t GFX1250BlockingCycles;
+};
+
+struct FPOutputElementTypeInfo {
+  uint16_t Opcode;
+  uint8_t FPOutputElementType;
 };
 
 #include "AMDGPUGenSearchableTables.inc"
@@ -11837,6 +11844,14 @@ SIInstrInfo::getGFX1250BlockingCyclesTable(const MachineInstr &MI) const {
   if (const auto *Entry = AMDGPU::getGFX1250BlockingCyclesInfo(MI.getOpcode()))
     return Entry->GFX1250BlockingCycles;
   return 0;
+}
+
+bool SIInstrInfo::hasSameFPOutputElementType(const MachineInstr &A,
+                                             const MachineInstr &B) {
+  const auto *InfoA = AMDGPU::getFPOutputElementTypeInfo(A.getOpcode());
+  const auto *InfoB = AMDGPU::getFPOutputElementTypeInfo(B.getOpcode());
+  return InfoA && InfoB &&
+         InfoA->FPOutputElementType == InfoB->FPOutputElementType;
 }
 
 const MachineOperand &

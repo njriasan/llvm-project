@@ -67,6 +67,26 @@ class VOPAnyCommon <dag outs, dag ins, string asm, list<dag> pattern> :
   let Uses = !if(ReadsModeReg, [MODE, EXEC], [EXEC]);
 }
 
+// The floating-point element type an instruction writes, for instructions
+// whose destination is a scalar or a pair of f16, bf16, f32, or f64 values.
+// SIFoldOperands compares it before it moves a clamp or an output modifier
+// onto the producing instruction: a bitcast can connect values of different
+// types, and the hardware applies those modifiers in the producer's type.
+// The values only need to differ from one another, and zero means the
+// destination isn't one of those types, such as an integer conversion result
+// or a wider matrix result.
+class FPOutputElementTypeInfo <ValueType DstVT> {
+  Instruction Opcode = !cast<Instruction>(NAME);
+  defvar ElementVT = !if(DstVT.isVector, DstVT.ElementType, DstVT);
+  bits<3> FPOutputElementType =
+      !if(!not(!le(DstVT.nElem, 2)), 0,
+      !if(!eq(ElementVT, f16), 1,
+      !if(!eq(ElementVT, bf16), 2,
+      !if(!eq(ElementVT, f32), 3,
+      !if(!eq(ElementVT, f64), 4, 0)))));
+  bit HasFPOutputElementType = !ne(FPOutputElementType, 0);
+}
+
 defvar CoexecA = 0;
 defvar CoexecB = 1;
 defvar CoexecC = 2;
@@ -75,13 +95,13 @@ class VOP_Pseudo <string opName, string suffix, VOPProfile P, dag outs, dag ins,
                   string asm, list<dag> pattern> :
   InstSI <outs, ins, asm, pattern>,
   VOP <opName>,
+  FPOutputElementTypeInfo <P.OutputVT>,
   SIMCInstr <opName#suffix, SIEncodingFamily.NONE> {
   let isPseudo = 1;
   let isCodeGenOnly = 1;
   let UseNamedOperandTable = 1;
 
   string Mnemonic = opName;
-  Instruction Opcode = !cast<Instruction>(NAME);
   bit IsTrue16 = P.IsTrue16;
   bit IsDPMACCInstruction = 0;
   // How well the VALU can be co-issued with a VALU of another wave on the same
@@ -1598,6 +1618,7 @@ def VOP3P_LD_SCALE : VOP3Features<0, 1, 1, 0>;
 
 class VOP3_Profile_Base<VOPProfile P, VOP3Features Features = VOP3_REGULAR> : VOPProfile<P.ArgVT> {
 
+  let OutputVT = P.OutputVT;
   let HasClamp = !if(Features.HasClamp, 1, P.HasClamp);
   let HasOpSel = !if(Features.HasOpSel, 1, P.HasOpSel);
   let IsMAI    = !if(Features.IsMAI,    1, P.IsMAI);
@@ -2563,4 +2584,13 @@ def GFX1250BlockingCyclesTable : GenericTable {
   let Fields = ["Opcode", "GFX1250BlockingCycles"];
   let PrimaryKey = ["Opcode"];
   let PrimaryKeyName = "getGFX1250BlockingCyclesInfo";
+}
+
+def FPOutputElementTypeTable : GenericTable {
+  let FilterClass = "FPOutputElementTypeInfo";
+  let FilterClassField = "HasFPOutputElementType";
+  let CppTypeName = "FPOutputElementTypeInfo";
+  let Fields = ["Opcode", "FPOutputElementType"];
+  let PrimaryKey = ["Opcode"];
+  let PrimaryKeyName = "getFPOutputElementTypeInfo";
 }
