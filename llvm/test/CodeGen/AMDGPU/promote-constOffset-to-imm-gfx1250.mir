@@ -99,7 +99,7 @@ body: |
     ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 64, 0, implicit $exec
     ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], [[COPY1]], -32, 0, implicit $exec, implicit $flat_scr
     ; CHECK-NEXT: [[V_ADD_U32_e64_2:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
-    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], [[COPY2]], -48, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_2]], [[COPY2]], 0, 0, implicit $exec, implicit $flat_scr
     ; CHECK-NEXT: [[V_ADD_U32_e64_3:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 64, 0, implicit $exec
     ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD_SVS2:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD_SVS [[V_ADD_U32_e64_1]], [[COPY1]], 0, 0, implicit $exec, implicit $flat_scr
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD_SVS]], implicit [[SCRATCH_LOAD_DWORD_SVS1]], implicit [[SCRATCH_LOAD_DWORD_SVS2]]
@@ -128,10 +128,8 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vreg_64_align2 = COPY $vgpr0_vgpr1
     ; CHECK-NEXT: [[V_ADD_U64_e64_:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 256, 1, implicit $exec
-    ; CHECK-NEXT: [[S_MOV_B:%[0-9]+]]:sreg_64 = S_MOV_B64_IMM_PSEUDO 512
-    ; CHECK-NEXT: [[V_ADD_U64_e64_1:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], [[S_MOV_B]], 0, implicit $exec
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], -256, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADD_U64_e64_2:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 512, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_]], 0, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_U64_e64_1:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 512, 0, implicit $exec
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]]
     %0:vreg_64_align2 = COPY $vgpr0_vgpr1
@@ -156,7 +154,7 @@ body: |
     ; CHECK-NEXT: [[V_ADD_U64_e64_1:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], [[S_MOV_B]], 0, implicit $exec
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], -256, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADD_U64_e64_2:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 384, 1, implicit $exec
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], -128, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_2]], 0, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADD_U64_e64_3:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 512, 0, implicit $exec
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]], implicit [[GLOBAL_LOAD_DWORD2]]
@@ -183,14 +181,10 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 256, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, $vcc_lo, 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub0, [[V_ADDC_U32_e64_]], %subreg.sub1
-    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 512
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, [[S_MOV_B32_]], 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE]], 0, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -256, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
-    ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]], implicit [[V_ADD_CO_U32_e64_1]]
     %0:vreg_64_align2 = COPY $vgpr0_vgpr1
@@ -227,7 +221,7 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 384, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, $vcc_lo, 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -128, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE2]], 0, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_6:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_7:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_6:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_7:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_7]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE3:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_6]], %subreg.sub0, [[V_ADDC_U32_e64_6]], %subreg.sub1
@@ -262,14 +256,10 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 256, 1, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_1]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub0, [[V_ADDC_U32_e64_]], %subreg.sub1
-    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 512
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, [[S_MOV_B32_]], 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE]], 0, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -256, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
-    ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]]
     %0:vreg_64_align2 = COPY $vgpr0_vgpr1
@@ -304,7 +294,7 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 384, 1, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -128, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE2]], 0, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_6:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_7:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_6:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_7:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_7]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE3:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_6]], %subreg.sub0, [[V_ADDC_U32_e64_6]], %subreg.sub1
@@ -338,14 +328,10 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 256, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_1]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub1, [[V_ADDC_U32_e64_]], %subreg.sub0
-    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 512
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, [[S_MOV_B32_]], 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE]], 0, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -256, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
-    ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], 0, 0, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]]
     %0:vreg_64_align2 = COPY $vgpr0_vgpr1
@@ -380,7 +366,7 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 384, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub1, [[V_ADDC_U32_e64_4]], %subreg.sub0
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -128, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE2]], 0, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_6:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_7:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 512, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_6:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_7:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_7]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE3:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_6]], %subreg.sub0, [[V_ADDC_U32_e64_6]], %subreg.sub1
@@ -411,18 +397,15 @@ body: |
     ; CHECK: liveins: $vgpr0_vgpr1
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE undef %1, %subreg.sub0, undef %2, %subreg.sub1
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 %4.sub0, 32, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 %4.sub1, 0, [[V_ADD_CO_U32_e64_1]], 0, implicit $exec
-    ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub0, [[V_ADDC_U32_e64_]], %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -16, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE]], 0, 0, implicit $exec
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:vreg_64_align2 = COPY $vgpr0_vgpr1
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 32, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
-    ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 32, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_1]], 0, implicit $exec
+    ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub0, [[V_ADDC_U32_e64_]], %subreg.sub1
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], 0, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 16, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
-    ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]], implicit [[V_ADD_CO_U32_e64_4]], implicit [[V_ADDC_U32_e64_4]]
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 16, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]], implicit [[V_ADD_CO_U32_e64_2]], implicit [[V_ADDC_U32_e64_2]]
     %5:vreg_64_align2 = REG_SEQUENCE undef %1, %subreg.sub0, undef %3, %subreg.sub1
     %6:vgpr_32 = GLOBAL_LOAD_DWORD %5, 0, 0, implicit $exec
     %0:vreg_64_align2 = COPY $vgpr0_vgpr1
@@ -452,7 +435,7 @@ body: |
     ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
     ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -32, 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE undef %8, %subreg.sub0, undef %9, %subreg.sub1
-    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE1]], -16, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[REG_SEQUENCE2]], 0, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 48, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE3:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
@@ -489,13 +472,10 @@ body: |
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 16, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_1]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub0, [[V_ADDC_U32_e64_]], %subreg.sub1
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[REG_SEQUENCE]].sub1, 0, 0, implicit $exec, implicit $flat_scr
     ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 32, 0, implicit $exec
     ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
     ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
-    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[REG_SEQUENCE1]].sub1, -16, 0, implicit $exec, implicit $flat_scr
-    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, 32, 0, implicit $exec
-    ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
-    ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
     ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[REG_SEQUENCE1]].sub1, 0, 0, implicit $exec, implicit $flat_scr
     ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
     %0:vreg_64_align2 = COPY $vgpr0_vgpr1
@@ -519,4 +499,180 @@ body: |
     ; CHECK-NEXT: S_ENDPGM 0
     TENSOR_STOP 0, implicit $exec
     S_ENDPGM 0
+...
+
+---
+name: async_phys_lds
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2
+    ; CHECK-LABEL: name: async_phys_lds
+    ; CHECK: liveins: $vgpr0_vgpr1, $vgpr2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vreg_64_align2 = COPY $vgpr0_vgpr1
+    ; CHECK-NEXT: [[V_ADD_U64_e64_:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 256, 0, implicit $exec
+    ; CHECK-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, [[V_ADD_U64_e64_]], 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt
+    ; CHECK-NEXT: [[V_ADD_U64_e64_1:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]], 512, 0, implicit $exec
+    ; CHECK-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, [[V_ADD_U64_e64_1]], 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt
+    ; CHECK-NEXT: S_ENDPGM 0
+    %0:vreg_64_align2 = COPY $vgpr0_vgpr1
+    %1:vreg_64_align2 = V_ADD_U64_e64 %0, 256, 0, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, %1, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt
+    %3:vreg_64_align2 = V_ADD_U64_e64 %0, 512, 0, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, %3, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt
+    S_ENDPGM 0
+...
+
+---
+# Halves of a 128-bit register are different pointers.
+name: u64_subreg_base
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3
+    ; CHECK-LABEL: name: u64_subreg_base
+    ; CHECK: liveins: $vgpr0_vgpr1_vgpr2_vgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vreg_128_align2 = COPY $vgpr0_vgpr1_vgpr2_vgpr3
+    ; CHECK-NEXT: [[V_ADD_U64_e64_:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]].sub0_sub1, 256, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_]], 0, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_U64_e64_1:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]].sub2_sub3, 512, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]]
+    %0:vreg_128_align2 = COPY $vgpr0_vgpr1_vgpr2_vgpr3
+    %1:vreg_64_align2 = V_ADD_U64_e64 %0.sub0_sub1, 256, 0, implicit $exec
+    %2:vgpr_32 = GLOBAL_LOAD_DWORD %1, 0, 0, implicit $exec
+    %3:vreg_64_align2 = V_ADD_U64_e64 %0.sub2_sub3, 512, 0, implicit $exec
+    %4:vgpr_32 = GLOBAL_LOAD_DWORD %3, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit %2, implicit %4
+...
+
+---
+name: setreg_flat_scr
+body: |
+  bb.0:
+    liveins: $sgpr0
+    ; CHECK-LABEL: name: setreg_flat_scr
+    ; CHECK: liveins: $sgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_32_xexec_hi = COPY $sgpr0
+    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 2147483392
+    ; CHECK-NEXT: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 [[S_MOV_B32_]], implicit $exec
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_MOV_B32_e32_]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_SETREG_B32 [[COPY]], -2027, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[V_MOV_B32_e32_]], 272, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    %9:sreg_32_xexec_hi = COPY $sgpr0
+    %10:sreg_32 = S_MOV_B32 2147483392
+    %0:vgpr_32 = V_MOV_B32_e32 %10, implicit $exec
+    %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
+    %2:vgpr_32 = SCRATCH_LOAD_DWORD %1, 0, 0, implicit $exec, implicit $flat_scr
+    S_SETREG_B32 %9, -2027, implicit-def $mode, implicit $mode
+    %3:vgpr_32 = V_ADD_U32_e64 %0, 272, 0, implicit $exec
+    %4:vgpr_32 = SCRATCH_LOAD_DWORD %3, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %2, implicit %4
+...
+
+---
+# The same half of a 128-bit register is one pointer, so it promotes.
+name: u64_same_subreg_base
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3
+    ; CHECK-LABEL: name: u64_same_subreg_base
+    ; CHECK: liveins: $vgpr0_vgpr1_vgpr2_vgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vreg_128_align2 = COPY $vgpr0_vgpr1_vgpr2_vgpr3
+    ; CHECK-NEXT: [[V_ADD_U64_e64_:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]].sub2_sub3, 256, 0, implicit $exec
+    ; CHECK-NEXT: [[S_MOV_B:%[0-9]+]]:sreg_64 = S_MOV_B64_IMM_PSEUDO 512
+    ; CHECK-NEXT: [[V_ADD_U64_e64_1:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]].sub2_sub3, [[S_MOV_B]], 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], -256, 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADD_U64_e64_2:%[0-9]+]]:vreg_64_align2 = V_ADD_U64_e64 [[COPY]].sub2_sub3, 512, 0, implicit $exec
+    ; CHECK-NEXT: [[GLOBAL_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = GLOBAL_LOAD_DWORD [[V_ADD_U64_e64_1]], 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[GLOBAL_LOAD_DWORD]], implicit [[GLOBAL_LOAD_DWORD1]]
+    %0:vreg_128_align2 = COPY $vgpr0_vgpr1_vgpr2_vgpr3
+    %1:vreg_64_align2 = V_ADD_U64_e64 %0.sub2_sub3, 256, 0, implicit $exec
+    %2:vgpr_32 = GLOBAL_LOAD_DWORD %1, 0, 0, implicit $exec
+    %3:vreg_64_align2 = V_ADD_U64_e64 %0.sub2_sub3, 512, 0, implicit $exec
+    %4:vgpr_32 = GLOBAL_LOAD_DWORD %3, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit %2, implicit %4
+...
+
+---
+# A bundle can hide an EXEC change from the scan.
+name: bundle_barrier
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; CHECK-LABEL: name: bundle_barrier
+    ; CHECK: liveins: $vgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[V_ADD_U32_e64_:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 16, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: BUNDLE {
+    ; CHECK-NEXT:   $exec = S_MOV_B64 -1
+    ; CHECK-NEXT:   S_NOP 0
+    ; CHECK-NEXT: }
+    ; CHECK-NEXT: [[V_ADD_U32_e64_1:%[0-9]+]]:vgpr_32 = V_ADD_U32_e64 [[COPY]], 272, 0, implicit $exec
+    ; CHECK-NEXT: [[SCRATCH_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = SCRATCH_LOAD_DWORD [[V_ADD_U32_e64_1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[SCRATCH_LOAD_DWORD]], implicit [[SCRATCH_LOAD_DWORD1]]
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = V_ADD_U32_e64 %0, 16, 0, implicit $exec
+    %2:vgpr_32 = SCRATCH_LOAD_DWORD %1, 0, 0, implicit $exec, implicit $flat_scr
+    BUNDLE {
+      $exec = S_MOV_B64 -1
+      S_NOP 0
+    }
+    %3:vgpr_32 = V_ADD_U32_e64 %0, 272, 0, implicit $exec
+    %4:vgpr_32 = SCRATCH_LOAD_DWORD %3, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %2, implicit %4
+...
+---
+name: regseq_exec
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $sgpr0_sgpr1
+    ; CHECK-LABEL: name: regseq_exec
+    ; CHECK: liveins: $vgpr0_vgpr1, $sgpr0_sgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vreg_64_align2 = COPY $vgpr0_vgpr1
+    ; CHECK-NEXT: [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 256
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, [[S_MOV_B32_]], 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADDC_U32_e64_:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_1:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_1]], 0, implicit $exec
+    ; CHECK-NEXT: $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    ; CHECK-NEXT: [[REG_SEQUENCE:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_]], %subreg.sub0, [[V_ADDC_U32_e64_]], %subreg.sub1
+    ; CHECK-NEXT: [[FLAT_LOAD_DWORD:%[0-9]+]]:vgpr_32 = FLAT_LOAD_DWORD [[REG_SEQUENCE]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 512
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_2:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, [[S_MOV_B32_1]], 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADDC_U32_e64_2:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_3:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_3]], 0, implicit $exec
+    ; CHECK-NEXT: [[REG_SEQUENCE1:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_2]], %subreg.sub0, [[V_ADDC_U32_e64_2]], %subreg.sub1
+    ; CHECK-NEXT: [[FLAT_LOAD_DWORD1:%[0-9]+]]:vgpr_32 = FLAT_LOAD_DWORD [[REG_SEQUENCE1]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: SCHED_BARRIER 0
+    ; CHECK-NEXT: [[S_MOV_B32_2:%[0-9]+]]:sreg_32 = S_MOV_B32 128
+    ; CHECK-NEXT: [[V_ADD_CO_U32_e64_4:%[0-9]+]]:vgpr_32, [[V_ADD_CO_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 [[COPY]].sub0, [[S_MOV_B32_2]], 0, implicit $exec
+    ; CHECK-NEXT: [[V_ADDC_U32_e64_4:%[0-9]+]]:vgpr_32, dead [[V_ADDC_U32_e64_5:%[0-9]+]]:sreg_32_xm0_xexec = V_ADDC_U32_e64 [[COPY]].sub1, 0, [[V_ADD_CO_U32_e64_5]], 0, implicit $exec
+    ; CHECK-NEXT: [[REG_SEQUENCE2:%[0-9]+]]:vreg_64_align2 = REG_SEQUENCE [[V_ADD_CO_U32_e64_4]], %subreg.sub0, [[V_ADDC_U32_e64_4]], %subreg.sub1
+    ; CHECK-NEXT: [[FLAT_LOAD_DWORD2:%[0-9]+]]:vgpr_32 = FLAT_LOAD_DWORD [[REG_SEQUENCE2]], 0, 0, implicit $exec, implicit $flat_scr
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[FLAT_LOAD_DWORD]], implicit [[FLAT_LOAD_DWORD1]], implicit [[FLAT_LOAD_DWORD2]]
+    %0:vreg_64_align2 = COPY $vgpr0_vgpr1
+    %20:sreg_32 = S_MOV_B32 256
+    %1:vgpr_32, %2:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 %0.sub0, %20, 0, implicit $exec
+    %3:vgpr_32, dead %4:sreg_32_xm0_xexec = V_ADDC_U32_e64 %0.sub1, 0, %2, 0, implicit $exec
+    $exec = S_XOR_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    %5:vreg_64_align2 = REG_SEQUENCE %1, %subreg.sub0, %3, %subreg.sub1
+    %6:vgpr_32 = FLAT_LOAD_DWORD %5, 0, 0, implicit $exec, implicit $flat_scr
+    %21:sreg_32 = S_MOV_B32 512
+    %7:vgpr_32, %8:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 %0.sub0, %21, 0, implicit $exec
+    %9:vgpr_32, dead %10:sreg_32_xm0_xexec = V_ADDC_U32_e64 %0.sub1, 0, %8, 0, implicit $exec
+    %11:vreg_64_align2 = REG_SEQUENCE %7, %subreg.sub0, %9, %subreg.sub1
+    %12:vgpr_32 = FLAT_LOAD_DWORD %11, 0, 0, implicit $exec, implicit $flat_scr
+    SCHED_BARRIER 0
+    %22:sreg_32 = S_MOV_B32 128
+    %13:vgpr_32, %14:sreg_32_xm0_xexec = V_ADD_CO_U32_e64 %0.sub0, %22, 0, implicit $exec
+    %15:vgpr_32, dead %16:sreg_32_xm0_xexec = V_ADDC_U32_e64 %0.sub1, 0, %14, 0, implicit $exec
+    %17:vreg_64_align2 = REG_SEQUENCE %13, %subreg.sub0, %15, %subreg.sub1
+    %18:vgpr_32 = FLAT_LOAD_DWORD %17, 0, 0, implicit $exec, implicit $flat_scr
+    S_ENDPGM 0, implicit %6, implicit %12, implicit %18
 ...

@@ -2169,7 +2169,7 @@ Register SILoadStoreOptimizer::computeBase(MachineInstr &MI,
             .addImm(Addr.Offset);
     MachineInstr *Add64 =
         BuildMI(*MBB, MBBI, DL, TII->get(AMDGPU::V_ADD_U64_e64), FullDestReg)
-            .addReg(Addr.Base.LoReg)
+            .addReg(Addr.Base.LoReg, {}, Addr.Base.LoSubReg)
             .addReg(OffsetReg)
             .addImm(0);
     (void)MovOffset;
@@ -2274,16 +2274,19 @@ bool SILoadStoreOptimizer::processBaseWithConstOffset64(
 
   auto Offset = TII->getImmOrMaterializedImm(*MRI, *Src1);
 
-  if (Offset) {
-    BaseOp = Src0;
-    Addr.Offset = *Offset;
-  } else {
-    // Both or neither are constants - can't handle this pattern
+  if (!Offset || (Src1->isReg() && Src1->isUndef()))
     return false;
-  }
+  BaseOp = Src0;
 
-  // Now extract the base register (which should be a 64-bit VGPR).
+  // A clamped add saturates, and a physical base can be redefined.
+  if (TII->getNamedOperand(*AddDef, AMDGPU::OpName::clamp)->getImm() ||
+      !BaseOp->isReg() || BaseOp->isUndef() || !BaseOp->getReg().isVirtual() ||
+      !TRI->isVGPR(*MRI, BaseOp->getReg()))
+    return false;
+
+  Addr.Offset = *Offset;
   Addr.Base.LoReg = BaseOp->getReg();
+  Addr.Base.LoSubReg = BaseOp->getSubReg();
   Addr.Base.UseV64Pattern = true;
   return true;
 }
@@ -2304,17 +2307,21 @@ bool SILoadStoreOptimizer::processBaseWithConstOffset32(
   const MachineOperand *BaseOp = nullptr;
   std::optional<int64_t> Offset;
 
-  if ((Offset = TII->getImmOrMaterializedImm(*MRI, *Src1))) {
+  if (!(Src1->isReg() && Src1->isUndef()) &&
+      (Offset = TII->getImmOrMaterializedImm(*MRI, *Src1))) {
     BaseOp = Src0;
-  } else if ((Offset = TII->getImmOrMaterializedImm(*MRI, *Src0))) {
+  } else if (!(Src0->isReg() && Src0->isUndef()) &&
+             (Offset = TII->getImmOrMaterializedImm(*MRI, *Src0))) {
     BaseOp = Src1;
   } else {
     // Both or neither are constants - can't handle this pattern
     return false;
   }
 
-  // An SGPR base could make the rebuilt add read two SGPRs.
-  if (!BaseOp->isReg() || !TRI->isVGPR(*MRI, BaseOp->getReg()))
+  // An SGPR base could make the rebuilt add read two SGPRs, and a physical
+  // base can be redefined before the access.
+  if (!BaseOp->isReg() || BaseOp->isUndef() || !BaseOp->getReg().isVirtual() ||
+      !TRI->isVGPR(*MRI, BaseOp->getReg()))
     return false;
 
   Addr.Base.LoReg = BaseOp->getReg();
@@ -2342,9 +2349,10 @@ bool SILoadStoreOptimizer::processBaseWithConstOffset32(
 // Also handles the 32-bit VGPR pattern used for FLAT_SCRATCH vaddr:
 //   %OFFSET:sreg_32 = S_MOV_B32 4096
 //   %Base:vgpr_32 = V_ADD_U32_e64 %BASE:vgpr_32, %OFFSET:sreg_32, 0
-void SILoadStoreOptimizer::processBaseWithConstOffset(const MachineOperand &Base,
-                                                      MemAddress &Addr) const {
-  if (!Base.isReg())
+void SILoadStoreOptimizer::processBaseWithConstOffset(
+    const MachineOperand &Base, MemAddress &Addr) const {
+  if (!Base.isReg() || Base.isUndef() || !Base.getReg().isVirtual() ||
+      Base.getSubReg())
     return;
 
   MachineInstr *Def = MRI->getVRegDef(Base.getReg());
@@ -2371,7 +2379,10 @@ void SILoadStoreOptimizer::processBaseWithConstOffset(const MachineOperand &Base
 
   MachineOperand BaseLo = Def->getOperand(1);
   MachineOperand BaseHi = Def->getOperand(3);
-  if (!BaseLo.isReg() || !BaseHi.isReg())
+  if (!BaseLo.isReg() || !BaseHi.isReg() || BaseLo.isUndef() ||
+      BaseHi.isUndef() || BaseLo.getSubReg() || BaseHi.getSubReg() ||
+      Def->getOperand(2).getImm() != AMDGPU::sub0 ||
+      Def->getOperand(4).getImm() != AMDGPU::sub1)
     return;
 
   MachineInstr *BaseLoDef = MRI->getVRegDef(BaseLo.getReg());
@@ -2381,14 +2392,30 @@ void SILoadStoreOptimizer::processBaseWithConstOffset(const MachineOperand &Base
       !BaseHiDef || BaseHiDef->getOpcode() != AMDGPU::V_ADDC_U32_e64)
     return;
 
+  // The high half must consume the low half's carry, unclamped.
+  const MachineOperand *CarryOut =
+      TII->getNamedOperand(*BaseLoDef, AMDGPU::OpName::sdst);
+  const MachineOperand *CarryIn =
+      TII->getNamedOperand(*BaseHiDef, AMDGPU::OpName::src2);
+  if (!CarryOut || !CarryIn || !CarryOut->isReg() || !CarryIn->isReg() ||
+      CarryIn->isUndef() || !CarryOut->getReg().isVirtual() ||
+      CarryOut->getReg() != CarryIn->getReg() ||
+      TII->getNamedOperand(*BaseLoDef, AMDGPU::OpName::clamp)->getImm() ||
+      TII->getNamedOperand(*BaseHiDef, AMDGPU::OpName::clamp)->getImm())
+    return;
+
   MachineOperand *Src0 = TII->getNamedOperand(*BaseLoDef, AMDGPU::OpName::src0);
   MachineOperand *Src1 = TII->getNamedOperand(*BaseLoDef, AMDGPU::OpName::src1);
 
-  auto Offset0P = TII->getImmOrMaterializedImm(*MRI, *Src0);
+  std::optional<int64_t> Offset0P =
+      Src0->isReg() && Src0->isUndef()
+          ? std::nullopt
+          : TII->getImmOrMaterializedImm(*MRI, *Src0);
   if (Offset0P)
     BaseLo = *Src1;
   else {
-    if (!(Offset0P = TII->getImmOrMaterializedImm(*MRI, *Src1)))
+    if ((Src1->isReg() && Src1->isUndef()) ||
+        !(Offset0P = TII->getImmOrMaterializedImm(*MRI, *Src1)))
       return;
     BaseLo = *Src0;
   }
@@ -2408,7 +2435,11 @@ void SILoadStoreOptimizer::processBaseWithConstOffset(const MachineOperand &Base
   uint64_t Offset1 = Src1->getImm();
   BaseHi = *Src0;
 
-  if (!BaseHi.isReg())
+  // Physical bases can be redefined before the access.
+  if (!BaseHi.isReg() || BaseLo.isUndef() || BaseHi.isUndef() ||
+      !BaseLo.getReg().isVirtual() || !BaseHi.getReg().isVirtual() ||
+      !TRI->isVGPR(*MRI, BaseLo.getReg()) ||
+      !TRI->isVGPR(*MRI, BaseHi.getReg()))
     return;
 
   Addr.Base.LoReg = BaseLo.getReg();
@@ -2557,12 +2588,101 @@ bool SILoadStoreOptimizer::promoteConstantOffsetToImm(
   ++MBBI;
   const SITargetLowering *TLI = STM->getTargetLowering();
 
+  // The async LDS address gets rewritten, so it must be a plain virtual reg.
+  auto HasUsableLDSAddr = [this](const MachineInstr &I) {
+    if (!TII->usesASYNC_CNT(I))
+      return true;
+    const MachineOperand *LDS = TII->getNamedOperand(I, AMDGPU::OpName::vdst);
+    if (!LDS)
+      LDS = TII->getNamedOperand(I, AMDGPU::OpName::vdata);
+    return LDS && LDS->isReg() && !LDS->isUndef() &&
+           LDS->getReg().isVirtual() && !LDS->getSubReg();
+  };
+  if (!HasUsableLDSAddr(MI))
+    return false;
+
+  const MachineOperand *SAddr = TII->getNamedOperand(MI, AMDGPU::OpName::saddr);
+  if (SAddr && !SAddr->isFI() &&
+      !(SAddr->isReg() && !SAddr->isUndef() && SAddr->getReg().isVirtual()))
+    return false;
+
+  // An anchor only writes the lanes enabled where it is placed, and
+  // $flat_scr is the other term of a scratch address. Scheduling
+  // boundaries already cover EXEC and the S_SETREG forms that can write
+  // flat_scr through $mode; a bundle can hide either.
+  auto IsBarrier = [this, MBB](const MachineInstr &I) {
+    return I.modifiesRegister(AMDGPU::FLAT_SCR, TRI) || I.isBundle() ||
+           TII->isSchedulingBoundary(I, MBB, *MBB->getParent());
+  };
+  // The same applies before MI: an address defined under another mask
+  // doesn't hold values for the lanes this access enables. Record the
+  // region as the scans reach it, so each candidate is a set lookup
+  // rather than another walk back to the barrier.
+  MachineInstr *LastBarrier = nullptr;
+  for (MachineBasicBlock::iterator I = MI.getIterator(); I != MBB->begin();) {
+    --I;
+    if (IsBarrier(*I)) {
+      LastBarrier = &*I;
+      break;
+    }
+  }
+  DenseSet<MachineInstr *> Region;
+  if (LastBarrier) {
+    MachineBasicBlock::iterator I = LastBarrier->getIterator();
+    for (++I; I != MI.getIterator(); ++I)
+      Region.insert(&*I);
+    Region.insert(&MI);
+  }
+  auto AddressInRegion = [&](MachineInstr &Access) {
+    const MachineOperand *VAddr =
+        TII->getNamedOperand(Access, AMDGPU::OpName::vaddr);
+    MachineInstr *Def = VAddr && VAddr->isReg() && VAddr->getReg().isVirtual()
+                            ? MRI->getVRegDef(VAddr->getReg())
+                            : nullptr;
+    // With no barrier, the region is the whole block: an EXEC write in a
+    // predecessor is just as invisible to this scan.
+    auto InRegion = [&](MachineInstr *I) {
+      return LastBarrier ? Region.contains(I) : I->getParent() == MBB;
+    };
+    if (!Def || !InRegion(Def))
+      return false;
+    // A REG_SEQUENCE doesn't compute anything, so its halves have to be
+    // in the region too.
+    if (Def->getOpcode() != AMDGPU::REG_SEQUENCE)
+      return true;
+    return llvm::all_of(Def->uses(), [this, &InRegion](MachineOperand &MO) {
+      if (!MO.isReg() || !MO.getReg().isVirtual())
+        return true;
+      MachineInstr *Half = MRI->getVRegDef(MO.getReg());
+      return Half && InRegion(Half);
+    });
+  };
+  if (!AddressInRegion(MI))
+    return false;
   for ( ; MBBI != E; ++MBBI) {
     MachineInstr &MINext = *MBBI;
+    if (IsBarrier(MINext))
+      break;
+    // An access can't define its own address, so recording it now is safe.
+    if (LastBarrier)
+      Region.insert(&MINext);
     // TODO: Support finding an anchor(with same base) from store addresses or
     // any other load addresses where the opcodes are different.
     if (MINext.getOpcode() != MI.getOpcode() || HasScaleOffset(MINext) ||
+        !HasUsableLDSAddr(MINext) || !AddressInRegion(MINext) ||
         TII->getNamedOperand(MINext, AMDGPU::OpName::offset)->getImm())
+      continue;
+    // Different saddr values can compensate for a vaddr wrap differently.
+    const MachineOperand *SAddrNext =
+        TII->getNamedOperand(MINext, AMDGPU::OpName::saddr);
+    if ((SAddr == nullptr) != (SAddrNext == nullptr))
+      continue;
+    if (SAddr && (SAddr->isFI() != SAddrNext->isFI() ||
+                  (SAddr->isFI() ? SAddr->getIndex() != SAddrNext->getIndex()
+                                 : !SAddrNext->isReg() || SAddrNext->isUndef() ||
+                                       SAddr->getReg() != SAddrNext->getReg() ||
+                                       SAddr->getSubReg() !=
+                                           SAddrNext->getSubReg())))
       continue;
 
     const MachineOperand &BaseNext =
