@@ -10904,7 +10904,11 @@ unsigned SIInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
       return DescSize;
     bool HasLiteral = false;
     unsigned LiteralSize = 4;
-    for (int I = 0, E = MI.getNumExplicitOperands(); I != E; ++I) {
+    // A pseudo can map to an encoding with fewer operands than it carries,
+    // as V_INTERP_P2_F32_inreg does on older targets.
+    for (int I = 0, E = std::min<int>(MI.getNumExplicitOperands(),
+                                      Desc.operands().size());
+         I != E; ++I) {
       const MachineOperand &Op = MI.getOperand(I);
       const MCOperandInfo &OpInfo = Desc.operands()[I];
       if (!Op.isReg() && !isInlineConstant(Op, OpInfo)) {
@@ -10915,7 +10919,7 @@ unsigned SIInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
             break;
           case AMDGPU::OPERAND_REG_IMM_FP64:
           case AMDGPU::OPERAND_REG_IMM_V2FP64:
-            if (!AMDGPU::isValid32BitLiteral(Op.getImm(), true))
+            if (!Op.isImm() || !AMDGPU::isValid32BitLiteral(Op.getImm(), true))
               LiteralSize = 8;
             break;
           case AMDGPU::OPERAND_REG_IMM_INT64:

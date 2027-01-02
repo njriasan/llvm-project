@@ -1,0 +1,24 @@
+# NOTE: Do not autogenerate. The pass just has to size the instruction.
+# RUN: llc -mtriple=amdgpu12.50 -O0 -start-before=amdgpu-pre-ra-long-branch-reg -verify-machineinstrs %s -o - | FileCheck %s
+
+# Sizing runs before frame lowering, so an FP64 source can still be a frame
+# index rather than an immediate.
+# CHECK-LABEL: fp64fi:
+# CHECK: v_add_f64_e64
+# CHECK: s_endpgm
+---
+name: fp64fi
+tracksRegLiveness: true
+stack:
+  - { id: 0, type: default, offset: 0, size: 8, alignment: 8 }
+machineFunctionInfo:
+  isEntryFunction: true
+  scratchRSrcReg: '$private_rsrc_reg'
+  frameOffsetReg: '$fp_reg'
+  stackPtrOffsetReg: '$sgpr32'
+body: |
+  bb.0:
+    %0:vreg_64_align2 = IMPLICIT_DEF
+    %1:vreg_64_align2 = V_ADD_F64_pseudo_e64 0, %stack.0, 0, %0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...

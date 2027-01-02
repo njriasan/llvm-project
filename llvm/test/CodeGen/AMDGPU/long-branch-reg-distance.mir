@@ -2,14 +2,13 @@
 # matters here, and generated MIR would bury it.
 # RUN: llc -mtriple=amdgpu9.50 -amdgpu-s-branch-bits=4 -passes=amdgpu-pre-ra-long-branch-reg %s -o - | FileCheck %s
 
-# With 4 branch bits a branch reaches 32 bytes, and the pass estimates 8 bytes
-# per instruction.
+# With 4 branch bits a branch reaches 32 bytes. The pass estimates at least
+# 8 bytes per instruction, and it measures the distance from the branch
+# itself to its destination, for conditional and unconditional branches.
 
 # A short branch late in the function needs no registers.
-# FIXME: The pass compares the destination's offset from the function entry,
-# not its distance from the branch, so it reserves the registers.
 # CHECK-LABEL: name: short_forward_branch_late
-# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
+# CHECK: longBranchReservedReg: ''
 ---
 name: short_forward_branch_late
 tracksRegLiveness: true
@@ -56,9 +55,8 @@ body: |
 ...
 
 # A long backward conditional branch, as at a loop latch.
-# FIXME: The pass only checks unconditional branches, so it reserves nothing.
 # CHECK-LABEL: name: long_backward_conditional_branch
-# CHECK: longBranchReservedReg: ''
+# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
 ---
 name: long_backward_conditional_branch
 tracksRegLiveness: true
@@ -106,9 +104,8 @@ body: |
 
 # The conditional branch is only long when the distance starts at the branch
 # itself, not at the end of its block.
-# FIXME: The pass only checks the unconditional branch, so it reserves nothing.
 # CHECK-LABEL: name: conditional_before_unconditional_branch
-# CHECK: longBranchReservedReg: ''
+# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
 ---
 name: conditional_before_unconditional_branch
 tracksRegLiveness: true
@@ -128,10 +125,8 @@ body: |
 
 # One inline asm statement can hold far more code than the estimate for one
 # instruction.
-# FIXME: The pass only checks unconditional branches and counts the whole asm
-# as one instruction, so it reserves nothing.
 # CHECK-LABEL: name: long_conditional_branch_over_inline_asm
-# CHECK: longBranchReservedReg: ''
+# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
 ---
 name: long_conditional_branch_over_inline_asm
 tracksRegLiveness: true
@@ -147,9 +142,8 @@ body: |
 ...
 
 # Alignment padding before the destination counts towards the distance.
-# FIXME: The pass only checks unconditional branches, so it reserves nothing.
 # CHECK-LABEL: name: long_conditional_branch_to_aligned_block
-# CHECK: longBranchReservedReg: ''
+# CHECK: longBranchReservedReg: '$sgpr100_sgpr101'
 ---
 name: long_conditional_branch_to_aligned_block
 tracksRegLiveness: true
@@ -191,5 +185,19 @@ tracksRegLiveness: true
 body: |
   bb.0:
     S_WAITCNT_soft 53119
+    S_ENDPGM 0
+...
+
+# A debug conditional branch can carry an immediate instead of a block.
+# CHECK-LABEL: name: debug_branch_immediate_target
+# CHECK: longBranchReservedReg: ''
+---
+name: debug_branch_immediate_target
+tracksRegLiveness: true
+body: |
+  bb.0:
+    S_CBRANCH_CDBGSYS 4
+
+  bb.1:
     S_ENDPGM 0
 ...
