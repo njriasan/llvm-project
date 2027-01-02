@@ -1694,6 +1694,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a crash when `co_await` is used with an awaiter whose `await_ready` is consteval. (#GH255935)
 
+- Fixed partial ordering of a static member function template against an
+  explicit object member function template, which reported calls such as
+  `a.f(0)` as ambiguous when the static template was more specialized.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
