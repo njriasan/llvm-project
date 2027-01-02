@@ -308,6 +308,8 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
 
   SIMachineFunctionInfo &MFI;
 
+  GCNFunctionPressure FunctionPressure;
+
   // Cap using the final static LDS size, which can include allocations made
   // during instruction selection after MFI computed the max waves per EU.
   const unsigned MaxOccupancy;

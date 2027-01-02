@@ -1022,7 +1022,7 @@ bool GCNMaxMemoryClauseSchedStrategy::tryCandidate(SchedCandidate &Cand,
 GCNScheduleDAGMILive::GCNScheduleDAGMILive(
     MachineSchedContext *C, std::unique_ptr<MachineSchedStrategy> S)
     : ScheduleDAGMILive(C, std::move(S)), ST(MF.getSubtarget<GCNSubtarget>()),
-      MFI(*MF.getInfo<SIMachineFunctionInfo>()),
+      MFI(*MF.getInfo<SIMachineFunctionInfo>()), FunctionPressure(MF),
       MaxOccupancy(std::min(MFI.getMaxWavesPerEU(),
                             ST.getOccupancyWithWorkGroupSizes(MF).second)),
       StartingOccupancy(MFI.getOccupancy()), MinOccupancy(StartingOccupancy),
@@ -1439,7 +1439,7 @@ bool PreRARematStage::initGCNSchedStage() {
     }
   }
   // SGPR-init-bug targets report a fixed SGPR count at any virtual pressure,
-  // which getFunctionOccupancy() already honours. The DAG cap doesn't, so
+  // which the function model already honours. The DAG cap doesn't, so
   // without this the stage chases a wave no schedule can reach and rolls the
   // spill reduction back with it.
   unsigned MaxOccupancy = DAG.getMaxOccupancy();
@@ -2224,11 +2224,12 @@ unsigned PreRARematStage::getStageTargetOccupancy() const {
 
 unsigned PreRARematStage::computeFunctionOccupancy() const {
   if (ReachableRegions.all())
-    return getFunctionOccupancy(MF, DAG.Pressure, DAG.getMaxOccupancy());
+    return DAG.FunctionPressure.getOccupancy(DAG.Pressure,
+                                             DAG.getMaxOccupancy());
   SmallVector<GCNRegPressure> Pressures;
   for (unsigned Idx : ReachableRegions.set_bits())
     Pressures.push_back(DAG.Pressure[Idx]);
-  return getFunctionOccupancy(MF, Pressures, DAG.getMaxOccupancy());
+  return DAG.FunctionPressure.getOccupancy(Pressures, DAG.getMaxOccupancy());
 }
 
 unsigned PreRARematStage::computeSGPRExcess() const {

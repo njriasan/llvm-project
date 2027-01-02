@@ -1,0 +1,1166 @@
+# NOTE: Do not autogenerate
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=iterative-maxocc %s -o - | FileCheck %s --check-prefixes=CHECK,MAXOCC
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=iterative-ilp %s -o - | FileCheck %s --check-prefixes=CHECK,ILP
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=iterative-minreg %s -o - | FileCheck %s --check-prefixes=CHECK,MINREG
+# RUN: llc -mtriple=amdgpu9.08 -passes=machine-scheduler -amdgpu-sched-strategy=iterative-maxocc %s -o - | FileCheck %s --check-prefix=NONUNIFIED
+# RUN: llc -mtriple=amdgpu9.08 -passes=machine-scheduler -amdgpu-sched-strategy=iterative-ilp %s -o - | FileCheck %s --check-prefix=NONUNIFIED
+# RUN: llc -mtriple=amdgpu9.08 -passes=machine-scheduler -amdgpu-sched-strategy=iterative-minreg %s -o - | FileCheck %s --check-prefix=NONUNIFIED
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=iterative-ilp -misched-only-func=other %s -o - | FileCheck %s --check-prefix=EXCLUDED
+
+# Occupancy the iterative scheduler records for the whole function.
+# Generated MIR checks don't assert machine function info, so the checks
+# stay pointed. "iterative-minreg" is the forced variant, the only one a
+# strategy name reaches. S_NOP peaks can't be reordered away; where a
+# better or worse order exists, the case says so. The gfx908 lines check
+# every case the three modes agree on there.
+
+--- |
+  define amdgpu_kernel void @peaks_in_separate_blocks() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @peak_in_region_too_small_to_schedule() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @only_small_regions() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @minimum_register_attempt_misses_the_wave() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @ilp_schedule_that_only_fits_its_region() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @ilp_schedule_past_a_register_limit() #2 {
+    ret void
+  }
+
+  define amdgpu_kernel void @peaks_past_a_register_limit() #2 {
+    ret void
+  }
+
+  define amdgpu_kernel void @flexible_peak_overflows_into_the_other_bank() #3 {
+    ret void
+  }
+
+  define amdgpu_kernel void @ilp_schedule_at_one_wave() #1 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unreachable_peak() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @ilp_schedule_past_an_sgpr_limit() #4 {
+    ret void
+  }
+
+  define amdgpu_kernel void @phi_only_block_peak() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unreachable_ilp_schedule() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @iglp_region_keeps_load_clustering() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @phi_diamond() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @probe_after_boundary() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @ilp_schedule_past_a_bank() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @ilp_schedule_behind_an_sgpr_peak() #4 {
+    ret void
+  }
+
+  define amdgpu_kernel void @rigid_peak_behind_a_flexible_peak() #7 {
+    ret void
+  }
+
+  define amdgpu_kernel void @probe_only() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unequal_bank_peaks() #0 {
+    ret void
+  }
+
+  define amdgpu_kernel void @unreachable_schedule_beside_reachable_banks() #5 {
+    ret void
+  }
+
+  define amdgpu_kernel void @partial_gain_trades_vgprs_for_sgprs() #5 {
+    ret void
+  }
+
+  attributes #0 = { "amdgpu-flat-work-group-size"="1,256" }
+  attributes #1 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,4" }
+  attributes #2 = { "amdgpu-flat-work-group-size"="1,64" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-vgpr"="32" }
+  attributes #3 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="2,4" }
+  attributes #4 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-sgpr"="32" }
+  attributes #5 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,8" }
+  attributes #7 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,8" "amdgpu-num-vgpr"="128" }
+...
+
+# 128 VGPRs in bb.0 and 128 AGPRs in bb.1 each allow 4 waves per EU on
+# their own. They need separate ranges of the unified register file, so
+# together they allow 2. Minimum-register scheduling gets the same answer
+# from the shared finalization, even though it computes no occupancy itself.
+# CHECK-LABEL: name: peaks_in_separate_blocks
+# CHECK: occupancy: 2
+# An excluded function isn't merely uncovered, so its starting value stays.
+# EXCLUDED-LABEL: name: peaks_in_separate_blocks
+# EXCLUDED: occupancy: 8
+# NONUNIFIED-LABEL: name: peaks_in_separate_blocks
+# NONUNIFIED: occupancy: 2
+---
+name:            peaks_in_separate_blocks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# The AGPR region has only two instructions, so the scheduler doesn't
+# schedule it. Its registers still need a range.
+# CHECK-LABEL: name: peak_in_region_too_small_to_schedule
+# CHECK: occupancy: 2
+# NONUNIFIED-LABEL: name: peak_in_region_too_small_to_schedule
+# NONUNIFIED: occupancy: 2
+---
+name:            peak_in_region_too_small_to_schedule
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Neither high-pressure region is large enough to schedule. Recording the
+# function doesn't depend on there being a region to schedule.
+# CHECK-LABEL: name: only_small_regions
+# CHECK: occupancy: 2
+# NONUNIFIED-LABEL: name: only_small_regions
+# NONUNIFIED: occupancy: 2
+---
+name:            only_small_regions
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# bb.0 starts with 176 VGPRs live. Minimum-register scheduling needs 32 and
+# improves the function to 3 waves, but bb.1's 128 AGPRs leave no room for
+# the 4 waves chased. The legacy schedule tried next fits 4 waves alone;
+# rejecting it records 3, not a wave never gained.
+# MAXOCC-LABEL: name: minimum_register_attempt_misses_the_wave
+# MAXOCC: occupancy: 3
+# ILP-LABEL: name: minimum_register_attempt_misses_the_wave
+# ILP: occupancy: 1
+# MINREG-LABEL: name: minimum_register_attempt_misses_the_wave
+# MINREG: occupancy: 3
+---
+name:            minimum_register_attempt_misses_the_wave
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       4
+body:             |
+  bb.0:
+    %v0:vreg_512 = IMPLICIT_DEF
+    %v1:vreg_512 = IMPLICIT_DEF
+    %v2:vreg_512 = IMPLICIT_DEF
+    %v3:vreg_512 = IMPLICIT_DEF
+    %v4:vreg_512 = IMPLICIT_DEF
+    %v5:vreg_512 = IMPLICIT_DEF
+    %v6:vreg_512 = IMPLICIT_DEF
+    %v7:vreg_512 = IMPLICIT_DEF
+    %v8:vreg_512 = IMPLICIT_DEF
+    %v9:vreg_512 = IMPLICIT_DEF
+    %v10:vreg_512 = IMPLICIT_DEF
+    %u0:vreg_512 = COPY %v0
+    %u1:vreg_512 = COPY %v1
+    %u2:vreg_512 = COPY %v2
+    %u3:vreg_512 = COPY %v3
+    %u4:vreg_512 = COPY %v4
+    %u5:vreg_512 = COPY %v5
+    %u6:vreg_512 = COPY %v6
+    %u7:vreg_512 = COPY %v7
+    %u8:vreg_512 = COPY %v8
+    %u9:vreg_512 = COPY %v9
+    %u10:vreg_512 = COPY %v10
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# bb.0 interleaves eight chains and needs 16 VGPRs as written. The ILP
+# schedule groups the definitions and needs 128, which fits the whole
+# 4-wave budget by itself, while bb.1 spends that budget on AGPRs. Keeping
+# the original order is the only way the function stays at 3 waves.
+# CHECK-LABEL: name: ilp_schedule_that_only_fits_its_region
+# CHECK: occupancy: 3
+# ILP: bb.0:
+# ILP: %v0:vreg_512 = IMPLICIT_DEF
+# ILP-NEXT: dead %u0:vreg_512 = COPY %v0
+# NONUNIFIED-LABEL: name: ilp_schedule_that_only_fits_its_region
+# NONUNIFIED: occupancy: 2
+---
+name:            ilp_schedule_that_only_fits_its_region
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       4
+body:             |
+  bb.0:
+    %v0:vreg_512 = IMPLICIT_DEF
+    dead %u0:vreg_512 = COPY %v0
+    %v1:vreg_512 = IMPLICIT_DEF
+    dead %u1:vreg_512 = COPY %v1
+    %v2:vreg_512 = IMPLICIT_DEF
+    dead %u2:vreg_512 = COPY %v2
+    %v3:vreg_512 = IMPLICIT_DEF
+    dead %u3:vreg_512 = COPY %v3
+    %v4:vreg_512 = IMPLICIT_DEF
+    dead %u4:vreg_512 = COPY %v4
+    %v5:vreg_512 = IMPLICIT_DEF
+    dead %u5:vreg_512 = COPY %v5
+    %v6:vreg_512 = IMPLICIT_DEF
+    dead %u6:vreg_512 = COPY %v6
+    %v7:vreg_512 = IMPLICIT_DEF
+    dead %u7:vreg_512 = COPY %v7
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# "amdgpu-num-vgpr"="32" leaves 32 registers in each bank. The same ILP
+# schedule as above spills far past them, so a fit test that clamped the
+# pressure to what the function can allocate would accept it. The recorded
+# occupancy does use the clamp, because the allocator really will spill
+# down to 64 registers, so it stays at 8 even though the pressure only
+# allows 4.
+# CHECK-LABEL: name: ilp_schedule_past_a_register_limit
+# CHECK: occupancy: 8
+# ILP: bb.0:
+# ILP: %v0:vreg_512 = IMPLICIT_DEF
+# ILP-NEXT: dead %u0:vreg_512 = COPY %v0
+# NONUNIFIED-LABEL: name: ilp_schedule_past_a_register_limit
+# NONUNIFIED: occupancy: 8
+---
+name:            ilp_schedule_past_a_register_limit
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    %v0:vreg_512 = IMPLICIT_DEF
+    dead %u0:vreg_512 = COPY %v0
+    %v1:vreg_512 = IMPLICIT_DEF
+    dead %u1:vreg_512 = COPY %v1
+    %v2:vreg_512 = IMPLICIT_DEF
+    dead %u2:vreg_512 = COPY %v2
+    %v3:vreg_512 = IMPLICIT_DEF
+    dead %u3:vreg_512 = COPY %v3
+    %v4:vreg_512 = IMPLICIT_DEF
+    dead %u4:vreg_512 = COPY %v4
+    %v5:vreg_512 = IMPLICIT_DEF
+    dead %u5:vreg_512 = COPY %v5
+    %v6:vreg_512 = IMPLICIT_DEF
+    dead %u6:vreg_512 = COPY %v6
+    %v7:vreg_512 = IMPLICIT_DEF
+    dead %u7:vreg_512 = COPY %v7
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Static peaks past the same register limit record what allocation can
+# reach after spilling, rather than what the pressure alone allows.
+# CHECK-LABEL: name: peaks_past_a_register_limit
+# CHECK: occupancy: 8
+# NONUNIFIED-LABEL: name: peaks_past_a_register_limit
+# NONUNIFIED: occupancy: 8
+---
+name:            peaks_past_a_register_limit
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Asking for at least 2 waves splits the allocatable file into 128
+# registers per bank. The 192 flexible registers in bb.0 have to put 64 of
+# them in the AGPR bank, where they reuse part of the range bb.1 needs, so
+# the function reaches the 2 waves it asked for. Charging every flexible
+# register to the ArchVGPR bank would record 1.
+# CHECK-LABEL: name: flexible_peak_overflows_into_the_other_bank
+# CHECK: occupancy: 2
+# NONUNIFIED-LABEL: name: flexible_peak_overflows_into_the_other_bank
+# NONUNIFIED: occupancy: 2
+---
+name:            flexible_peak_overflows_into_the_other_bank
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       4
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:av_512, implicit-def %v1:av_512, implicit-def %v2:av_512, implicit-def %v3:av_512, implicit-def %v4:av_512, implicit-def %v5:av_512, implicit-def %v6:av_512, implicit-def %v7:av_512, implicit-def %v8:av_512, implicit-def %v9:av_512, implicit-def %v10:av_512, implicit-def %v11:av_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7, implicit %v8, implicit %v9, implicit %v10, implicit %v11
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# bb.1 and bb.2 fill the unified file, so the function starts at one wave.
+# Waves alone can't reject bb.0's ILP schedule, which needs 544 VGPRs; the
+# excess comparison keeps the interleaved order.
+# CHECK-LABEL: name: ilp_schedule_at_one_wave
+# CHECK: occupancy: 1
+# ILP: bb.0:
+# ILP: %v0:vreg_1024 = IMPLICIT_DEF
+# ILP-NEXT: dead %u0:vreg_1024 = COPY %v0
+# NONUNIFIED-LABEL: name: ilp_schedule_at_one_wave
+# NONUNIFIED: occupancy: 1
+---
+name:            ilp_schedule_at_one_wave
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       4
+body:             |
+  bb.0:
+    %v0:vreg_1024 = IMPLICIT_DEF
+    dead %u0:vreg_1024 = COPY %v0
+    %v1:vreg_1024 = IMPLICIT_DEF
+    dead %u1:vreg_1024 = COPY %v1
+    %v2:vreg_1024 = IMPLICIT_DEF
+    dead %u2:vreg_1024 = COPY %v2
+    %v3:vreg_1024 = IMPLICIT_DEF
+    dead %u3:vreg_1024 = COPY %v3
+    %v4:vreg_1024 = IMPLICIT_DEF
+    dead %u4:vreg_1024 = COPY %v4
+    %v5:vreg_1024 = IMPLICIT_DEF
+    dead %u5:vreg_1024 = COPY %v5
+    %v6:vreg_1024 = IMPLICIT_DEF
+    dead %u6:vreg_1024 = COPY %v6
+    %v7:vreg_1024 = IMPLICIT_DEF
+    dead %u7:vreg_1024 = COPY %v7
+    %v8:vreg_1024 = IMPLICIT_DEF
+    dead %u8:vreg_1024 = COPY %v8
+    %v9:vreg_1024 = IMPLICIT_DEF
+    dead %u9:vreg_1024 = COPY %v9
+    %v10:vreg_1024 = IMPLICIT_DEF
+    dead %u10:vreg_1024 = COPY %v10
+    %v11:vreg_1024 = IMPLICIT_DEF
+    dead %u11:vreg_1024 = COPY %v11
+    %v12:vreg_1024 = IMPLICIT_DEF
+    dead %u12:vreg_1024 = COPY %v12
+    %v13:vreg_1024 = IMPLICIT_DEF
+    dead %u13:vreg_1024 = COPY %v13
+    %v14:vreg_1024 = IMPLICIT_DEF
+    dead %u14:vreg_1024 = COPY %v14
+    %v15:vreg_1024 = IMPLICIT_DEF
+    dead %u15:vreg_1024 = COPY %v15
+    %v16:vreg_1024 = IMPLICIT_DEF
+    dead %u16:vreg_1024 = COPY %v16
+
+  bb.1:
+    S_NOP 0, implicit-def %p0:vreg_1024, implicit-def %p1:vreg_1024, implicit-def %p2:vreg_1024, implicit-def %p3:vreg_1024, implicit-def %p4:vreg_1024, implicit-def %p5:vreg_1024, implicit-def %p6:vreg_1024, implicit-def %p7:vreg_1024
+    S_NOP 0, implicit %p0, implicit %p1, implicit %p2, implicit %p3, implicit %p4, implicit %p5, implicit %p6, implicit %p7
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_1024, implicit-def %a1:areg_1024, implicit-def %a2:areg_1024, implicit-def %a3:areg_1024, implicit-def %a4:areg_1024, implicit-def %a5:areg_1024, implicit-def %a6:areg_1024, implicit-def %a7:areg_1024
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# bb.1 has no predecessor, so its 128 AGPRs can't limit code that runs.
+# The reachable 128 VGPRs allow 4 waves, and recording every region the
+# scheduler saw would say 2 instead.
+# CHECK-LABEL: name: unreachable_peak
+# CHECK: occupancy: 4
+# NONUNIFIED-LABEL: name: unreachable_peak
+# NONUNIFIED: occupancy: 2
+---
+name:            unreachable_peak
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    successors: %bb.2
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+    S_BRANCH %bb.2
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Separate vector peaks pull the combined target to 4 waves, whose SGPR
+# budget is far past the 32 numbered SGPRs this function can allocate.
+# Excess is measured against the smaller of the two, so the ILP schedule
+# that groups bb.0's definitions and needs 80 SGPRs doesn't count as a fit.
+# ILP-LABEL: name: ilp_schedule_past_an_sgpr_limit
+# ILP: occupancy: 4
+# ILP: bb.0:
+# ILP: %s0:sgpr_512 = IMPLICIT_DEF
+# ILP-NEXT: dead %us0:sgpr_512 = COPY %s0
+# NONUNIFIED-LABEL: name: ilp_schedule_past_an_sgpr_limit
+# NONUNIFIED: occupancy: 4
+---
+name:            ilp_schedule_past_an_sgpr_limit
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    %s0:sgpr_512 = IMPLICIT_DEF
+    dead %us0:sgpr_512 = COPY %s0
+    %s1:sgpr_512 = IMPLICIT_DEF
+    dead %us1:sgpr_512 = COPY %s1
+    %s2:sgpr_512 = IMPLICIT_DEF
+    dead %us2:sgpr_512 = COPY %s2
+    %s3:sgpr_512 = IMPLICIT_DEF
+    dead %us3:sgpr_512 = COPY %s3
+    %s4:sgpr_512 = IMPLICIT_DEF
+    dead %us4:sgpr_512 = COPY %s4
+
+  bb.1:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_128, implicit-def %a1:areg_128, implicit-def %a2:areg_128, implicit-def %a3:areg_128, implicit-def %a4:areg_128, implicit-def %a5:areg_128, implicit-def %a6:areg_128, implicit-def %a7:areg_128, implicit-def %a8:areg_128, implicit-def %a9:areg_128
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7, implicit %a8, implicit %a9
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# bb.3 is PHIs and a branch, so it belongs to no scheduling region. Its
+# 128 AGPRs still need a range: counting them keeps the target at the
+# 2 waves the function reaches and rejects the ILP schedule for bb.0.
+# CHECK-LABEL: name: phi_only_block_peak
+# CHECK: occupancy: 2
+# ILP: bb.0:
+# ILP: %v0:vreg_512 = IMPLICIT_DEF
+# ILP-NEXT: dead %uv0:vreg_512 = COPY %v0
+# NONUNIFIED-LABEL: name: phi_only_block_peak
+# NONUNIFIED: occupancy: 2
+---
+name:            phi_only_block_peak
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    %v0:vreg_512 = IMPLICIT_DEF
+    dead %uv0:vreg_512 = COPY %v0
+    %v1:vreg_512 = IMPLICIT_DEF
+    dead %uv1:vreg_512 = COPY %v1
+    %v2:vreg_512 = IMPLICIT_DEF
+    dead %uv2:vreg_512 = COPY %v2
+    %v3:vreg_512 = IMPLICIT_DEF
+    dead %uv3:vreg_512 = COPY %v3
+    %v4:vreg_512 = IMPLICIT_DEF
+    dead %uv4:vreg_512 = COPY %v4
+    %v5:vreg_512 = IMPLICIT_DEF
+    dead %uv5:vreg_512 = COPY %v5
+    %v6:vreg_512 = IMPLICIT_DEF
+    dead %uv6:vreg_512 = COPY %v6
+    %v7:vreg_512 = IMPLICIT_DEF
+    dead %uv7:vreg_512 = COPY %v7
+    %v8:vreg_512 = IMPLICIT_DEF
+    dead %uv8:vreg_512 = COPY %v8
+    %v9:vreg_512 = IMPLICIT_DEF
+    dead %uv9:vreg_512 = COPY %v9
+    %v10:vreg_512 = IMPLICIT_DEF
+    dead %uv10:vreg_512 = COPY %v10
+    %v11:vreg_512 = IMPLICIT_DEF
+    dead %uv11:vreg_512 = COPY %v11
+
+  bb.1:
+    S_NOP 0, implicit-def %b0:vreg_512, implicit-def %b1:vreg_512, implicit-def %b2:vreg_512, implicit-def %b3:vreg_512, implicit-def %b4:vreg_512, implicit-def %b5:vreg_512, implicit-def %b6:vreg_512, implicit-def %b7:vreg_512
+    S_NOP 0, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5, implicit %b6, implicit %b7
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3
+    S_NOP 0
+
+  bb.3:
+    %m0:areg_512 = PHI %a0, %bb.2
+    %m1:areg_512 = PHI %a0, %bb.2
+    %m2:areg_512 = PHI %a0, %bb.2
+    %m3:areg_512 = PHI %a0, %bb.2
+    %m4:areg_512 = PHI %a0, %bb.2
+    %m5:areg_512 = PHI %a0, %bb.2
+    %m6:areg_512 = PHI %a0, %bb.2
+    %m7:areg_512 = PHI %a0, %bb.2
+    S_BRANCH %bb.4, implicit %m0, implicit %m1, implicit %m2, implicit %m3, implicit %m4, implicit %m5, implicit %m6, implicit %m7
+
+  bb.4:
+    S_ENDPGM 0
+...
+
+# Unreachable pressure doesn't limit the target, but register allocation
+# still allocates unreachable code. The ILP schedule for bb.1 needs more
+# VGPRs than the whole file, so judging the region on its own rejects it.
+# CHECK-LABEL: name: unreachable_ilp_schedule
+# CHECK: occupancy: 8
+# ILP: bb.1:
+# ILP: %v0:vreg_1024 = IMPLICIT_DEF
+# ILP-NEXT: dead %uv0:vreg_1024 = COPY %v0
+# NONUNIFIED-LABEL: name: unreachable_ilp_schedule
+# NONUNIFIED: occupancy: 8
+---
+name:            unreachable_ilp_schedule
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    successors: %bb.2
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_BRANCH %bb.2
+
+  bb.1:
+    %v0:vreg_1024 = IMPLICIT_DEF
+    dead %uv0:vreg_1024 = COPY %v0
+    %v1:vreg_1024 = IMPLICIT_DEF
+    dead %uv1:vreg_1024 = COPY %v1
+    %v2:vreg_1024 = IMPLICIT_DEF
+    dead %uv2:vreg_1024 = COPY %v2
+    %v3:vreg_1024 = IMPLICIT_DEF
+    dead %uv3:vreg_1024 = COPY %v3
+    %v4:vreg_1024 = IMPLICIT_DEF
+    dead %uv4:vreg_1024 = COPY %v4
+    %v5:vreg_1024 = IMPLICIT_DEF
+    dead %uv5:vreg_1024 = COPY %v5
+    %v6:vreg_1024 = IMPLICIT_DEF
+    dead %uv6:vreg_1024 = COPY %v6
+    %v7:vreg_1024 = IMPLICIT_DEF
+    dead %uv7:vreg_1024 = COPY %v7
+    %v8:vreg_1024 = IMPLICIT_DEF
+    dead %uv8:vreg_1024 = COPY %v8
+    %v9:vreg_1024 = IMPLICIT_DEF
+    dead %uv9:vreg_1024 = COPY %v9
+    %v10:vreg_1024 = IMPLICIT_DEF
+    dead %uv10:vreg_1024 = COPY %v10
+    %v11:vreg_1024 = IMPLICIT_DEF
+    dead %uv11:vreg_1024 = COPY %v11
+    %v12:vreg_1024 = IMPLICIT_DEF
+    dead %uv12:vreg_1024 = COPY %v12
+    %v13:vreg_1024 = IMPLICIT_DEF
+    dead %uv13:vreg_1024 = COPY %v13
+    %v14:vreg_1024 = IMPLICIT_DEF
+    dead %uv14:vreg_1024 = COPY %v14
+    %v15:vreg_1024 = IMPLICIT_DEF
+    dead %uv15:vreg_1024 = COPY %v15
+    %v16:vreg_1024 = IMPLICIT_DEF
+    dead %uv16:vreg_1024 = COPY %v16
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# The minimum-register scan builds a DAG for the IGLP region in bb.3,
+# which swaps in the IGLP mutation alone. Restoring the original list for
+# other regions keeps load clustering in the legacy pass, so the two loads
+# through %p stay together.
+# MAXOCC-LABEL: name: iglp_region_keeps_load_clustering
+# MAXOCC: occupancy: 2
+# MAXOCC: %a0l:vgpr_32 = FLAT_LOAD_DWORD %p, 0
+# MAXOCC-NEXT: %a8l:vgpr_32 = FLAT_LOAD_DWORD %p, 8
+# NONUNIFIED-LABEL: name: iglp_region_keeps_load_clustering
+# NONUNIFIED: occupancy: 2
+---
+name:            iglp_region_keeps_load_clustering
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    %p:vreg_64_align2 = IMPLICIT_DEF
+    %q:vreg_64_align2 = IMPLICIT_DEF
+    %r:vreg_64_align2 = IMPLICIT_DEF
+    %a0l:vgpr_32 = FLAT_LOAD_DWORD %p, 0, 0, implicit $exec, implicit $flat_scr :: (load (s32))
+    %b0l:vgpr_32 = FLAT_LOAD_DWORD %q, 0, 0, implicit $exec, implicit $flat_scr :: (load (s32))
+    %a8l:vgpr_32 = FLAT_LOAD_DWORD %p, 8, 0, implicit $exec, implicit $flat_scr :: (load (s32))
+    %c0l:vgpr_32 = FLAT_LOAD_DWORD %r, 0, 0, implicit $exec, implicit $flat_scr :: (load (s32))
+    %x:vgpr_32 = V_ADD_U32_e32 %a0l, %b0l, implicit $exec
+    %y:vgpr_32 = V_ADD_U32_e32 %x, %a8l, implicit $exec
+    S_NOP 0, implicit %y, implicit %c0l
+
+  bb.1:
+    S_NOP 0, implicit-def %b0:vreg_512, implicit-def %b1:vreg_512, implicit-def %b2:vreg_512, implicit-def %b3:vreg_512, implicit-def %b4:vreg_512, implicit-def %b5:vreg_512, implicit-def %b6:vreg_512, implicit-def %b7:vreg_512
+    S_NOP 0, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5, implicit %b6, implicit %b7
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.3:
+    IGLP_OPT 1
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+
+  bb.4:
+    S_ENDPGM 0
+...
+
+# Each arm of the diamond has 128 AGPRs live, and so does the join. The
+# incoming values from the two arms can share ranges with each other and
+# with the PHI results, so counting the PHI block must not union them into
+# a 256-register peak that no path has.
+# CHECK-LABEL: name: phi_diamond
+# CHECK: occupancy: 4
+# NONUNIFIED-LABEL: name: phi_diamond
+# NONUNIFIED: occupancy: 2
+---
+name:            phi_diamond
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $scc
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+    S_BRANCH %bb.3
+
+  bb.2:
+    successors: %bb.3
+    S_NOP 0, implicit-def %b0:areg_512, implicit-def %b1:areg_512, implicit-def %b2:areg_512, implicit-def %b3:areg_512, implicit-def %b4:areg_512, implicit-def %b5:areg_512, implicit-def %b6:areg_512, implicit-def %b7:areg_512
+    S_NOP 0, implicit %b0, implicit %b1, implicit %b2, implicit %b3, implicit %b4, implicit %b5, implicit %b6, implicit %b7
+    S_NOP 0
+    S_BRANCH %bb.3
+
+  bb.3:
+    successors: %bb.4
+
+    %m0:areg_512 = PHI %a0, %bb.1, %b0, %bb.2
+    %m1:areg_512 = PHI %a1, %bb.1, %b1, %bb.2
+    %m2:areg_512 = PHI %a2, %bb.1, %b2, %bb.2
+    %m3:areg_512 = PHI %a3, %bb.1, %b3, %bb.2
+    %m4:areg_512 = PHI %a4, %bb.1, %b4, %bb.2
+    %m5:areg_512 = PHI %a5, %bb.1, %b5, %bb.2
+    %m6:areg_512 = PHI %a6, %bb.1, %b6, %bb.2
+    %m7:areg_512 = PHI %a7, %bb.1, %b7, %bb.2
+    S_BRANCH %bb.4, implicit %m0, implicit %m1, implicit %m2, implicit %m3, implicit %m4, implicit %m5, implicit %m6, implicit %m7
+
+  bb.4:
+    S_ENDPGM 0
+...
+
+# A probe has no slot index, so a range containing nothing else has no
+# pressure to track.
+# CHECK-LABEL: name: probe_after_boundary
+# CHECK: occupancy: 8
+# NONUNIFIED-LABEL: name: probe_after_boundary
+# NONUNIFIED: occupancy: 8
+---
+name:            probe_after_boundary
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    S_NOP 0
+    SCHED_BARRIER 0
+    PSEUDO_PROBE 1, 1, 0, 0
+
+  bb.1:
+    S_ENDPGM 0
+...
+
+# bb.1 and bb.2 use 256 registers in each bank, which puts the function at
+# one wave. Grouping bb.0's definitions needs 512 ArchVGPRs. The unified
+# total doesn't grow, because the fold can move the overflow into the other
+# bank on paper, but bb.1 leaves no AGPR range unused, so the overflow
+# would spill to memory.
+# ILP-LABEL: name: ilp_schedule_past_a_bank
+# ILP: occupancy: 1
+# ILP: bb.0:
+# ILP: %v0:vreg_512 = COPY %src
+# ILP-NEXT: dead %u0:vreg_512 = COPY %v0
+# NONUNIFIED-LABEL: name: ilp_schedule_past_a_bank
+# NONUNIFIED: occupancy: 1
+---
+name:            ilp_schedule_past_a_bank
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body: |
+  bb.0:
+    %src:vreg_512 = IMPLICIT_DEF
+    %v0:vreg_512 = COPY %src
+    dead %u0:vreg_512 = COPY %v0
+    %v1:vreg_512 = COPY %src
+    dead %u1:vreg_512 = COPY %v1
+    %v2:vreg_512 = COPY %src
+    dead %u2:vreg_512 = COPY %v2
+    %v3:vreg_512 = COPY %src
+    dead %u3:vreg_512 = COPY %v3
+    %v4:vreg_512 = COPY %src
+    dead %u4:vreg_512 = COPY %v4
+    %v5:vreg_512 = COPY %src
+    dead %u5:vreg_512 = COPY %v5
+    %v6:vreg_512 = COPY %src
+    dead %u6:vreg_512 = COPY %v6
+    %v7:vreg_512 = COPY %src
+    dead %u7:vreg_512 = COPY %v7
+    %v8:vreg_512 = COPY %src
+    dead %u8:vreg_512 = COPY %v8
+    %v9:vreg_512 = COPY %src
+    dead %u9:vreg_512 = COPY %v9
+    %v10:vreg_512 = COPY %src
+    dead %u10:vreg_512 = COPY %v10
+    %v11:vreg_512 = COPY %src
+    dead %u11:vreg_512 = COPY %v11
+    %v12:vreg_512 = COPY %src
+    dead %u12:vreg_512 = COPY %v12
+    %v13:vreg_512 = COPY %src
+    dead %u13:vreg_512 = COPY %v13
+    %v14:vreg_512 = COPY %src
+    dead %u14:vreg_512 = COPY %v14
+    %v15:vreg_512 = COPY %src
+    dead %u15:vreg_512 = COPY %v15
+    %v16:vreg_512 = COPY %src
+    dead %u16:vreg_512 = COPY %v16
+    %v17:vreg_512 = COPY %src
+    dead %u17:vreg_512 = COPY %v17
+    %v18:vreg_512 = COPY %src
+    dead %u18:vreg_512 = COPY %v18
+    %v19:vreg_512 = COPY %src
+    dead %u19:vreg_512 = COPY %v19
+    %v20:vreg_512 = COPY %src
+    dead %u20:vreg_512 = COPY %v20
+    %v21:vreg_512 = COPY %src
+    dead %u21:vreg_512 = COPY %v21
+    %v22:vreg_512 = COPY %src
+    dead %u22:vreg_512 = COPY %v22
+    %v23:vreg_512 = COPY %src
+    dead %u23:vreg_512 = COPY %v23
+    %v24:vreg_512 = COPY %src
+    dead %u24:vreg_512 = COPY %v24
+    %v25:vreg_512 = COPY %src
+    dead %u25:vreg_512 = COPY %v25
+    %v26:vreg_512 = COPY %src
+    dead %u26:vreg_512 = COPY %v26
+    %v27:vreg_512 = COPY %src
+    dead %u27:vreg_512 = COPY %v27
+    %v28:vreg_512 = COPY %src
+    dead %u28:vreg_512 = COPY %v28
+    %v29:vreg_512 = COPY %src
+    dead %u29:vreg_512 = COPY %v29
+    %v30:vreg_512 = COPY %src
+    dead %u30:vreg_512 = COPY %v30
+    %v31:vreg_512 = COPY %src
+    dead %u31:vreg_512 = COPY %v31
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_1024, implicit-def %a1:areg_1024, implicit-def %a2:areg_1024, implicit-def %a3:areg_1024, implicit-def %a4:areg_1024, implicit-def %a5:areg_1024, implicit-def %a6:areg_1024, implicit-def %a7:areg_1024
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+  bb.2:
+    S_NOP 0, implicit-def %q0:vreg_1024, implicit-def %q1:vreg_1024, implicit-def %q2:vreg_1024, implicit-def %q3:vreg_1024, implicit-def %q4:vreg_1024, implicit-def %q5:vreg_1024, implicit-def %q6:vreg_1024, implicit-def %q7:vreg_1024
+    S_NOP 0, implicit %q0, implicit %q1, implicit %q2, implicit %q3, implicit %q4, implicit %q5, implicit %q6, implicit %q7
+    S_NOP 0
+  bb.3:
+    S_ENDPGM 0
+
+...
+
+# bb.1 is too small to schedule, but its 128 SGPRs and 144 VGPRs count.
+# They lower the target, and their SGPR peak would also hide new spills in
+# bb.0 from the folded fit test. Judging the region on its own rejects the
+# ILP schedule that needs 64 SGPRs where 32 can be allocated.
+# ILP-LABEL: name: ilp_schedule_behind_an_sgpr_peak
+# ILP: occupancy: 3
+# ILP: bb.0:
+# ILP: %s0:sgpr_256 = IMPLICIT_DEF
+# ILP-NEXT: dead %us0:sgpr_256 = COPY %s0
+# NONUNIFIED-LABEL: name: ilp_schedule_behind_an_sgpr_peak
+# NONUNIFIED: occupancy: 1
+---
+name:            ilp_schedule_behind_an_sgpr_peak
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       4
+body:             |
+  bb.0:
+    %s0:sgpr_256 = IMPLICIT_DEF
+    dead %us0:sgpr_256 = COPY %s0
+    %s1:sgpr_256 = IMPLICIT_DEF
+    dead %us1:sgpr_256 = COPY %s1
+    %s2:sgpr_256 = IMPLICIT_DEF
+    dead %us2:sgpr_256 = COPY %s2
+    %s3:sgpr_256 = IMPLICIT_DEF
+    dead %us3:sgpr_256 = COPY %s3
+    %s4:sgpr_256 = IMPLICIT_DEF
+    dead %us4:sgpr_256 = COPY %s4
+    %s5:sgpr_256 = IMPLICIT_DEF
+    dead %us5:sgpr_256 = COPY %s5
+    %s6:sgpr_256 = IMPLICIT_DEF
+    dead %us6:sgpr_256 = COPY %s6
+    %s7:sgpr_256 = IMPLICIT_DEF
+    dead %us7:sgpr_256 = COPY %s7
+    %v0:vreg_512 = IMPLICIT_DEF
+    dead %uv0:vreg_512 = COPY %v0
+    %v1:vreg_512 = IMPLICIT_DEF
+    dead %uv1:vreg_512 = COPY %v1
+    %v2:vreg_512 = IMPLICIT_DEF
+    dead %uv2:vreg_512 = COPY %v2
+    %v3:vreg_512 = IMPLICIT_DEF
+    dead %uv3:vreg_512 = COPY %v3
+    %v4:vreg_512 = IMPLICIT_DEF
+    dead %uv4:vreg_512 = COPY %v4
+    %v5:vreg_512 = IMPLICIT_DEF
+    dead %uv5:vreg_512 = COPY %v5
+    %v6:vreg_512 = IMPLICIT_DEF
+    dead %uv6:vreg_512 = COPY %v6
+    %v7:vreg_512 = IMPLICIT_DEF
+    dead %uv7:vreg_512 = COPY %v7
+    %v8:vreg_512 = IMPLICIT_DEF
+    dead %uv8:vreg_512 = COPY %v8
+
+  bb.1:
+    S_NOP 0, implicit-def %ps0:sgpr_512, implicit-def %ps1:sgpr_512, implicit-def %ps2:sgpr_512, implicit-def %ps3:sgpr_512, implicit-def %ps4:sgpr_512, implicit-def %ps5:sgpr_512, implicit-def %ps6:sgpr_512, implicit-def %ps7:sgpr_512, implicit-def %pv0:vreg_512, implicit-def %pv1:vreg_512, implicit-def %pv2:vreg_512, implicit-def %pv3:vreg_512, implicit-def %pv4:vreg_512, implicit-def %pv5:vreg_512, implicit-def %pv6:vreg_512, implicit-def %pv7:vreg_512, implicit-def %pv8:vreg_512
+    S_NOP 0, implicit %ps0, implicit %ps1, implicit %ps2, implicit %ps3, implicit %ps4, implicit %ps5, implicit %ps6, implicit %ps7, implicit %pv0, implicit %pv1, implicit %pv2, implicit %pv3, implicit %pv4, implicit %pv5, implicit %pv6, implicit %pv7, implicit %pv8
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# Grouping bb.0 makes 144 rigid ArchVGPRs live, then 160 flexible ones.
+# Region pressure keeps the ArchVGPR and flexible components from the
+# point with the larger sum, which hides the rigid peak, so spill excess
+# is tracked per program point instead.
+# ILP-LABEL: name: rigid_peak_behind_a_flexible_peak
+# ILP: occupancy: 2
+# ILP: bb.0:
+# ILP: %v0:vreg_512 = COPY %src
+# ILP-NEXT: dead %u0:vreg_512 = COPY %v0, implicit $scc
+# NONUNIFIED-LABEL: name: rigid_peak_behind_a_flexible_peak
+# NONUNIFIED: occupancy: 2
+---
+name:            rigid_peak_behind_a_flexible_peak
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body: |
+  bb.0:
+    S_NOP 0, implicit-def $scc
+    %src:vreg_512 = IMPLICIT_DEF
+    %v0:vreg_512 = COPY %src
+    dead %u0:vreg_512 = COPY %v0, implicit $scc
+    %v1:vreg_512 = COPY %src
+    dead %u1:vreg_512 = COPY %v1, implicit $scc
+    %v2:vreg_512 = COPY %src
+    dead %u2:vreg_512 = COPY %v2, implicit $scc
+    %v3:vreg_512 = COPY %src
+    dead %u3:vreg_512 = COPY %v3, implicit $scc
+    %v4:vreg_512 = COPY %src
+    dead %u4:vreg_512 = COPY %v4, implicit $scc
+    %v5:vreg_512 = COPY %src
+    dead %u5:vreg_512 = COPY %v5, implicit $scc
+    %v6:vreg_512 = COPY %src
+    dead %u6:vreg_512 = COPY %v6, implicit $scc
+    %v7:vreg_512 = COPY %src
+    dead %u7:vreg_512 = COPY %v7, implicit $scc
+    %v8:vreg_512 = COPY %src
+    dead %u8:vreg_512 = COPY %v8, implicit $scc
+    S_NOP 0, implicit-def $scc, implicit-def %fsrc:av_512
+    %f0:av_512 = COPY %fsrc
+    dead %g0:av_512 = COPY %f0
+    %f1:av_512 = COPY %fsrc
+    dead %g1:av_512 = COPY %f1
+    %f2:av_512 = COPY %fsrc
+    dead %g2:av_512 = COPY %f2
+    %f3:av_512 = COPY %fsrc
+    dead %g3:av_512 = COPY %f3
+    %f4:av_512 = COPY %fsrc
+    dead %g4:av_512 = COPY %f4
+    %f5:av_512 = COPY %fsrc
+    dead %g5:av_512 = COPY %f5
+    %f6:av_512 = COPY %fsrc
+    dead %g6:av_512 = COPY %f6
+    %f7:av_512 = COPY %fsrc
+    dead %g7:av_512 = COPY %f7
+    %f8:av_512 = COPY %fsrc
+    dead %g8:av_512 = COPY %f8
+    %f9:av_512 = COPY %fsrc
+    dead %g9:av_512 = COPY %f9
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512, implicit-def %a4:areg_512, implicit-def %a5:areg_512, implicit-def %a6:areg_512, implicit-def %a7:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3, implicit %a4, implicit %a5, implicit %a6, implicit %a7
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit-def %q0:vreg_512, implicit-def %q1:vreg_512, implicit-def %q2:vreg_512, implicit-def %q3:vreg_512, implicit-def %q4:vreg_512, implicit-def %q5:vreg_512, implicit-def %q6:vreg_512, implicit-def %q7:vreg_512
+    S_NOP 0, implicit %q0, implicit %q1, implicit %q2, implicit %q3, implicit %q4, implicit %q5, implicit %q6, implicit %q7
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+# Nothing here has a slot index, so there's no pressure to compute.
+# CHECK-LABEL: name: probe_only
+# CHECK: occupancy: 8
+# NONUNIFIED-LABEL: name: probe_only
+# NONUNIFIED: occupancy: 8
+---
+name:            probe_only
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    PSEUDO_PROBE 1, 1, 0, 0
+...
+
+# 128 VGPRs and 32 AGPRs add up to 160 registers on a unified file, which
+# is 3 waves. The banks are separate on gfx908, so the larger peak decides
+# and the answer is 2. Adding them there would record 1.
+# CHECK-LABEL: name: unequal_bank_peaks
+# CHECK: occupancy: 3
+# NONUNIFIED-LABEL: name: unequal_bank_peaks
+# NONUNIFIED: occupancy: 2
+---
+name:            unequal_bank_peaks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    S_NOP 0, implicit-def %v0:vreg_512, implicit-def %v1:vreg_512, implicit-def %v2:vreg_512, implicit-def %v3:vreg_512, implicit-def %v4:vreg_512, implicit-def %v5:vreg_512, implicit-def %v6:vreg_512, implicit-def %v7:vreg_512
+    S_NOP 0, implicit %v0, implicit %v1, implicit %v2, implicit %v3, implicit %v4, implicit %v5, implicit %v6, implicit %v7
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512
+    S_NOP 0, implicit %a0, implicit %a1
+    S_NOP 0
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# The reachable banks need 128 VGPRs and 64 AGPRs. Grouping the unreachable
+# chains needs 256 VGPRs, which fits its own region but not the allocation
+# beside those AGPRs, so the interleaved order stays.
+# CHECK-LABEL: name: unreachable_schedule_beside_reachable_banks
+# CHECK: occupancy: 2
+# ILP: bb.1:
+# ILP: %v0:vreg_512 = IMPLICIT_DEF
+# ILP-NEXT: dead %u0:vreg_512 = COPY %v0
+# NONUNIFIED-LABEL: name: unreachable_schedule_beside_reachable_banks
+# NONUNIFIED: occupancy: 2
+---
+name:            unreachable_schedule_beside_reachable_banks
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    successors: %bb.2
+    S_NOP 0, implicit-def %r0:vreg_512, implicit-def %r1:vreg_512, implicit-def %r2:vreg_512, implicit-def %r3:vreg_512, implicit-def %r4:vreg_512, implicit-def %r5:vreg_512, implicit-def %r6:vreg_512, implicit-def %r7:vreg_512
+    S_NOP 0, implicit %r0, implicit %r1, implicit %r2, implicit %r3, implicit %r4, implicit %r5, implicit %r6, implicit %r7
+    S_BRANCH %bb.2
+
+  bb.1:
+    %v0:vreg_512 = IMPLICIT_DEF
+    dead %u0:vreg_512 = COPY %v0
+    %v1:vreg_512 = IMPLICIT_DEF
+    dead %u1:vreg_512 = COPY %v1
+    %v2:vreg_512 = IMPLICIT_DEF
+    dead %u2:vreg_512 = COPY %v2
+    %v3:vreg_512 = IMPLICIT_DEF
+    dead %u3:vreg_512 = COPY %v3
+    %v4:vreg_512 = IMPLICIT_DEF
+    dead %u4:vreg_512 = COPY %v4
+    %v5:vreg_512 = IMPLICIT_DEF
+    dead %u5:vreg_512 = COPY %v5
+    %v6:vreg_512 = IMPLICIT_DEF
+    dead %u6:vreg_512 = COPY %v6
+    %v7:vreg_512 = IMPLICIT_DEF
+    dead %u7:vreg_512 = COPY %v7
+    %v8:vreg_512 = IMPLICIT_DEF
+    dead %u8:vreg_512 = COPY %v8
+    %v9:vreg_512 = IMPLICIT_DEF
+    dead %u9:vreg_512 = COPY %v9
+    %v10:vreg_512 = IMPLICIT_DEF
+    dead %u10:vreg_512 = COPY %v10
+    %v11:vreg_512 = IMPLICIT_DEF
+    dead %u11:vreg_512 = COPY %v11
+    %v12:vreg_512 = IMPLICIT_DEF
+    dead %u12:vreg_512 = COPY %v12
+    %v13:vreg_512 = IMPLICIT_DEF
+    dead %u13:vreg_512 = COPY %v13
+    %v14:vreg_512 = IMPLICIT_DEF
+    dead %u14:vreg_512 = COPY %v14
+    %v15:vreg_512 = IMPLICIT_DEF
+    dead %u15:vreg_512 = COPY %v15
+
+  bb.2:
+    S_NOP 0, implicit-def %a0:areg_512, implicit-def %a1:areg_512, implicit-def %a2:areg_512, implicit-def %a3:areg_512
+    S_NOP 0, implicit %a0, implicit %a1, implicit %a2, implicit %a3
+    S_NOP 0
+
+  bb.3:
+    S_ENDPGM 0
+...
+
+# Minimum-register scheduling trades 128 VGPRs and 80 SGPRs for 64 and 96,
+# gaining three waves without reaching the eight chased. The candidate fits
+# the waves it reaches, so the full target's SGPR budget mustn't reject it.
+# MAXOCC-LABEL: name: partial_gain_trades_vgprs_for_sgprs
+# MAXOCC: occupancy: 6
+# ILP-LABEL: name: partial_gain_trades_vgprs_for_sgprs
+# ILP: occupancy: 4
+# MINREG-LABEL: name: partial_gain_trades_vgprs_for_sgprs
+# MINREG: occupancy: 6
+---
+name:            partial_gain_trades_vgprs_for_sgprs
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy:       8
+body:             |
+  bb.0:
+    %sv:vreg_512 = IMPLICIT_DEF
+    %ss:sgpr_512 = IMPLICIT_DEF
+    %sa:areg_512 = IMPLICIT_DEF
+    %r1:sgpr_512 = COPY %ss
+    %r0:vreg_512 = COPY %sv
+    %r8:vreg_512 = COPY %sv, implicit %r1
+    %r3:sgpr_512 = COPY %ss, implicit %r1
+    %r6:sgpr_512 = COPY %ss
+    %r17:areg_512 = COPY %sa, implicit %r6
+    %r21:sgpr_512 = COPY %ss
+    %r2:vreg_512 = COPY %sv, implicit %r1
+    %r14:vreg_512 = COPY %sv, implicit %r3
+    %r20:vreg_512 = COPY %sv, implicit %r14, implicit %r1, implicit %r8
+    %r10:vreg_512 = COPY %sv
+    %r12:vreg_512 = COPY %sv, implicit %r2
+    %r4:vreg_512 = COPY %sv, implicit %r3, implicit %r2
+    %r7:vreg_512 = COPY %sv, implicit %r4
+    %r5:sgpr_512 = COPY %ss, implicit %r3
+    %r11:vreg_512 = COPY %sv, implicit %r4, implicit %r6, implicit %r5
+    %r15:vreg_512 = COPY %sv, implicit %r8, implicit %r5, implicit %r11
+    %r13:vreg_512 = COPY %sv, implicit %r3, implicit %r5
+    %r18:sgpr_512 = COPY %ss, implicit %r14, implicit %r13
+    %r23:vreg_512 = COPY %sv, implicit %r11
+    %r19:vreg_512 = COPY %sv, implicit %r0, implicit %r15, implicit %r8
+    %r9:sgpr_512 = COPY %ss, implicit %r7, implicit %r6, implicit %r1
+    %r16:sgpr_512 = COPY %ss, implicit %r9
+    %r22:vreg_512 = COPY %sv, implicit %r19
+  bb.1:
+    S_ENDPGM 0
+...
