@@ -1508,11 +1508,6 @@ def : GCNPat <
 >;
 
 def : GCNPat<
-  (p0 blockaddress:$ba),
-  (SI_PC_ADD_REL_OFFSET64 $ba)
->;
-
-def : GCNPat<
   (AMDGPUtrap timm:$trapid),
   (S_TRAP $trapid)
 >;
