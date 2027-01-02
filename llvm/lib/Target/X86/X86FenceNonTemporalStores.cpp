@@ -22,9 +22,9 @@
 /// cache hierarchies.
 ///
 /// Without explicit memory fences, write-combining stores are not ordered with
-/// respect to other WC stores or normal WB stores. As a result, cross-thread
-/// synchronization that follows a non-temporal store may allow other threads to
-/// observe out-of-order writes, unless an SFENCE is executed.
+/// respect to other WC stores or normal WB stores. As a result,
+/// synchronization that follows a non-temporal store may allow an observer to
+/// see out-of-order writes, unless an SFENCE is executed.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -69,7 +69,7 @@ static bool isNonTemporalFence(const Instruction &I) {
   return false;
 }
 
-/// Returns true if I is a potential cross-thread synchronization point, or
+/// Returns true if I is a potential synchronization point, or
 /// which might return to a caller (either via return or throwing).
 ///
 /// InvokeInst and CleanupRetInst are handled as a special case, because

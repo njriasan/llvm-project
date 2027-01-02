@@ -452,6 +452,32 @@ cont:
   ret void
 }
 
+; A singlethread fence can synchronize with a signal handler.
+define void @test_singlethread_fence_loop(ptr %p, i32 %v, i1 %c) {
+; CHECK-LABEL: define void @test_singlethread_fence_loop(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[V:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4, !nontemporal [[META0]]
+; CHECK-NEXT:    call void @llvm.x86.sse.sfence()
+; CHECK-NEXT:    fence syncscope("singlethread") seq_cst
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  store i32 %v, ptr %p, align 4, !nontemporal !0
+  fence syncscope("singlethread") seq_cst
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 attributes #0 = { noinline optnone }
 attributes #1 = { "target-features"="-sse" }
 

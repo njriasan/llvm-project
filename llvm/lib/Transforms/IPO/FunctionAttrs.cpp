@@ -1916,8 +1916,7 @@ static bool InstrBreaksNonThrowing(Instruction &I, const SCCNodeSet &SCCNodes) {
 static bool InstrBreaksNoFree(Instruction &I, const SCCNodeSet &SCCNodes) {
   CallBase *CB = dyn_cast<CallBase>(&I);
   if (!CB) {
-    // Synchronization may establish happens-before with a free on another
-    // thread.
+    // Synchronization may establish happens-before with a free.
     return I.maySynchronize();
   }
 

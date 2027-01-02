@@ -2612,8 +2612,8 @@ fn -> other_fn -> other_fn ; fn is norecurse
     ordering between threads for the purposes of the memory model. Therefore,
     an operation can be both `convergent` and `nosync`.
 
-    If a `nosync` function does ever synchronize with another thread,
-    the behavior is undefined.
+    If a `nosync` function does ever synchronize with another thread or
+    with a signal handler, the behavior is undefined.
 
 `nounwind`
 :   This function attribute indicates that the function never raises an
