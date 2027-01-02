@@ -3169,7 +3169,7 @@ Empty tuples are the identity.
 On gfx950, the scheduling model uses the annotation of `ds_read_b32`,
 `ds_read_u8`, `ds_read_b64`, `ds_read_b128`, `ds_read2_b64` and
 `ds_read2st64_b64` to compute the bank conflicts of the final instruction
-and from them how many cycles the instruction occupies the LDS. Instructions
+and adds the resulting LDS pipeline cycles to its latency. Instructions
 without an annotation keep the default cost.
 
 ```llvm
