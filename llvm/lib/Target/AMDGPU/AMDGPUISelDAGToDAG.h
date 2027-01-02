@@ -232,9 +232,11 @@ private:
                         SDValue &Clamp, SDValue &Omod) const;
 
   bool SelectVINTERPModsImpl(SDValue In, SDValue &Src, SDValue &SrcMods,
-                             bool OpSel) const;
+                             bool IsCanonicalizing, bool OpSel) const;
   bool SelectVINTERPMods(SDValue In, SDValue &Src, SDValue &SrcMods) const;
   bool SelectVINTERPModsHi(SDValue In, SDValue &Src, SDValue &SrcMods) const;
+  bool SelectVINTERPFNegMods(SDValue In, SDValue &Src, SDValue &SrcMods) const;
+  bool SelectVINTERPNoMods(SDValue In, SDValue &Src, SDValue &SrcMods) const;
 
   bool SelectVOP3OMods(SDValue In, SDValue &Src, SDValue &Clamp,
                        SDValue &Omod) const;

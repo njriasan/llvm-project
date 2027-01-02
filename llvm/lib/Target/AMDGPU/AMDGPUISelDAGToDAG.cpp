@@ -3757,10 +3757,10 @@ bool AMDGPUDAGToDAGISel::SelectVOP3NoOpSelMods(SDValue In, SDValue &Src) const {
 
 bool AMDGPUDAGToDAGISel::SelectVINTERPModsImpl(SDValue In, SDValue &Src,
                                                SDValue &SrcMods,
+                                               bool IsCanonicalizing,
                                                bool OpSel) const {
   unsigned Mods;
-  if (SelectVOP3ModsImpl(In, Src, Mods,
-                         /*IsCanonicalizing=*/true,
+  if (SelectVOP3ModsImpl(In, Src, Mods, IsCanonicalizing,
                          /*AllowAbs=*/false)) {
     if (OpSel)
       Mods |= SISrcMods::OP_SEL_0;
@@ -3773,12 +3773,30 @@ bool AMDGPUDAGToDAGISel::SelectVINTERPModsImpl(SDValue In, SDValue &Src,
 
 bool AMDGPUDAGToDAGISel::SelectVINTERPMods(SDValue In, SDValue &Src,
                                            SDValue &SrcMods) const {
-  return SelectVINTERPModsImpl(In, Src, SrcMods, /* OpSel */ false);
+  return SelectVINTERPModsImpl(In, Src, SrcMods,
+                               /*IsCanonicalizing=*/true,
+                               /*OpSel=*/false);
 }
 
 bool AMDGPUDAGToDAGISel::SelectVINTERPModsHi(SDValue In, SDValue &Src,
                                              SDValue &SrcMods) const {
-  return SelectVINTERPModsImpl(In, Src, SrcMods, /* OpSel */ true);
+  return SelectVINTERPModsImpl(In, Src, SrcMods,
+                               /*IsCanonicalizing=*/false,
+                               /*OpSel=*/true);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVINTERPFNegMods(SDValue In, SDValue &Src,
+                                               SDValue &SrcMods) const {
+  return SelectVINTERPModsImpl(In, Src, SrcMods,
+                               /*IsCanonicalizing=*/false,
+                               /*OpSel=*/false);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVINTERPNoMods(SDValue In, SDValue &Src,
+                                             SDValue &SrcMods) const {
+  Src = In;
+  SrcMods = CurDAG->getTargetConstant(SISrcMods::NONE, SDLoc(In), MVT::i32);
+  return true;
 }
 
 bool AMDGPUDAGToDAGISel::SelectVOP3Mods0(SDValue In, SDValue &Src,

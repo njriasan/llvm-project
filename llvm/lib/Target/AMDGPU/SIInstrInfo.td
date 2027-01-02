@@ -1885,6 +1885,8 @@ def VOP3PMadMixBF16ModsNeg : ComplexPattern<untyped, 2, "SelectVOP3PMadMixBF16Mo
 
 def VINTERPMods  : ComplexPattern<untyped, 2, "SelectVINTERPMods">;
 def VINTERPModsHi  : ComplexPattern<untyped, 2, "SelectVINTERPModsHi">;
+def VINTERPFNegMods  : ComplexPattern<untyped, 2, "SelectVINTERPFNegMods">;
+def VINTERPNoMods  : ComplexPattern<untyped, 2, "SelectVINTERPNoMods">;
 
 //===----------------------------------------------------------------------===//
 // SI assembler operands

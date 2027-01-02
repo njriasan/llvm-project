@@ -240,9 +240,16 @@ private:
   selectVOP3OpSelMods(MachineOperand &Root) const;
 
   InstructionSelector::ComplexRendererFns
+  selectVINTERPModsImpl(MachineOperand &Root, Register Src,
+                        unsigned Mods) const;
+  InstructionSelector::ComplexRendererFns
   selectVINTERPMods(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
   selectVINTERPModsHi(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVINTERPFNegMods(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVINTERPNoMods(MachineOperand &Root) const;
 
   bool selectScaleOffset(MachineOperand &Root, Register &Offset, bool IsSigned,
                          bool IsSMEM = false) const;

@@ -5955,41 +5955,56 @@ AMDGPUInstructionSelector::selectVOP3OpSelMods(MachineOperand &Root) const {
   }};
 }
 
-// FIXME-TRUE16 remove when fake16 is removed
 InstructionSelector::ComplexRendererFns
-AMDGPUInstructionSelector::selectVINTERPMods(MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg(),
-                                           /*IsCanonicalizing=*/true,
-                                           /*AllowAbs=*/false,
-                                           /*OpSel=*/false);
-
+AMDGPUInstructionSelector::selectVINTERPModsImpl(MachineOperand &Root,
+                                                 Register Src,
+                                                 unsigned Mods) const {
   return {{
       [=](MachineInstrBuilder &MIB) {
-        MIB.addReg(
-            copyToVGPRIfSrcFolded(Src, Mods, Root, MIB, /* ForceVGPR */ true));
+        Register VGPRSrc =
+            copyToVGPRIfSrcFolded(Src, Mods, Root, MIB, /*ForceVGPR=*/true);
+        // The true16 patterns put COPY_TO_REGCLASS between this source and
+        // the instruction, so the instruction no longer constrains a clone
+        // inserted here. Every VINTERP source is 32 bits wide.
+        if (VGPRSrc != Src)
+          MRI->setRegClass(VGPRSrc, &AMDGPU::VGPR_32RegClass);
+        MIB.addReg(VGPRSrc);
       },
-      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); }, // src0_mods
+      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); },
   }};
 }
 
 InstructionSelector::ComplexRendererFns
-AMDGPUInstructionSelector::selectVINTERPModsHi(MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg(),
-                                           /*IsCanonicalizing=*/true,
-                                           /*AllowAbs=*/false,
-                                           /*OpSel=*/true);
+AMDGPUInstructionSelector::selectVINTERPMods(MachineOperand &Root) const {
+  auto [Src, Mods] = selectVOP3ModsImpl(Root.getReg(),
+                                        /*IsCanonicalizing=*/true,
+                                        /*AllowAbs=*/false,
+                                        /*OpSel=*/false);
+  return selectVINTERPModsImpl(Root, Src, Mods);
+}
 
-  return {{
-      [=](MachineInstrBuilder &MIB) {
-        MIB.addReg(
-            copyToVGPRIfSrcFolded(Src, Mods, Root, MIB, /* ForceVGPR */ true));
-      },
-      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); }, // src0_mods
-  }};
+// FIXME-TRUE16 remove when fake16 is removed
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVINTERPModsHi(MachineOperand &Root) const {
+  auto [Src, Mods] = selectVOP3ModsImpl(Root.getReg(),
+                                        /*IsCanonicalizing=*/false,
+                                        /*AllowAbs=*/false,
+                                        /*OpSel=*/true);
+  return selectVINTERPModsImpl(Root, Src, Mods);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVINTERPFNegMods(MachineOperand &Root) const {
+  auto [Src, Mods] = selectVOP3ModsImpl(Root.getReg(),
+                                        /*IsCanonicalizing=*/false,
+                                        /*AllowAbs=*/false,
+                                        /*OpSel=*/false);
+  return selectVINTERPModsImpl(Root, Src, Mods);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVINTERPNoMods(MachineOperand &Root) const {
+  return selectVINTERPModsImpl(Root, Root.getReg(), SISrcMods::NONE);
 }
 
 // Given \p Offset and load specified by the \p Root operand check if \p Offset
