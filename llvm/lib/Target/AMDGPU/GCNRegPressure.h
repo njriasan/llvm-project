@@ -258,16 +258,153 @@ inline GCNRegPressure operator-(const GCNRegPressure &P1,
   return Diff;
 }
 
-/// \returns the scheduler's estimate of the occupancy \p RegionPressures
-/// allow for \p MF as a whole, capped by \p MaxOccupancy and with no floor.
+/// The scheduler's model of a function's register pressure as a whole.
 ///
-/// This isn't the minimum of the per-region occupancies: on a unified
-/// register file, ArchVGPR and AGPR peaks in different regions still need
-/// separate ranges, so they add up. Pressure past a bank's limit moves to
-/// the other bank where it fits and is treated as spilled otherwise.
-unsigned getFunctionOccupancy(const MachineFunction &MF,
-                              ArrayRef<GCNRegPressure> RegionPressures,
-                              unsigned MaxOccupancy);
+/// The occupancy this gives isn't the minimum of the per-region
+/// occupancies: on a unified register file, ArchVGPR and AGPR peaks in
+/// different regions still need separate ranges, so they add up. Pressure
+/// past a bank's limit moves to the other bank where it fits and is treated
+/// as spilled otherwise.
+///
+/// The register limits come from attribute-parsing queries and the
+/// whole-wave pool from rebuilding the reserved-register set, so a caller
+/// that folds pressure repeatedly should keep one model rather than
+/// rebuilding it for every fold.
+class GCNFunctionPressure {
+  const MachineFunction &MF;
+  const GCNSubtarget &ST;
+  unsigned MaxArchVGPRs;
+  unsigned MaxAGPRs;
+  unsigned MaxSGPRs;
+  bool BankAVGPRs;
+  mutable std::optional<unsigned> NumWWMRegs;
+
+  void fitToBanks(unsigned &ArchVGPRs, unsigned &AGPRs,
+                  bool ClampToAllocatable) const {
+    // Greedy RA split-spills a peak that doesn't fit its bank into the AV
+    // superclass, so move the excess where the other bank has room and spill
+    // only what fits nowhere. Pressure no longer knows the register classes,
+    // so this also moves tuple widths that have no AV superclass; those
+    // ranges can't actually change banks, and the estimate runs low for them.
+    if (ArchVGPRs > MaxArchVGPRs && AGPRs < MaxAGPRs) {
+      unsigned Transfer = std::min(ArchVGPRs - MaxArchVGPRs, MaxAGPRs - AGPRs);
+      ArchVGPRs -= Transfer;
+      AGPRs += Transfer;
+    } else if (AGPRs > MaxAGPRs && ArchVGPRs < MaxArchVGPRs) {
+      unsigned Transfer = std::min(AGPRs - MaxAGPRs, MaxArchVGPRs - ArchVGPRs);
+      AGPRs -= Transfer;
+      ArchVGPRs += Transfer;
+    }
+    if (ClampToAllocatable) {
+      ArchVGPRs = std::min(ArchVGPRs, MaxArchVGPRs);
+      AGPRs = std::min(AGPRs, MaxAGPRs);
+    }
+  }
+
+public:
+  explicit GCNFunctionPressure(const MachineFunction &MF);
+
+  struct BankedPressure {
+    unsigned ArchVGPRs;
+    unsigned AGPRs;
+  };
+
+  /// The register ranges a whole function needs, after flexible pressure
+  /// has been banked in each region and the peaks taken across regions.
+  struct Ranges {
+    // Numbered SGPRs, before the reserved special registers that
+    // getOccupancy() adds back.
+    unsigned SGPRs = 0;
+    unsigned ArchVGPRs = 0;
+    unsigned AGPRs = 0;
+
+    /// \returns the combined vector registers on a unified file, or the
+    /// larger bank where the banks are separate.
+    unsigned getNumVGPRs(bool UnifiedVGPRFile) const {
+      return UnifiedVGPRFile
+                 ? GCNRegPressure::getBankedUnifiedVGPRNum(ArchVGPRs, AGPRs)
+                 : std::max(ArchVGPRs, AGPRs);
+    }
+  };
+
+private:
+  // Region peaks before whole-wave lanes, with the raw SGPR peak the lane
+  // count comes from.
+  struct Peaks {
+    unsigned SGPRs = 0;
+    unsigned ArchVGPRs = 0;
+    unsigned AGPRs = 0;
+  };
+
+  BankedPressure getBankedPressure(const GCNRegPressure &RP,
+                                   bool ClampToAllocatable) const {
+    // With `-amdgpu-avgpr-banking=0` the rest of the scheduler charges every
+    // AVGPR to ArchVGPRs, so only rigid excess may move here.
+    // Most regions have no flexible registers and fit both banks, and the
+    // schedulers fold the whole cache once per region.
+    if (!RP.getAVGPRNum() &&
+        RP.getNumRegs(GCNRegPressure::VGPR) <= MaxArchVGPRs &&
+        RP.getAGPRNum() <= MaxAGPRs)
+      return {RP.getNumRegs(GCNRegPressure::VGPR), RP.getAGPRNum()};
+    unsigned ArchVGPRs, AGPRs;
+    if (BankAVGPRs) {
+      std::tie(ArchVGPRs, AGPRs) = RP.getBankedVGPRNum(MaxArchVGPRs, MaxAGPRs);
+      fitToBanks(ArchVGPRs, AGPRs, ClampToAllocatable);
+    } else {
+      ArchVGPRs = RP.getNumRegs(GCNRegPressure::VGPR);
+      AGPRs = RP.getAGPRNum();
+      fitToBanks(ArchVGPRs, AGPRs, ClampToAllocatable);
+      ArchVGPRs += RP.getAVGPRNum();
+      if (ClampToAllocatable)
+        ArchVGPRs = std::min(MaxArchVGPRs, ArchVGPRs);
+    }
+    return {ArchVGPRs, AGPRs};
+  }
+
+  Peaks fold(ArrayRef<GCNRegPressure> RegionPressures,
+             bool ClampToAllocatable) const;
+  Ranges getRanges(Peaks P, unsigned NumLanes, bool ClampToAllocatable) const;
+
+public:
+  /// \returns one region's vector pressure with flexible registers banked
+  /// and rigid excess moved or spilled, the way getOccupancy() folds it.
+  BankedPressure getBankedPressure(const GCNRegPressure &RP) const {
+    return getBankedPressure(RP, /*ClampToAllocatable=*/true);
+  }
+
+  /// \returns the VGPR lanes spilled SGPRs need for an SGPR peak of
+  /// \p SGPRPeak, as far as the whole-wave pool allows.
+  unsigned getSGPRSpillLanes(unsigned SGPRPeak) const;
+
+  /// \returns the lanes an SGPR peak could need before the whole-wave pool
+  /// limits them, without asking about the pool. A selection heuristic that
+  /// may over-select should use this rather than rebuild the pool.
+  unsigned getMaxSGPRSpillLanes(unsigned SGPRPeak) const;
+
+  unsigned getMaxSGPRs() const { return MaxSGPRs; }
+  std::pair<unsigned, unsigned> getMaxVectorRegs() const {
+    return {MaxArchVGPRs, MaxAGPRs};
+  }
+  bool shouldBankAVGPRs() const { return BankAVGPRs; }
+
+  /// \returns the ranges \p RegionPressures need for the function.
+  /// Recording an occupancy clamps, because the allocator spills down to
+  /// the allocatable counts. Deciding whether a schedule fits doesn't:
+  /// clamped ranges would call a schedule spilling far past the target a
+  /// fit.
+  Ranges getRanges(ArrayRef<GCNRegPressure> RegionPressures,
+                   bool ClampToAllocatable = true) const;
+
+  /// \returns the occupancy \p R allows, capped by \p MaxOccupancy. The
+  /// conversion floors at one wave, so a caller deciding whether a schedule
+  /// fits also has to look at the ranges when the function is there.
+  unsigned getOccupancy(const Ranges &R, unsigned MaxOccupancy) const;
+
+  /// \returns the occupancy \p RegionPressures allow for the function as
+  /// a whole, capped by \p MaxOccupancy and with no floor.
+  unsigned getOccupancy(ArrayRef<GCNRegPressure> RegionPressures,
+                        unsigned MaxOccupancy) const;
+};
 
 ////////////////////////////////////////////////////////////////////////////////
 // GCNRPTarget

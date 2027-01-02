@@ -5,13 +5,17 @@
 # RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-stress-vgpr=32 -amdgpu-stress-agpr=32 -amdgpu-stress-sgpr=32 %s -o - | FileCheck %s --check-prefix=STRESS
 # RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-avgpr-banking=0 %s -o - | FileCheck %s --check-prefix=NOBANK
 # RUN: llc -mtriple=amdgpu8.02 -passes=machine-scheduler -amdgpu-stress-sgpr=32 %s -o - | FileCheck %s --check-prefix=INITBUG
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=iterative-maxocc %s -o - | FileCheck %s --check-prefix=ITER
+# RUN: llc -mtriple=amdgpu9.0a -passes=machine-scheduler -amdgpu-sched-strategy=iterative-ilp -amdgpu-num-vgprs-for-wwm-alloc=0 %s -o - | FileCheck %s --check-prefix=ITERNOWWM
+# RUN: llc -mtriple=amdgpu8.02 -passes=machine-scheduler -amdgpu-sched-strategy=iterative-minreg -amdgpu-stress-sgpr=32 %s -o - | FileCheck %s --check-prefix=ITERINITBUG
 
 # The register limits behind the occupancy that
 # machine-scheduler-remat-recorded-occupancy.mir checks: the whole-wave
 # pool SGPR spills need, the stress options, AVGPR banking, and the fixed
 # SGPR count of the init-bug targets. The regions have one schedulable
 # instruction where the case needs the earlier stages to leave the recorded
-# value alone, so initialization is what's under test there.
+# value alone, so initialization is what's under test there. The iterative
+# lines pin the same model where the case doesn't depend on rematerialization.
 
 --- |
   define amdgpu_kernel void @sgpr_spill_lane_needs_whole_wave_pool() #0 {
@@ -64,6 +68,10 @@
 # NOWWM: occupancy: 4
 # ONELANE-LABEL: name: sgpr_spill_lane_needs_whole_wave_pool
 # ONELANE: occupancy: 4
+# ITER-LABEL: name: sgpr_spill_lane_needs_whole_wave_pool
+# ITER: occupancy: 3
+# ITERNOWWM-LABEL: name: sgpr_spill_lane_needs_whole_wave_pool
+# ITERNOWWM: occupancy: 4
 ---
 name:            sgpr_spill_lane_needs_whole_wave_pool
 machineFunctionInfo:
@@ -113,6 +121,10 @@ body:             |
 # CHECK: occupancy: 7
 # STRESS-LABEL: name: stress_sgpr_limit
 # STRESS: occupancy: 8
+# ITER-LABEL: name: stress_sgpr_limit
+# ITER: occupancy: 7
+# ITERINITBUG-LABEL: name: stress_sgpr_limit
+# ITERINITBUG: occupancy: 8
 ---
 name:            stress_sgpr_limit
 machineFunctionInfo:
@@ -135,6 +147,8 @@ body:             |
 # CHECK: occupancy: 3
 # NOBANK-LABEL: name: avgpr_banking_option
 # NOBANK: occupancy: 4
+# ITER-LABEL: name: avgpr_banking_option
+# ITER: occupancy: 3
 ---
 name:            avgpr_banking_option
 machineFunctionInfo:
@@ -156,6 +170,10 @@ body:             |
 # CHECK: occupancy: 7
 # INITBUG-LABEL: name: sgpr_init_bug_fixed_count
 # INITBUG: occupancy: 8
+# ITER-LABEL: name: sgpr_init_bug_fixed_count
+# ITER: occupancy: 7
+# ITERINITBUG-LABEL: name: sgpr_init_bug_fixed_count
+# ITERINITBUG: occupancy: 8
 ---
 name:            sgpr_init_bug_fixed_count
 machineFunctionInfo:
