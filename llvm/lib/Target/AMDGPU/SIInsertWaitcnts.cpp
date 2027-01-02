@@ -674,10 +674,22 @@ public:
     }
   }
 
+  // A caller, a callee or inline assembly may leave tensor transfers
+  // in flight, and the blanket waits at entry and around calls skip
+  // TENSOR_CNT. Keep that as state of its own rather than a score: a
+  // placeholder score would also inflate the counted waits that
+  // asyncmarks derive from the scores they can see.
+  void setUnknownTensorTraffic() {
+    if (Context->ST.hasTDMInsts())
+      UnknownTensorTraffic = true;
+  }
+  bool hasUnknownTensorTraffic() const { return UnknownTensorTraffic; }
+
   void setStateOnFunctionEntryOrReturn() {
     setScoreUB(AMDGPU::STORE_CNT,
                getScoreUB(AMDGPU::STORE_CNT) + getLimit(AMDGPU::STORE_CNT));
     PendingEvents |= Context->getWaitEvents(AMDGPU::STORE_CNT);
+    setUnknownTensorTraffic();
   }
 
   ArrayRef<const MachineInstr *> getLDSDMAStores() const {
@@ -787,6 +799,9 @@ private:
   // Number of VA_VDST ordered XDL writes issued so far. Only differences
   // between values are meaningful, so unsigned wraparound is harmless.
   unsigned OrderedXDLCount = 0;
+  // Tensor traffic this pass can't see may be in flight. Only a wait
+  // for zero clears it.
+  bool UnknownTensorTraffic = false;
 
   // The score tracking logic is fragmented as follows:
   // - VMem: VGPR RegUnits and LDS DMA IDs, see the VMEMID encoding.
@@ -1353,10 +1368,15 @@ void WaitcntBrackets::simplifyWaitcnt(const AMDGPU::Waitcnt &CheckWait,
   simplifyWaitcnt(UpdateWait, AMDGPU::VA_VDST_WR);
   simplifyVmVsrc(CheckWait, UpdateWait);
   simplifyWaitcnt(UpdateWait, AMDGPU::ASYNC_CNT);
+  simplifyWaitcnt(UpdateWait, AMDGPU::TENSOR_CNT);
 }
 
 void WaitcntBrackets::simplifyWaitcnt(AMDGPU::InstCounterType T,
                                       unsigned &Count) const {
+  // The scores only cover transfers this pass saw, so they can't show
+  // a tensor wait redundant while unseen traffic may be in flight.
+  if (T == AMDGPU::TENSOR_CNT && UnknownTensorTraffic)
+    return;
   // The number of outstanding events for this type, T, can be calculated
   // as (UB - LB). If the current Count is greater than or equal to the number
   // of outstanding events, then the wait for this counter is redundant.
@@ -1645,6 +1665,8 @@ void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait) {
 
 void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
   const unsigned UB = getScoreUB(T);
+  if (T == AMDGPU::TENSOR_CNT && Count == 0)
+    UnknownTensorTraffic = false;
   if (Count >= UB)
     return;
   if (Count != 0) {
@@ -1685,6 +1707,10 @@ void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait,
 // Where there are multiple types of event in the bracket of a counter,
 // the decrement may go out of order.
 bool WaitcntBrackets::counterOutOfOrder(AMDGPU::InstCounterType T) const {
+  // Unseen transfers share the counter with the visible ones, so a
+  // counted wait can't say which of them retired. Drain instead.
+  if (T == AMDGPU::TENSOR_CNT && UnknownTensorTraffic)
+    return true;
   // Scalar memory read always can go out of order.
   if ((T == Context->SmemAccessCounter &&
        hasPendingEvent(HWEvents::SMEM_ACCESS)) ||
@@ -2876,6 +2902,8 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
       // pointers so that both VM and LGKM counters are flushed.
       ScoreBrackets->setPendingFlat();
     }
+  } else if (Inst.isInlineAsm()) {
+    ScoreBrackets->setUnknownTensorTraffic();
   } else if (Inst.isCall()) {
     // Act as a wait on everything, but AsyncCnt and TensorCnt are never
     // included in such blanket waits.
@@ -3088,6 +3116,11 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
     for (auto T : inst_counter_types(Context->MaxCounter))
       StrictDom |=
           mergeScore(MergeInfos[T], AsyncScore[SI][T], Other.AsyncScore[SI][T]);
+  }
+
+  if (Other.UnknownTensorTraffic && !UnknownTensorTraffic) {
+    UnknownTensorTraffic = true;
+    StrictDom = true;
   }
 
   purgeEmptyTrackingData();
@@ -3695,6 +3728,13 @@ bool SIInsertWaitcnts::run() {
     BlockInfos[&EntryBB].Incoming = std::move(NonKernelInitialState);
 
     Modified = true;
+  } else if (!MFI->isEntryFunction()) {
+    // A naked function gets no generated entry waits, but its caller
+    // may still have tensor traffic in flight.
+    auto NakedInitialState = std::make_unique<WaitcntBrackets>(this);
+    NakedInitialState->setUnknownTensorTraffic();
+    if (NakedInitialState->hasUnknownTensorTraffic())
+      BlockInfos[&EntryBB].Incoming = std::move(NakedInitialState);
   }
 
   // Keep iterating over the blocks in reverse post order, inserting and
@@ -3736,7 +3776,7 @@ bool SIInsertWaitcnts::run() {
       Modified |= insertWaitcntInBlock(MF, *MBB, *Brackets);
       BI.Dirty = false;
 
-      if (Brackets->hasPendingEvent()) {
+      if (Brackets->hasPendingEvent() || Brackets->hasUnknownTensorTraffic()) {
         BlockInfo *MoveBracketsToSucc = nullptr;
         for (MachineBasicBlock *Succ : MBB->successors()) {
           auto *SuccBII = BlockInfos.find(Succ);

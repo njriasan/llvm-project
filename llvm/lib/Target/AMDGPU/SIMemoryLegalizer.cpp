@@ -114,6 +114,7 @@ private:
   unsigned CFSBits = 0;
   SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE;
   bool FenceWaitPaired = false;
+  bool FenceWaitTensor = false;
 
   // TODO: Should we assume Cooperative=true if no MMO is present?
   SIMemOpInfo(
@@ -128,14 +129,14 @@ private:
       bool IsLastUse = false, bool IsCooperative = false, bool IsAVNone = false,
       bool CanDemoteWorkgroupToWavefront = false, unsigned CFSBits = 0,
       SIMemOp FenceWaitOps = SIMemOp::LOAD | SIMemOp::STORE,
-      bool FenceWaitPaired = false)
+      bool FenceWaitPaired = false, bool FenceWaitTensor = false)
       : Ordering(Ordering), FailureOrdering(FailureOrdering), Scope(Scope),
         OrderingAddrSpace(OrderingAddrSpace), InstrAddrSpace(InstrAddrSpace),
         IsCrossAddressSpaceOrdering(IsCrossAddressSpaceOrdering),
         IsVolatile(IsVolatile), IsNonTemporal(IsNonTemporal),
         IsLastUse(IsLastUse), IsCooperative(IsCooperative), IsAVNone(IsAVNone),
         CFSBits(CFSBits), FenceWaitOps(FenceWaitOps),
-        FenceWaitPaired(FenceWaitPaired) {
+        FenceWaitPaired(FenceWaitPaired), FenceWaitTensor(FenceWaitTensor) {
 
     if (Ordering == AtomicOrdering::NotAtomic) {
       assert(!IsCooperative && "Cannot be cooperative & non-atomic!");
@@ -233,6 +234,9 @@ public:
   /// compiler synthesized for one access can say which counter tracks it.
   SIMemOp getFenceWaitOps() const { return FenceWaitOps; }
   bool isFenceWaitPaired() const { return FenceWaitPaired; }
+
+  /// Whether a release fence also has to drain tensor (TDM) traffic.
+  bool fenceWaitsForTensor() const { return FenceWaitTensor; }
 };
 
 class SIMemOpAccess final {
@@ -419,6 +423,19 @@ public:
                           IsCrossAddrSpaceOrdering, Pos,
                           AtomicOrdering::Release, /*AtomicsOnly=*/false);
     return Changed;
+  }
+
+  /// Drain tensor traffic before \p MI. Callers place this before the
+  /// rest of a release sequence, since a tensor store that lands after
+  /// the writeback wouldn't be made available by it. The wait is soft,
+  /// so SIInsertWaitcnts removes it when nothing can be in flight.
+  bool insertTensorWait(MachineBasicBlock::iterator &MI) const {
+    if (!ST.hasTDMInsts())
+      return false;
+    BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+            TII->get(AMDGPU::S_WAIT_TENSORCNT_soft))
+        .addImm(0);
+    return true;
   }
 
   /// Handle operations that are considered non-volatile.
@@ -663,6 +680,25 @@ static SIMemOp getFenceWaitOpsMD(const MachineInstr &MI) {
   return Result == SIMemOp::NONE ? SIMemOp::LOAD | SIMemOp::STORE : Result;
 }
 
+static bool hasTensorTrafficMMRA(const MachineInstr &MI) {
+  bool TagFound = false;
+  for (const auto &[Prefix, Suffix] : MMRAMetadata(MI.getMMRAMetadata())) {
+    if (Prefix != "amdgpu-synchronize-traffic")
+      continue;
+    if (Suffix == "tensor")
+      TagFound = true;
+    else {
+      const Function &Fn = MI.getMF()->getFunction();
+      Fn.getContext().diagnose(DiagnosticInfoUnsupported(
+          Fn,
+          Twine("unknown amdgpu-synchronize-traffic metadata '") + Suffix +
+              Twine('\''),
+          MI.getDebugLoc(), DS_Warning));
+    }
+  }
+  return TagFound;
+}
+
 } // end anonymous namespace
 
 void SIMemOpAccess::reportUnsupported(const MachineBasicBlock::iterator &MI,
@@ -812,13 +848,13 @@ SIMemOpAccess::getAtomicFenceInfo(const MachineBasicBlock::iterator &MI) const {
   SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::ATOMIC;
   OrderingAddrSpace &= getSynchronizeAddrSpaceMD(*MI);
 
-  return SIMemOpInfo(ST, Ordering, Scope, OrderingAddrSpace,
-                     SIAtomicAddrSpace::ATOMIC, IsCrossAddressSpaceOrdering,
-                     AtomicOrdering::NotAtomic, false, false, false, false,
-                     hasAVNoneMMRA(*MI), CanDemoteWorkgroupToWavefront, 0,
-                     getFenceWaitOpsMD(*MI),
-                     MMRAMetadata(MI->getMMRAMetadata())
-                         .hasTag("amdgpu-fence-wait", "paired"));
+  return SIMemOpInfo(
+      ST, Ordering, Scope, OrderingAddrSpace, SIAtomicAddrSpace::ATOMIC,
+      IsCrossAddressSpaceOrdering, AtomicOrdering::NotAtomic, false, false,
+      false, false, hasAVNoneMMRA(*MI), CanDemoteWorkgroupToWavefront, 0,
+      getFenceWaitOpsMD(*MI),
+      MMRAMetadata(MI->getMMRAMetadata()).hasTag("amdgpu-fence-wait", "paired"),
+      hasTensorTrafficMMRA(*MI));
 }
 
 std::optional<SIMemOpInfo> SIMemOpAccess::getAtomicCmpxchgOrRmwInfo(
@@ -2194,6 +2230,10 @@ bool SIMemoryLegalizer::expandAtomicFence(const SIMemOpInfo &MOI,
       /// generate a fence. Could add support in this file for
       /// barrier. SIInsertWaitcnt.cpp could then stop unconditionally
       /// adding S_WAITCNT before a S_BARRIER.
+      // Release side only: an acquire fence pairs with a preceding
+      // atomic, so a drain there wouldn't order anything it owns.
+      if (MOI.fenceWaitsForTensor())
+        Changed |= CC->insertTensorWait(MI);
       Changed |= CC->insertRelease(MI, MOI.getScope(), OrderingAddrSpace,
                                    MOI.getIsCrossAddressSpaceOrdering(),
                                    Position::BEFORE, MOI.isAVNone());
