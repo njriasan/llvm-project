@@ -6280,6 +6280,11 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
       if (usesConstantBus(MRI, MO, MI.getDesc().operands()[OpIdx])) {
         if (MO.isReg()) {
           SGPRUsed = MO.getReg();
+          // A 64-bit constant register (aperture, flat scratch base) has the
+          // same encoding as its _lo half, so both are one source.
+          if (SGPRUsed.isPhysical() && RI.isConstant(SGPRUsed))
+            if (MCRegister Lo = RI.getSubReg(SGPRUsed, AMDGPU::sub0))
+              SGPRUsed = Lo;
           if (!llvm::is_contained(SGPRsUsed, SGPRUsed)) {
             ++ConstantBusCount;
             SGPRsUsed.push_back(SGPRUsed);
@@ -8965,6 +8970,24 @@ void SIInstrInfo::moveToVALUImpl(
     splitScalar64BitUnaryOp(Worklist, Inst, AMDGPU::S_NOT_B32);
     Inst.eraseFromParent();
     return;
+
+  case AMDGPU::S_BCNT0_I32_B32:
+  case AMDGPU::S_BCNT0_I32_B64: {
+    // There is no VALU bcnt0, use bitwidth - bcnt1.
+    bool Is64Bit = Opcode == AMDGPU::S_BCNT0_I32_B64;
+    Register Bcnt1 = MRI.createVirtualRegister(&AMDGPU::SReg_32RegClass);
+    Worklist.insert(BuildMI(*MBB, Inst, DL,
+                            get(Is64Bit ? AMDGPU::S_BCNT1_I32_B64
+                                        : AMDGPU::S_BCNT1_I32_B32),
+                            Bcnt1)
+                        .add(Inst.getOperand(1)));
+    Worklist.insert(BuildMI(*MBB, Inst, DL, get(AMDGPU::S_SUB_I32),
+                            Inst.getOperand(0).getReg())
+                        .addImm(Is64Bit ? 64 : 32)
+                        .addReg(Bcnt1));
+    Inst.eraseFromParent();
+    return;
+  }
 
   case AMDGPU::S_BCNT1_I32_B64:
     splitScalar64BitBCNT(Worklist, Inst);

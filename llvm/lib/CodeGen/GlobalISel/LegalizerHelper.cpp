@@ -710,13 +710,14 @@ LegalizerHelper::LegalizeResult LegalizerHelper::emitSincosLibcall(
   Align Alignment = getStackTemporaryAlignment(DstTy);
   const DataLayout &DL = MIRBuilder.getDataLayout();
   unsigned AddrSpace = DL.getAllocaAddrSpace();
-  MachinePointerInfo PtrInfo;
+  MachinePointerInfo PtrInfoSin;
+  MachinePointerInfo PtrInfoCos;
 
   Register StackPtrSin =
-      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfo)
+      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfoSin)
           .getReg(0);
   Register StackPtrCos =
-      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfo)
+      createStackTemporary(TypeSize::getFixed(MemSize), Alignment, PtrInfoCos)
           .getReg(0);
 
   auto &Ctx = MF.getFunction().getContext();
@@ -731,9 +732,9 @@ LegalizerHelper::LegalizeResult LegalizerHelper::emitSincosLibcall(
     return LegalizerHelper::UnableToLegalize;
 
   MachineMemOperand *LoadMMOSin = MF.getMachineMemOperand(
-      PtrInfo, MachineMemOperand::MOLoad, MemSize, Alignment);
+      PtrInfoSin, MachineMemOperand::MOLoad, MemSize, Alignment);
   MachineMemOperand *LoadMMOCos = MF.getMachineMemOperand(
-      PtrInfo, MachineMemOperand::MOLoad, MemSize, Alignment);
+      PtrInfoCos, MachineMemOperand::MOLoad, MemSize, Alignment);
 
   MIRBuilder.buildLoad(DstSin, StackPtrSin, *LoadMMOSin);
   MIRBuilder.buildLoad(DstCos, StackPtrCos, *LoadMMOCos);
@@ -5399,12 +5400,14 @@ static Register clampVectorIndex(MachineIRBuilder &B, Register IdxReg,
     // If a constant index would be out of bounds, clamp it as well.
   }
 
+  auto Freeze = B.buildFreeze(IdxTy, IdxReg);
+
   if (isPowerOf2_32(NElts)) {
     APInt Imm = APInt::getLowBitsSet(IdxTy.getSizeInBits(), Log2_32(NElts));
-    return B.buildAnd(IdxTy, IdxReg, B.buildConstant(IdxTy, Imm)).getReg(0);
+    return B.buildAnd(IdxTy, Freeze, B.buildConstant(IdxTy, Imm)).getReg(0);
   }
 
-  return B.buildUMin(IdxTy, IdxReg, B.buildConstant(IdxTy, NElts - 1))
+  return B.buildUMin(IdxTy, Freeze, B.buildConstant(IdxTy, NElts - 1))
       .getReg(0);
 }
 
