@@ -4572,14 +4572,17 @@ defm : IntMed3Pat<V_MED3_U32_e64, umin, umax>;
 
 multiclass FPMed3Pat<ValueType vt,
                 Instruction med3Inst> {
+  // Every operation in the tree has to rule out NaN inputs. Checking only
+  // the outer result would let a NaN that an inner min/max absorbed reach
+  // v_med3, which picks a different operand for it.
   // This matches 16 permutations of max(min(x, y), min(max(x, y), z))
   def : GCNPat<
     (fmaxnum_like_nnan
-      (fminnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                    (VOP3Mods vt:$src1, i32:$src1_mods)),
-      (fminnum_like (fmaxnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                                  (VOP3Mods vt:$src1, i32:$src1_mods)),
-                    (vt (VOP3Mods vt:$src2, i32:$src2_mods)))),
+      (fminnum_like_nnan (VOP3Mods vt:$src0, i32:$src0_mods),
+                         (VOP3Mods vt:$src1, i32:$src1_mods)),
+      (fminnum_like_nnan (fmaxnum_like_nnan (VOP3Mods vt:$src0, i32:$src0_mods),
+                                            (VOP3Mods vt:$src1, i32:$src1_mods)),
+                         (vt (VOP3Mods vt:$src2, i32:$src2_mods)))),
     (med3Inst $src0_mods, $src0, $src1_mods, $src1, $src2_mods, $src2,
               DSTCLAMP.NONE, DSTOMOD.NONE)>;
 
@@ -4587,11 +4590,11 @@ multiclass FPMed3Pat<ValueType vt,
   // This matches 16 permutations of min(max(x, y), max(min(x, y), z))
   def : GCNPat<
     (fminnum_like_nnan
-      (fmaxnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                    (VOP3Mods vt:$src1, i32:$src1_mods)),
-      (fmaxnum_like (fminnum_like (VOP3Mods vt:$src0, i32:$src0_mods),
-                                  (VOP3Mods vt:$src1, i32:$src1_mods)),
-                    (vt (VOP3Mods vt:$src2, i32:$src2_mods)))),
+      (fmaxnum_like_nnan (VOP3Mods vt:$src0, i32:$src0_mods),
+                         (VOP3Mods vt:$src1, i32:$src1_mods)),
+      (fmaxnum_like_nnan (fminnum_like_nnan (VOP3Mods vt:$src0, i32:$src0_mods),
+                                            (VOP3Mods vt:$src1, i32:$src1_mods)),
+                         (vt (VOP3Mods vt:$src2, i32:$src2_mods)))),
     (med3Inst $src0_mods, $src0, $src1_mods, $src1, $src2_mods, $src2,
               DSTCLAMP.NONE, DSTOMOD.NONE)>;
 }

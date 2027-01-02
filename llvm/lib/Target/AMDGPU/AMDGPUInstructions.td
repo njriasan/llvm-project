@@ -805,22 +805,30 @@ def fmaxnum_like : PatFrags<(ops node:$src0, node:$src1),
    (fmaximumnum node:$src0, node:$src1)]
 >;
 
-class NeverNaNPats<dag ops, list<dag> frags> : PatFrags<ops, frags> {
+// The inputs can't be NaNs, either because this operation says so or
+// because both values are known. A min/max result being known not to be a
+// NaN wouldn't be enough: one known input is all that takes, and the other
+// input is exactly what a pattern that rebuilds the tree exposes again.
+class NoNaNInputsPats<dag ops, list<dag> frags> : PatFrags<ops, frags> {
   let PredicateCode = [{
-    return CurDAG->isKnownNeverNaN(SDValue(N,0));
+    return N->getFlags().hasNoNaNs() ||
+           (CurDAG->isKnownNeverNaN(N->getOperand(0)) &&
+            CurDAG->isKnownNeverNaN(N->getOperand(1)));
   }];
   let GISelPredicateCode = [{
-    return VT->isKnownNeverNaN(MI.getOperand(0).getReg());
+    return MI.getFlag(MachineInstr::FmNoNans) ||
+           (VT->isKnownNeverNaN(MI.getOperand(1).getReg()) &&
+            VT->isKnownNeverNaN(MI.getOperand(2).getReg()));
   }];
 }
 
-def fminnum_like_nnan : NeverNaNPats<(ops node:$src0, node:$src1),
+def fminnum_like_nnan : NoNaNInputsPats<(ops node:$src0, node:$src1),
   [(fminnum_ieee node:$src0, node:$src1),
    (fminnum node:$src0, node:$src1),
    (fminimumnum node:$src0, node:$src1)]
 >;
 
-def fmaxnum_like_nnan : NeverNaNPats<(ops node:$src0, node:$src1),
+def fmaxnum_like_nnan : NoNaNInputsPats<(ops node:$src0, node:$src1),
   [(fmaxnum_ieee node:$src0, node:$src1),
    (fmaxnum node:$src0, node:$src1),
    (fmaximumnum node:$src0, node:$src1)]
