@@ -663,14 +663,25 @@ define amdgpu_ps void @prefetch_inst_function_target() {
 }
 
 define amdgpu_ps void @prefetch_inst_blockaddress() {
-; GFX12-LABEL: prefetch_inst_blockaddress:
-; GFX12:       ; %bb.0: ; %entry
-; GFX12-NEXT:    s_getpc_b64 s[0:1]
-; GFX12-NEXT:    s_add_nc_u64 s[0:1], s[0:1], .Ltmp0+4
-; GFX12-NEXT:    s_prefetch_inst s[0:1], 0x0, null, 31
-; GFX12-NEXT:  .Ltmp0: ; Block address taken
-; GFX12-NEXT:  ; %bb.1: ; %bb
-; GFX12-NEXT:    s_endpgm
+; GFX12-SDAG-LABEL: prefetch_inst_blockaddress:
+; GFX12-SDAG:       ; %bb.0: ; %entry
+; GFX12-SDAG-NEXT:    s_getpc_b64 s[0:1]
+; GFX12-SDAG-NEXT:    s_sext_i32_i16 s1, s1
+; GFX12-SDAG-NEXT:    s_add_co_u32 s0, s0, .Ltmp0@rel32@lo+8
+; GFX12-SDAG-NEXT:    s_add_co_ci_u32 s1, s1, .Ltmp0@rel32@hi+16
+; GFX12-SDAG-NEXT:    s_prefetch_inst s[0:1], 0x0, null, 31
+; GFX12-SDAG-NEXT:  .Ltmp0: ; Block address taken
+; GFX12-SDAG-NEXT:  ; %bb.1: ; %bb
+; GFX12-SDAG-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: prefetch_inst_blockaddress:
+; GFX12-GISEL:       ; %bb.0: ; %entry
+; GFX12-GISEL-NEXT:    s_getpc_b64 s[0:1]
+; GFX12-GISEL-NEXT:    s_add_nc_u64 s[0:1], s[0:1], .Ltmp0+4
+; GFX12-GISEL-NEXT:    s_prefetch_inst s[0:1], 0x0, null, 31
+; GFX12-GISEL-NEXT:  .Ltmp0: ; Block address taken
+; GFX12-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX12-GISEL-NEXT:    s_endpgm
 ;
 ; GFX1250-LABEL: prefetch_inst_blockaddress:
 ; GFX1250:       ; %bb.0: ; %entry
@@ -686,6 +697,46 @@ define amdgpu_ps void @prefetch_inst_blockaddress() {
 ; GFX1250-NEXT:    s_endpgm
 entry:
   tail call void @llvm.amdgcn.s.prefetch.inst.p0(ptr blockaddress(@prefetch_inst_blockaddress, %bb), i32 31)
+  br label %bb
+bb:
+  ret void
+}
+
+define amdgpu_ps void @prefetch_inst_blockaddress_reg_length(i32 inreg %len) {
+; GFX12-SDAG-LABEL: prefetch_inst_blockaddress_reg_length:
+; GFX12-SDAG:       ; %bb.0: ; %entry
+; GFX12-SDAG-NEXT:    s_getpc_b64 s[2:3]
+; GFX12-SDAG-NEXT:    s_sext_i32_i16 s3, s3
+; GFX12-SDAG-NEXT:    s_add_co_u32 s2, s2, .Ltmp1@rel32@lo+8
+; GFX12-SDAG-NEXT:    s_add_co_ci_u32 s3, s3, .Ltmp1@rel32@hi+16
+; GFX12-SDAG-NEXT:    s_prefetch_inst s[2:3], 0x0, s0, 0
+; GFX12-SDAG-NEXT:  .Ltmp1: ; Block address taken
+; GFX12-SDAG-NEXT:  ; %bb.1: ; %bb
+; GFX12-SDAG-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: prefetch_inst_blockaddress_reg_length:
+; GFX12-GISEL:       ; %bb.0: ; %entry
+; GFX12-GISEL-NEXT:    s_getpc_b64 s[2:3]
+; GFX12-GISEL-NEXT:    s_add_nc_u64 s[2:3], s[2:3], .Ltmp1+4
+; GFX12-GISEL-NEXT:    s_prefetch_inst s[2:3], 0x0, s0, 0
+; GFX12-GISEL-NEXT:  .Ltmp1: ; Block address taken
+; GFX12-GISEL-NEXT:  ; %bb.1: ; %bb
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX1250-LABEL: prefetch_inst_blockaddress_reg_length:
+; GFX1250:       ; %bb.0: ; %entry
+; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-NEXT:    v_nop
+; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    s_get_pc_i64 s[2:3]
+; GFX1250-NEXT:    s_add_nc_u64 s[2:3], s[2:3], .Ltmp1+4
+; GFX1250-NEXT:    s_prefetch_inst s[2:3], 0x0, s0, 0
+; GFX1250-NEXT:  .Ltmp1: ; Block address taken
+; GFX1250-NEXT:  ; %bb.1: ; %bb
+; GFX1250-NEXT:    s_endpgm
+entry:
+  tail call void @llvm.amdgcn.s.prefetch.inst.p0(ptr blockaddress(@prefetch_inst_blockaddress_reg_length, %bb), i32 %len)
   br label %bb
 bb:
   ret void
