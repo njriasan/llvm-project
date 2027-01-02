@@ -699,7 +699,7 @@ define float @basic_fract_f32_nonans(float nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define float @basic_fract_f32_nonans(
 ; IR-FRACT-SAME: float nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f32_nonans:
@@ -817,7 +817,7 @@ define float @basic_fract_f32_flags_fsub(float nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define float @basic_fract_f32_flags_fsub(
 ; IR-FRACT-SAME: float nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f32_flags_fsub:
@@ -876,8 +876,8 @@ define <2 x float> @basic_fract_v2f32_nonans(<2 x float> nofpclass(nan) %x) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
 ; IR-FRACT-NEXT:    [[TMP0:%.*]] = extractelement <2 x float> [[X]], i64 0
 ; IR-FRACT-NEXT:    [[TMP1:%.*]] = extractelement <2 x float> [[X]], i64 1
-; IR-FRACT-NEXT:    [[TMP2:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[TMP0]])
-; IR-FRACT-NEXT:    [[TMP3:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[TMP1]])
+; IR-FRACT-NEXT:    [[TMP2:%.*]] = call float @llvm.amdgcn.fract.f32(float [[TMP0]])
+; IR-FRACT-NEXT:    [[TMP3:%.*]] = call float @llvm.amdgcn.fract.f32(float [[TMP1]])
 ; IR-FRACT-NEXT:    [[TMP4:%.*]] = insertelement <2 x float> poison, float [[TMP2]], i64 0
 ; IR-FRACT-NEXT:    [[MIN:%.*]] = insertelement <2 x float> [[TMP4]], float [[TMP3]], i64 1
 ; IR-FRACT-NEXT:    ret <2 x float> [[MIN]]
@@ -946,7 +946,7 @@ define float @basic_fract_f32_multi_use_fsub_nonans(float nofpclass(nan) %x, ptr
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
 ; IR-FRACT-NEXT:    [[FLOOR:%.*]] = tail call float @llvm.floor.f32(float [[X]])
 ; IR-FRACT-NEXT:    [[SUB:%.*]] = fsub float [[X]], [[FLOOR]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    store float [[SUB]], ptr addrspace(1) [[PTR]], align 4
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
@@ -1212,7 +1212,7 @@ define float @nnan_src_fract_f32(float nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define float @nnan_src_fract_f32(
 ; IR-FRACT-SAME: float nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
 ; GFX6-LABEL: nnan_src_fract_f32:
@@ -1825,7 +1825,7 @@ define half @basic_fract_f16_nonan(half nofpclass(nan) %x) {
 ; IR-LEGALF16-LABEL: define half @basic_fract_f16_nonan(
 ; IR-LEGALF16-SAME: half nofpclass(nan) [[X:%.*]]) {
 ; IR-LEGALF16-NEXT:  [[ENTRY:.*:]]
-; IR-LEGALF16-NEXT:    [[MIN:%.*]] = call nnan half @llvm.amdgcn.fract.f16(half [[X]])
+; IR-LEGALF16-NEXT:    [[MIN:%.*]] = call half @llvm.amdgcn.fract.f16(half [[X]])
 ; IR-LEGALF16-NEXT:    ret half [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f16_nonan:
@@ -1922,8 +1922,8 @@ define <2 x half> @basic_fract_v2f16_nonan(<2 x half> nofpclass(nan) %x) {
 ; IR-LEGALF16-NEXT:  [[ENTRY:.*:]]
 ; IR-LEGALF16-NEXT:    [[TMP0:%.*]] = extractelement <2 x half> [[X]], i64 0
 ; IR-LEGALF16-NEXT:    [[TMP1:%.*]] = extractelement <2 x half> [[X]], i64 1
-; IR-LEGALF16-NEXT:    [[TMP2:%.*]] = call nnan half @llvm.amdgcn.fract.f16(half [[TMP0]])
-; IR-LEGALF16-NEXT:    [[TMP3:%.*]] = call nnan half @llvm.amdgcn.fract.f16(half [[TMP1]])
+; IR-LEGALF16-NEXT:    [[TMP2:%.*]] = call half @llvm.amdgcn.fract.f16(half [[TMP0]])
+; IR-LEGALF16-NEXT:    [[TMP3:%.*]] = call half @llvm.amdgcn.fract.f16(half [[TMP1]])
 ; IR-LEGALF16-NEXT:    [[TMP4:%.*]] = insertelement <2 x half> poison, half [[TMP2]], i64 0
 ; IR-LEGALF16-NEXT:    [[MIN:%.*]] = insertelement <2 x half> [[TMP4]], half [[TMP3]], i64 1
 ; IR-LEGALF16-NEXT:    ret <2 x half> [[MIN]]
@@ -2048,7 +2048,7 @@ define double @basic_fract_f64_nanans(double nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define double @basic_fract_f64_nanans(
 ; IR-FRACT-SAME: double nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan double @llvm.amdgcn.fract.f64(double [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call double @llvm.amdgcn.fract.f64(double [[X]])
 ; IR-FRACT-NEXT:    ret double [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f64_nanans:
@@ -3772,7 +3772,7 @@ define float @basic_fract_f32_nonans_minimumnum(float nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define float @basic_fract_f32_nonans_minimumnum(
 ; IR-FRACT-SAME: float nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f32_nonans_minimumnum:
@@ -3829,7 +3829,7 @@ define float @basic_fract_f32_nonans_minimum(float nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define float @basic_fract_f32_nonans_minimum(
 ; IR-FRACT-SAME: float nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f32_nonans_minimum:
@@ -4064,7 +4064,7 @@ define float @basic_fract_f32_flags_minimum(float %x) {
 ; IR-FRACT-LABEL: define float @basic_fract_f32_flags_minimum(
 ; IR-FRACT-SAME: float [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan nsz float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call nsz float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
 ;
 ; GFX6-LABEL: basic_fract_f32_flags_minimum:
@@ -4196,7 +4196,7 @@ define double @fract_match_f64_assume_not_nan(double %x) #0 {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
 ; IR-FRACT-NEXT:    [[IS_ORD:%.*]] = fcmp ord double [[X]], 0.000000e+00
 ; IR-FRACT-NEXT:    tail call void @llvm.assume(i1 [[IS_ORD]])
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan double @llvm.amdgcn.fract.f64(double [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call double @llvm.amdgcn.fract.f64(double [[X]])
 ; IR-FRACT-NEXT:    [[X_ABS:%.*]] = tail call double @llvm.fabs.f64(double [[X]])
 ; IR-FRACT-NEXT:    [[IS_INF:%.*]] = fcmp oeq double [[X_ABS]], +inf
 ; IR-FRACT-NEXT:    [[RESULT:%.*]] = select i1 [[IS_INF]], double 0.000000e+00, double [[MIN]]
@@ -5074,7 +5074,7 @@ define float @basic_fract_f32_nonans_with_inf_check(float nofpclass(nan) %x) {
 ; IR-FRACT-LABEL: define float @basic_fract_f32_nonans_with_inf_check(
 ; IR-FRACT-SAME: float nofpclass(nan) [[X:%.*]]) {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    [[X_FABS:%.*]] = call float @llvm.fabs.f32(float [[X]])
 ; IR-FRACT-NEXT:    [[NOT_INF:%.*]] = fcmp une float [[X_FABS]], +inf
 ; IR-FRACT-NEXT:    [[CLAMP_INF_TO_ZERO:%.*]] = select i1 [[NOT_INF]], float [[MIN]], float 0.000000e+00
@@ -6106,7 +6106,7 @@ define float @fract_pat_minimum(float %x, ptr addrspace(1) %iptr) #0 {
 ; IR-FRACT-NEXT:  [[ENTRY:.*:]]
 ; IR-FRACT-NEXT:    [[CALL:%.*]] = call float @llvm.floor.f32(float [[X]])
 ; IR-FRACT-NEXT:    store float [[CALL]], ptr addrspace(1) [[IPTR]], align 4
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    [[FABS_X:%.*]] = call float @llvm.fabs.f32(float [[X]])
 ; IR-FRACT-NEXT:    [[NOT_INF:%.*]] = fcmp une float [[FABS_X]], +inf
 ; IR-FRACT-NEXT:    [[COND6:%.*]] = select i1 [[NOT_INF]], float [[MIN]], float 0.000000e+00
@@ -6223,7 +6223,7 @@ define float @core_fract_pat_minimum(float %x) #0 {
 ; GFX6-IR-NEXT:    ret float [[MIN]]
 ; IR-FRACT-LABEL: define float @core_fract_pat_minimum(
 ; IR-FRACT-SAME: float [[X:%.*]]) #[[ATTR0]] {
-; IR-FRACT-NEXT:    [[MIN:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
 ; IR-FRACT-NEXT:    ret float [[MIN]]
   %floor = call float @llvm.floor.f32(float %x)
   %sub.floor = fsub float %x, %floor
@@ -6350,8 +6350,8 @@ define <2 x float> @core_fract_pat_minimum_v2f32(<2 x float> %x) #0 {
 ; IR-FRACT-SAME: <2 x float> [[X:%.*]]) #[[ATTR0]] {
 ; IR-FRACT-NEXT:    [[TMP1:%.*]] = extractelement <2 x float> [[X]], i64 0
 ; IR-FRACT-NEXT:    [[TMP2:%.*]] = extractelement <2 x float> [[X]], i64 1
-; IR-FRACT-NEXT:    [[TMP3:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[TMP1]])
-; IR-FRACT-NEXT:    [[TMP4:%.*]] = call nnan float @llvm.amdgcn.fract.f32(float [[TMP2]])
+; IR-FRACT-NEXT:    [[TMP3:%.*]] = call float @llvm.amdgcn.fract.f32(float [[TMP1]])
+; IR-FRACT-NEXT:    [[TMP4:%.*]] = call float @llvm.amdgcn.fract.f32(float [[TMP2]])
 ; IR-FRACT-NEXT:    [[TMP5:%.*]] = insertelement <2 x float> poison, float [[TMP3]], i64 0
 ; IR-FRACT-NEXT:    [[MIN:%.*]] = insertelement <2 x float> [[TMP5]], float [[TMP4]], i64 1
 ; IR-FRACT-NEXT:    ret <2 x float> [[MIN]]
@@ -6359,6 +6359,86 @@ define <2 x float> @core_fract_pat_minimum_v2f32(<2 x float> %x) #0 {
   %sub.floor = fsub <2 x float> %x, %floor
   %min = call <2 x float> @llvm.minimum.v2f32(<2 x float> %sub.floor, <2 x float> <float 0x3FEFFFFFE0000000, float poison>)
   ret <2 x float> %min
+}
+
+; The minimum pattern hasn't checked for NaN, so the fract mustn't gain an
+; nnan the min didn't have. The invented flag let selection delete this
+; isnan check, which owes 42 for a NaN input.
+define float @core_fract_pat_minimum_isnan(float %x) #0 {
+; GFX6-LABEL: core_fract_pat_minimum_isnan:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_floor_f32_e32 v1, v0
+; GFX6-NEXT:    v_sub_f32_e32 v0, v0, v1
+; GFX6-NEXT:    v_min_f32_e32 v1, 0x3f7fffff, v0
+; GFX6-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
+; GFX6-NEXT:    v_cmp_o_f32_e32 vcc, v0, v0
+; GFX6-NEXT:    v_cndmask_b32_e32 v0, v2, v1, vcc
+; GFX6-NEXT:    v_mov_b32_e32 v1, 0x42280000
+; GFX6-NEXT:    v_cmp_o_f32_e32 vcc, v0, v0
+; GFX6-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX7-LABEL: core_fract_pat_minimum_isnan:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    v_fract_f32_e32 v0, v0
+; GFX7-NEXT:    v_mov_b32_e32 v1, 0x42280000
+; GFX7-NEXT:    v_cmp_o_f32_e32 vcc, v0, v0
+; GFX7-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: core_fract_pat_minimum_isnan:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_fract_f32_e32 v0, v0
+; GFX8-NEXT:    v_mov_b32_e32 v1, 0x42280000
+; GFX8-NEXT:    v_cmp_o_f32_e32 vcc, v0, v0
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: core_fract_pat_minimum_isnan:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_fract_f32_e32 v0, v0
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-NEXT:    v_cmp_o_f32_e32 vcc_lo, v0, v0
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, 0x42280000, v0, vcc_lo
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-LABEL: core_fract_pat_minimum_isnan:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-NEXT:    s_wait_expcnt 0x0
+; GFX12-NEXT:    s_wait_samplecnt 0x0
+; GFX12-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-NEXT:    s_wait_kmcnt 0x0
+; GFX12-NEXT:    v_fract_f32_e32 v0, v0
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-NEXT:    v_cmp_o_f32_e32 vcc_lo, v0, v0
+; GFX12-NEXT:    s_wait_alu depctr_va_vcc(0)
+; GFX12-NEXT:    v_cndmask_b32_e32 v0, 0x42280000, v0, vcc_lo
+; GFX12-NEXT:    s_setpc_b64 s[30:31]
+; GFX6-IR-LABEL: define float @core_fract_pat_minimum_isnan(
+; GFX6-IR-SAME: float [[X:%.*]]) #[[ATTR0]] {
+; GFX6-IR-NEXT:    [[FLOOR:%.*]] = call float @llvm.floor.f32(float [[X]])
+; GFX6-IR-NEXT:    [[SUB_FLOOR:%.*]] = fsub float [[X]], [[FLOOR]]
+; GFX6-IR-NEXT:    [[MIN:%.*]] = call float @llvm.minimum.f32(float [[SUB_FLOOR]], float f0x3F7FFFFF)
+; GFX6-IR-NEXT:    [[ISNAN:%.*]] = fcmp uno float [[MIN]], [[MIN]]
+; GFX6-IR-NEXT:    [[OUT:%.*]] = select i1 [[ISNAN]], float 4.200000e+01, float [[MIN]]
+; GFX6-IR-NEXT:    ret float [[OUT]]
+; IR-FRACT-LABEL: define float @core_fract_pat_minimum_isnan(
+; IR-FRACT-SAME: float [[X:%.*]]) #[[ATTR0]] {
+; IR-FRACT-NEXT:    [[MIN:%.*]] = call float @llvm.amdgcn.fract.f32(float [[X]])
+; IR-FRACT-NEXT:    [[ISNAN:%.*]] = fcmp uno float [[MIN]], [[MIN]]
+; IR-FRACT-NEXT:    [[OUT:%.*]] = select i1 [[ISNAN]], float 4.200000e+01, float [[MIN]]
+; IR-FRACT-NEXT:    ret float [[OUT]]
+  %floor = call float @llvm.floor.f32(float %x)
+  %sub.floor = fsub float %x, %floor
+  %min = call float @llvm.minimum.f32(float %sub.floor, float 0x3FEFFFFFE0000000)
+  %isnan = fcmp uno float %min, %min
+  %out = select i1 %isnan, float 42.0, float %min
+  ret float %out
 }
 
 declare half @llvm.floor.f16(half) #0

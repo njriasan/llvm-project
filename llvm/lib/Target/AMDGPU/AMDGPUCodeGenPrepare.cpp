@@ -2270,9 +2270,14 @@ bool AMDGPUCodeGenPrepareImpl::visitFMinLike(IntrinsicInst &I) {
       return false;
   }
 
+  // The minimum branch hasn't checked for NaN at all, and a source that's
+  // known non-NaN can still be an infinity, so the fract doesn't get an
+  // invented nnan. ninf doesn't carry over either: the min's arguments
+  // aren't infinities when the source is one, since the subtraction is
+  // already a NaN, but the fract would see the infinity itself.
   IRBuilder<> Builder(&I);
   FastMathFlags FMF = I.getFastMathFlags();
-  FMF.setNoNaNs();
+  FMF.setNoInfs(false);
   Builder.setFastMathFlags(FMF);
 
   Value *Fract = applyFractPat(Builder, FractArg);
