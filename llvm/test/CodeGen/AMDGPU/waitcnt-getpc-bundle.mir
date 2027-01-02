@@ -5,6 +5,7 @@
 # offset adjustment, even with unrelated instructions between the adds.
 # Inputs use offsets correct for their initial layout. Waits that don't
 # separate a getpc from a surviving PC read must leave offsets unchanged.
+# SGPR_NULL discards writes, so it never holds a surviving PC.
 
 --- |
   @g = external addrspace(4) constant i32
@@ -16,6 +17,8 @@
   define amdgpu_kernel void @wait_between_sequences() { ret void }
   define amdgpu_kernel void @erase_before_absolute_add() { ret void }
   define amdgpu_kernel void @wait_before_implicit_clobber() { ret void }
+  define amdgpu_kernel void @erase_after_copy_to_null() { ret void }
+  define amdgpu_kernel void @erase_after_getpc_to_null() { ret void }
 ...
 ---
 name:            erase_duplicate
@@ -146,6 +149,47 @@ body:             |
       $sgpr8 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
       V_CMPX_GT_U32_nosdst_e64 internal $sgpr8, $vgpr0, implicit-def $exec, implicit internal $exec
       $sgpr6 = S_ADD_U32 internal $exec_lo, target-flags(amdgpu-rel32-lo) @g + 24, implicit-def $scc
+    }
+    S_ENDPGM 0
+...
+
+---
+name:            erase_after_copy_to_null
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: erase_after_copy_to_null
+    ; CHECK: BUNDLE implicit-def $sgpr0_sgpr1, implicit-def $sgpr6, implicit-def $scc {
+    ; CHECK-NEXT:   $sgpr0_sgpr1 = S_GETPC_B64
+    ; CHECK-NEXT:   $sgpr_null = S_MOV_B32 internal $sgpr0
+    ; CHECK-NEXT:   $sgpr6 = S_ADD_U32 $sgpr_null, target-flags(amdgpu-rel32-lo) @g + 12, implicit-def $scc
+    ; CHECK-NEXT: }
+    ; CHECK-NEXT: S_ENDPGM 0
+    BUNDLE implicit-def $sgpr0_sgpr1, implicit-def $sgpr6, implicit-def $scc {
+      $sgpr0_sgpr1 = S_GETPC_B64
+      $sgpr_null = S_MOV_B32 internal $sgpr0
+      S_WAITCNT_soft 0
+      $sgpr6 = S_ADD_U32 $sgpr_null, target-flags(amdgpu-rel32-lo) @g + 12, implicit-def $scc
+    }
+    S_ENDPGM 0
+...
+---
+name:            erase_after_getpc_to_null
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: erase_after_getpc_to_null
+    ; CHECK: BUNDLE implicit-def $sgpr6, implicit-def $scc {
+    ; CHECK-NEXT:   $sgpr_null64 = S_GETPC_B64
+    ; CHECK-NEXT:   $sgpr6 = S_ADD_U32 $sgpr_null, target-flags(amdgpu-rel32-lo) @g + 4, implicit-def $scc
+    ; CHECK-NEXT: }
+    ; CHECK-NEXT: S_ENDPGM 0
+    BUNDLE implicit-def $sgpr6, implicit-def $scc {
+      $sgpr_null64 = S_GETPC_B64
+      S_WAITCNT_soft 0
+      $sgpr6 = S_ADD_U32 $sgpr_null, target-flags(amdgpu-rel32-lo) @g + 4, implicit-def $scc
     }
     S_ENDPGM 0
 ...
