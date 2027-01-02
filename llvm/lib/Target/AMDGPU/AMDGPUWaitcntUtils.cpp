@@ -97,6 +97,8 @@ unsigned HardwareLimits::get(InstCounterType T) const {
     return KmcntMax;
   case AMDGPU::X_CNT:
     return XcntMax;
+  case AMDGPU::ASYNC_CNT:
+    return AsyncMax;
   case AMDGPU::VA_VDST_RD:
   case AMDGPU::VA_VDST_WR:
     return VaVdstMax;
