@@ -1210,7 +1210,18 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   } else {
     FPTruncActions.legalFor({{F32, F64}, {F16, F32}});
   }
-  FPTruncActions.lowerFor({{BF16, F32}, {BF16, F64}, {F16, F64}}).scalarize(0);
+  if (ST.hasBF16ConversionInsts()) {
+    // Keeping the f32 conversion legal is what lets selection fold it into a
+    // mixed-precision multiply-add, as well as use the packed conversion for
+    // a standalone truncation. Wider sources still lower, since the hardware
+    // conversion only reads f32.
+    FPTruncActions.legalFor({{BF16, F32}, {V2BF16, V2F32}})
+        .clampMaxNumElements(0, BF16, 2)
+        .lowerFor({{BF16, F64}, {F16, F64}});
+  } else {
+    FPTruncActions.lowerFor({{BF16, F32}, {BF16, F64}, {F16, F64}});
+  }
+  FPTruncActions.scalarize(0);
 
   getActionDefinitionsBuilder(G_FPEXT)
       .legalFor({{F64, F32}, {F32, F16}})

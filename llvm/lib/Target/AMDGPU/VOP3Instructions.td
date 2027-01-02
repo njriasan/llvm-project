@@ -1952,11 +1952,9 @@ class VOP3_CVT_SR_FP16_TiedInput_Profile<VOPProfile P> : VOP3_CVT_SCALE_F1632_FP
                           VGPR_32:$vdst_in, op_sel0:$op_sel);
 }
 
-// FIXME: GlobalISel cannot distinguish f16 and bf16 and may start using bf16 patterns
-//        instead of less complex f16. Disable GlobalISel for these for now.
-def bf16_fpround : PatFrag <(ops node:$src0),  (any_fpround $src0), [{ return true; }]> {
-  let GISelPredicateCode = [{return false;}];
-}
+// GlobalISel types distinguish f16 from bf16, so these patterns can't match
+// an f16 truncation.
+def bf16_fpround : PatFrag <(ops node:$src0),  (any_fpround $src0)>;
 
 let SubtargetPredicate = HasBF16ConversionInsts in {
   // Reads MODE.FP16_OVFL.
