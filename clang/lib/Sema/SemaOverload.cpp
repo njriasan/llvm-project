@@ -8013,7 +8013,8 @@ static void AddMethodTemplateCandidateImmediately(
 
     Candidate.IgnoreObjectArgument =
         Method->isStatic() ||
-        (!Method->isExplicitObjectMemberFunction() && ObjectType.isNull());
+        (ObjectType.isNull() && !(Method->isExplicitObjectMemberFunction() &&
+                                  Candidate.TookAddressOfOverload));
     Candidate.ExplicitCallArguments = Args.size();
     if (Result == TemplateDeductionResult::NonDependentConversionFailure)
       Candidate.FailureKind = ovl_fail_bad_conversion;
@@ -8137,11 +8138,11 @@ static void AddTemplateOverloadCandidateImmediately(
         CandidateSet.getKind() ==
         OverloadCandidateSet::CSK_AddressOfOverloadSet;
 
+    auto *Method = dyn_cast<CXXMethodDecl>(Candidate.Function);
     Candidate.IgnoreObjectArgument =
-        isa<CXXMethodDecl>(Candidate.Function) &&
-        !cast<CXXMethodDecl>(Candidate.Function)
-             ->isExplicitObjectMemberFunction() &&
-        !isa<CXXConstructorDecl>(Candidate.Function);
+        Method && !isa<CXXConstructorDecl>(Method) &&
+        !(Method->isExplicitObjectMemberFunction() &&
+          Candidate.TookAddressOfOverload);
 
     Candidate.ExplicitCallArguments = Args.size();
     if (Result == TemplateDeductionResult::NonDependentConversionFailure)
@@ -13283,6 +13284,7 @@ CompleteNonViableCandidate(Sema &S, OverloadCandidate *Cand,
 
   unsigned ConvIdx = 0;
   unsigned ArgIdx = 0;
+  unsigned FirstParamIdx = 0;
   ArrayRef<QualType> ParamTypes;
   bool Reversed = Cand->isReversed();
 
@@ -13298,16 +13300,33 @@ CompleteNonViableCandidate(Sema &S, OverloadCandidate *Cand,
     ParamTypes =
         Cand->Function->getType()->castAs<FunctionProtoType>()->getParamTypes();
     if (isa<CXXMethodDecl>(Cand->Function) &&
-        !isa<CXXConstructorDecl>(Cand->Function) && !Reversed &&
-        !Cand->Function->hasCXXExplicitFunctionObjectParameter()) {
-      // Conversion 0 is 'this', which doesn't have a corresponding parameter.
-      ConvIdx = 1;
-      if (CSK == OverloadCandidateSet::CSK_Operator &&
+        !isa<CXXConstructorDecl>(Cand->Function) && !Reversed) {
+      bool ObjectIsArgument =
+          CSK == OverloadCandidateSet::CSK_Operator &&
           Cand->Function->getDeclName().getCXXOverloadedOperator() != OO_Call &&
           Cand->Function->getDeclName().getCXXOverloadedOperator() !=
-              OO_Subscript)
-        // Argument 0 is 'this', which doesn't have a corresponding parameter.
-        ArgIdx = 1;
+              OO_Subscript;
+      if (!Cand->Function->hasCXXExplicitFunctionObjectParameter()) {
+        // Conversion 0 is 'this', which doesn't have a corresponding
+        // parameter.
+        ConvIdx = 1;
+        if (ObjectIsArgument)
+          // Argument 0 is 'this', which doesn't have a corresponding
+          // parameter.
+          ArgIdx = 1;
+      } else if (!Cand->TookAddressOfOverload && !ObjectIsArgument) {
+        // Conversion 0 is the explicit object parameter, which the call
+        // arguments don't include. Skipping only the conversion would shift
+        // every remaining parameter by one and leave the last conversion
+        // uninitialized when the call supplies a defaulted parameter.
+        ConvIdx = 1;
+        FirstParamIdx = 1;
+        // Deduction leaves a dependent object conversion untouched, and
+        // display sorting doesn't know to skip it when an object was
+        // actually supplied.
+        if (!Cand->Conversions[0].isInitialized())
+          Cand->Conversions[0].setAsIdentityConversion(ParamTypes[0]);
+      }
     }
   } else {
     // Builtin operator.
@@ -13316,7 +13335,7 @@ CompleteNonViableCandidate(Sema &S, OverloadCandidate *Cand,
   }
 
   // Fill in the rest of the conversions.
-  for (unsigned ParamIdx = Reversed ? ParamTypes.size() - 1 : 0;
+  for (unsigned ParamIdx = Reversed ? ParamTypes.size() - 1 : FirstParamIdx;
        ConvIdx != ConvCount && ArgIdx < Args.size();
        ++ConvIdx, ++ArgIdx, ParamIdx += (Reversed ? -1 : 1)) {
     if (Cand->Conversions[ConvIdx].isInitialized()) {
@@ -14898,11 +14917,27 @@ static ExprResult FinishOverloadedCallExpr(Sema &SemaRef, Scope *S, Expr *Fn,
                                            OverloadCandidateSet::iterator *Best,
                                            OverloadingResult OverloadResult,
                                            bool AllowTypoCorrection) {
+  // C++ [over.call.func]p3: If overload resolution selects a non-static
+  // member function, the call is ill-formed. Implicit object member
+  // functions are diagnosed by BuildResolvedCallExpr, which can't tell that
+  // an explicit object argument is missing and would map the first call
+  // argument onto it.
+  auto DiagnoseExplicitObjectWithoutObject = [&](FunctionDecl *FDecl) {
+    auto *Method = dyn_cast<CXXMethodDecl>(FDecl);
+    if (!Method || !Method->isExplicitObjectMemberFunction() ||
+        (*Best)->TookAddressOfOverload)
+      return false;
+    SemaRef.Diag(LParenLoc, diag::err_member_call_without_object)
+        << Fn->getSourceRange() << 0;
+    return true;
+  };
   switch (OverloadResult) {
   case OR_Success: {
     FunctionDecl *FDecl = (*Best)->Function;
     SemaRef.CheckUnresolvedLookupAccess(ULE, (*Best)->FoundDecl);
     if (SemaRef.DiagnoseUseOfDecl(FDecl, ULE->getNameLoc()))
+      return ExprError();
+    if (DiagnoseExplicitObjectWithoutObject(FDecl))
       return ExprError();
     ExprResult Res =
         SemaRef.FixOverloadedFunctionReference(Fn, (*Best)->FoundDecl, FDecl);
@@ -14975,6 +15010,8 @@ static ExprResult FinishOverloadedCallExpr(Sema &SemaRef, Scope *S, Expr *Fn,
     SemaRef.DiagnoseUseOfDeletedFunction(Fn->getBeginLoc(),
                                          Fn->getSourceRange(), ULE->getName(),
                                          *CandidateSet, FDecl, Args);
+    if (DiagnoseExplicitObjectWithoutObject(FDecl))
+      return ExprError();
 
     // We emitted an error for the unavailable/deleted function call but keep
     // the call in the AST.
