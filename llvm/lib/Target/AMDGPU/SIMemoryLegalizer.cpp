@@ -698,9 +698,10 @@ std::optional<SIMemOpInfo> SIMemOpAccess::constructFromMIWithMMO(
   }
   SyncScope::ID SSID = MergedSSID.value_or(SyncScope::SingleThread);
 
-  // FIXME: The MMO of buffer atomic instructions does not always have an atomic
-  // ordering. We only need to handle VBUFFER atomics on GFX12+ so we can fix it
-  // here, but the lowering should really be cleaned up at some point.
+  // Instruction selection orders buffer atomics, but MIR can reach this
+  // pass without an ordering, and then the single-access wait never
+  // happens on the XNACK targets that have s_wait_xcnt. Treat a GFX12+
+  // buffer atomic as the weakest ordered atomic.
   if ((ST.getGeneration() >= GCNSubtarget::GFX12) && SIInstrInfo::isBUF(*MI) &&
       SIInstrInfo::isAtomic(*MI) && Ordering == AtomicOrdering::NotAtomic)
     Ordering = AtomicOrdering::Monotonic;
