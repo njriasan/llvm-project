@@ -22,6 +22,7 @@ define amdgpu_kernel void @f(ptr %ptr, i32 %arg) "amdgpu-flat-work-group-size"="
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_cbranch_scc1 .LBB0_2
 ; CHECK-NEXT:  ; %bb.1: ; %true
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; CHECK-NEXT:    scratch_load_b32 v0, off, off offset:4
 ; CHECK-NEXT:    scratch_load_b32 v2, off, off

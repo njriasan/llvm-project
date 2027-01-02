@@ -643,8 +643,11 @@ public:
   }
 
   void determineWaitForPhysReg(AMDGPU::InstCounterType T, MCRegister Reg,
-                               AMDGPU::Waitcnt &Wait,
-                               const MachineInstr &MI) const;
+                               AMDGPU::Waitcnt &Wait, const MachineInstr &MI,
+                               AMDGPU::Waitcnt *UnknownWait = nullptr) const;
+  bool hasUnknownPendingReg(MCRegister Reg, AMDGPU::InstCounterType T) const;
+  bool hasUnknownExpDefReg(MCRegister Reg) const;
+  void recordUnknownMemoryAsm(const MachineInstr &MI);
   MCRegister determineVGPR16Dependency(const MachineInstr &MI,
                                        AMDGPU::InstCounterType T,
                                        MCRegister Reg) const;
@@ -671,7 +674,9 @@ public:
   // can reach. Only LOAD, STORE, SAMPLE and BVH are directional; VA_VDST
   // tracks VALU work through register events, and nothing here simplifies
   // TENSOR_CNT, so neither needs an unknown bit.
-  void setUnknownPendingMemory(const MachineInstr &MI) {
+  std::array<bool, AMDGPU::NUM_INST_CNTS>
+  setUnknownPendingMemory(const MachineInstr &MI) {
+    std::array<bool, AMDGPU::NUM_INST_CNTS> Reachable{};
     // LOAD_CNT's event mask says whether it counts writes too.
     const bool LoadCntCountsWrites =
         (Context->getWaitEvents(AMDGPU::LOAD_CNT) &
@@ -689,8 +694,13 @@ public:
         continue;
       if ((T == AMDGPU::SAMPLE_CNT || T == AMDGPU::BVH_CNT) && !MI.mayLoad())
         continue;
+      Reachable[T] = true;
       UnknownPending[T] = true;
     }
+    // Callers that record registers need this asm's counters, not the
+    // accumulated set: a bit for a counter this asm cannot reach would
+    // come back when a later asm block sets that counter.
+    return Reachable;
   }
 
   HWEvents getPendingEvents() const { return PendingEvents; }
@@ -890,8 +900,8 @@ private:
   unsigned ScoreUBs[AMDGPU::NUM_INST_CNTS] = {0};
   HWEvents PendingEvents;
   // Counters declared-memory asm may have incremented since each was last
-  // waited to zero. The scores can't hold this: neither the count nor the
-  // registers touched are known.
+  // waited to zero. The scores can't hold this: the count isn't known, and
+  // the per-register masks below track only the declared operands.
   std::array<bool, AMDGPU::NUM_INST_CNTS> UnknownPending{};
   // Remember the last flat memory operation.
   unsigned LastFlatDsCnt = 0;
@@ -928,9 +938,18 @@ private:
     // For VGPRs, we need to track an additional fine-grained set of pending
     // events.
     HWEvents VGPRPendingEvents;
+    // Counters on which inline asm may have a pending event for this register
+    // unit, as a bitmask of InstCounterType. Only a wait to zero clears a
+    // bit, because the number of asm operations is unknown.
+    uint16_t UnknownCounters = 0;
+    static_assert(AMDGPU::NUM_INST_CNTS <= 16, "counter mask is too narrow");
+    // EXP_CNT reaches a register as a load result or as a store source, and
+    // only the first kind makes a later read wait.
+    bool UnknownExpDef = false;
 
     bool empty() const {
-      return all_of(Scores, equal_to(0)) && !VGPRPendingEvents;
+      return all_of(Scores, equal_to(0)) && !VGPRPendingEvents &&
+             !UnknownCounters;
     }
   };
 
@@ -942,6 +961,8 @@ private:
     unsigned ScoreXCnt = 0;
 
   public:
+    uint16_t UnknownCounters = 0;
+
     unsigned get(AMDGPU::InstCounterType T) const {
       assert(
           (T == AMDGPU::DS_CNT || T == AMDGPU::KM_CNT || T == AMDGPU::X_CNT) &&
@@ -955,7 +976,9 @@ private:
       return T == AMDGPU::X_CNT ? ScoreXCnt : ScoreDsKmCnt;
     }
 
-    bool empty() const { return !ScoreDsKmCnt && !ScoreXCnt; }
+    bool empty() const {
+      return !ScoreDsKmCnt && !ScoreXCnt && !UnknownCounters;
+    }
   };
 
   DenseMap<VMEMID, VMEMInfo> VMem; // VGPR + LDS DMA
@@ -963,6 +986,7 @@ private:
 
   // Reg score for SCC.
   unsigned SCCScore = 0;
+  bool UnknownSCC = false;
   // The unique instruction that has an SCC write pending, if there is one.
   const MachineInstr *PendingSCCWrite = nullptr;
 
@@ -1584,6 +1608,10 @@ unsigned WaitcntBrackets::getWaitForScore(AMDGPU::InstCounterType T,
 
   // If the score falls within the bracket, we need a waitcnt.
   if ((UB >= ScoreToWait) && (ScoreToWait > LB)) {
+    // Inline asm may have mixed event types the known scores do not show, so
+    // a partial count does not prove this score has completed.
+    if (UnknownPending[T])
+      return 0;
     if ((T == AMDGPU::LOAD_CNT || T == AMDGPU::DS_CNT) && hasPendingFlat() &&
         !Context->ST.hasFlatLgkmVMemCountInOrder()) {
       // If there is a pending FLAT operation, and this is a VMem or LGKM
@@ -1709,8 +1737,10 @@ MCRegister WaitcntBrackets::determineVGPR16Dependency(const MachineInstr &MI,
   }
 
   // No wait on otherhalf
-  if (!Wait.hasWait())
+  if (!Wait.hasWait() && !hasUnknownPendingReg(OtherHalf, T))
     return Reg;
+  if (hasUnknownPendingReg(OtherHalf, T))
+    return Reg32;
 
   if (Context->TII.isVALU(MI, /*AllowLDSDMA=*/false))
     return Reg32;
@@ -1725,16 +1755,117 @@ MCRegister WaitcntBrackets::determineVGPR16Dependency(const MachineInstr &MI,
   return Reg;
 }
 
-void WaitcntBrackets::determineWaitForPhysReg(AMDGPU::InstCounterType T,
-                                              MCRegister Reg,
-                                              AMDGPU::Waitcnt &Wait,
-                                              const MachineInstr &MI) const {
+bool WaitcntBrackets::hasUnknownPendingReg(MCRegister Reg,
+                                           AMDGPU::InstCounterType T) const {
+  if (!UnknownPending[T])
+    return false;
+  if (Reg == AMDGPU::SCC)
+    return UnknownSCC && T == AMDGPU::KM_CNT;
+  bool IsVGPR = Context->TRI.isVectorRegister(Context->MRI, Reg);
+  for (MCRegUnit RU : regunits(Reg)) {
+    uint16_t Mask = 0;
+    if (IsVGPR) {
+      auto It = VMem.find(toVMEMID(RU));
+      if (It != VMem.end())
+        Mask = It->second.UnknownCounters;
+    } else {
+      auto It = SGPRs.find(RU);
+      if (It != SGPRs.end())
+        Mask = It->second.UnknownCounters;
+    }
+    if (Mask & (1u << T))
+      return true;
+  }
+  return false;
+}
+
+bool WaitcntBrackets::hasUnknownExpDefReg(MCRegister Reg) const {
+  if (!UnknownPending[AMDGPU::EXP_CNT])
+    return false;
+  // A 16-bit access can touch the whole 32-bit register on these targets,
+  // matching determineVGPR16Dependency.
+  if (Context->ST.hasD16Writes32BitVgpr() &&
+      Context->TRI.getRegSizeInBits(*Context->TRI.getPhysRegBaseClass(Reg)) ==
+          16)
+    Reg = Context->TRI.get32BitRegister(Reg);
+  return llvm::any_of(regunits(Reg), [this](MCRegUnit RU) {
+    auto It = VMem.find(toVMEMID(RU));
+    return It != VMem.end() && It->second.UnknownExpDef;
+  });
+}
+
+void WaitcntBrackets::recordUnknownMemoryAsm(const MachineInstr &MI) {
+  std::array<bool, AMDGPU::NUM_INST_CNTS> Reachable =
+      setUnknownPendingMemory(MI);
+  auto MaskFor = [&Reachable](ArrayRef<AMDGPU::InstCounterType> Counters) {
+    uint16_t Mask = 0;
+    for (auto T : Counters)
+      if (Reachable[T])
+        Mask |= uint16_t(1u << T);
+    return Mask;
+  };
+  // A definition may be the result of any asynchronous load that writes that
+  // register class, and the asm may also read it back as a memory source. A
+  // use is only a source, so it needs the source (WAR) counters. The counters
+  // are then consulted exactly where the matching known scores are.
+  const uint16_t VGPRDef = MaskFor(
+      {AMDGPU::LOAD_CNT, AMDGPU::DS_CNT, AMDGPU::EXP_CNT, AMDGPU::SAMPLE_CNT,
+       AMDGPU::BVH_CNT, AMDGPU::X_CNT, AMDGPU::VM_VSRC});
+  const uint16_t VGPRUse =
+      MaskFor({AMDGPU::EXP_CNT, AMDGPU::X_CNT, AMDGPU::VM_VSRC});
+  const uint16_t SGPRDef = MaskFor({Context->SmemAccessCounter, AMDGPU::X_CNT});
+  const uint16_t SGPRUse = MaskFor({AMDGPU::X_CNT});
+
+  for (const MachineOperand &Op : MI.operands()) {
+    if (!Op.isReg() || !Op.getReg().isPhysical())
+      continue;
+    MCRegister Reg = Op.getReg().asMCReg();
+    if (Reg == AMDGPU::SCC) {
+      UnknownSCC |= Op.isDef() && Reachable[AMDGPU::KM_CNT];
+      continue;
+    }
+    // Clobbers arrive as implicit definitions and count like any other
+    // definition. Implicit uses are only liveness accounting.
+    if (Op.isImplicit() && Op.isUse())
+      continue;
+    if (Context->TRI.isVectorRegister(Context->MRI, Reg)) {
+      if (uint16_t Mask = Op.isDef() ? VGPRDef : VGPRUse)
+        for (MCRegUnit RU : regunits(Reg)) {
+          VMEMInfo &Info = VMem[toVMEMID(RU)];
+          Info.UnknownCounters |= Mask;
+          Info.UnknownExpDef |= Op.isDef() && (Mask & (1u << AMDGPU::EXP_CNT));
+        }
+    } else if (Context->TRI.isSGPRReg(Context->MRI, Reg)) {
+      // A source SGPR has no counter before xcnt exists; do not leave an
+      // empty tracking entry for it.
+      if (uint16_t Mask = Op.isDef() ? SGPRDef : SGPRUse)
+        for (MCRegUnit RU : regunits(Reg))
+          SGPRs[RU].UnknownCounters |= Mask;
+    }
+  }
+}
+
+void WaitcntBrackets::determineWaitForPhysReg(
+    AMDGPU::InstCounterType T, MCRegister Reg, AMDGPU::Waitcnt &Wait,
+    const MachineInstr &MI, AMDGPU::Waitcnt *UnknownWait) const {
   if (Reg == AMDGPU::SCC) {
     determineWaitForScore(T, SCCScore, Wait);
   } else {
     bool IsVGPR = Context->TRI.isVectorRegister(Context->MRI, Reg);
     if (IsVGPR)
       Reg = determineVGPR16Dependency(MI, T, Reg);
+  }
+  // An unknown asm event on this register can only be drained by waiting for
+  // the counter to reach zero. Simplification keeps unknown fields, but
+  // UnknownWait still tells the caller which fields came from asm rather
+  // than from known scores.
+  if (hasUnknownPendingReg(Reg, T)) {
+    Wait.add(T, 0);
+    if (UnknownWait)
+      UnknownWait->add(T, 0);
+  }
+  if (Reg != AMDGPU::SCC) {
+    bool IsVGPR = Context->TRI.isVectorRegister(Context->MRI, Reg);
     for (MCRegUnit RU : regunits(Reg)) {
       if (IsVGPR && T == AMDGPU::VA_VDST_WR) {
         determineWaitForVAVDSTWrite(toVMEMID(RU), Wait);
@@ -1786,13 +1917,28 @@ void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait) {
 }
 
 void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
-  if (Count == 0)
+  if (Count == 0 && UnknownPending[T]) {
     UnknownPending[T] = false;
+    // Clear the register bits too: a later asm block sets UnknownPending
+    // again, and stale bits must not come back with it.
+    for (auto &[ID, Info] : VMem) {
+      Info.UnknownCounters &= ~uint16_t(1u << T);
+      if (T == AMDGPU::EXP_CNT)
+        Info.UnknownExpDef = false;
+    }
+    for (auto &[ID, Info] : SGPRs)
+      Info.UnknownCounters &= ~uint16_t(1u << T);
+    if (T == AMDGPU::KM_CNT)
+      UnknownSCC = false;
+    purgeEmptyTrackingData();
+  }
   const unsigned UB = getScoreUB(T);
   if (Count >= UB)
     return;
   if (Count != 0) {
-    if (counterOutOfOrder(T))
+    // A partial count says nothing about which known operations finished
+    // while asm may have mixed in events of another kind.
+    if (UnknownPending[T] || counterOutOfOrder(T))
       return;
     setScoreLB(T, std::max(getScoreLB(T), UB - Count));
   } else {
@@ -2615,6 +2761,9 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
   assert(!isNonWaitcntMetaInst(MI));
 
   AMDGPU::Waitcnt Wait;
+  // Register waits forced by unknown asm events, as opposed to waits the
+  // known scores or a blanket counter request produced.
+  AMDGPU::Waitcnt UnknownWait;
   const unsigned Opc = MI.getOpcode();
 
   switch (Opc) {
@@ -2705,13 +2854,15 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
       const MachineOperand &CallAddrOp = TII.getCalleeOperand(MI);
       if (CallAddrOp.isReg()) {
-        ScoreBrackets.determineWaitForPhysReg(
-            SmemAccessCounter, CallAddrOp.getReg().asMCReg(), Wait, MI);
+        ScoreBrackets.determineWaitForPhysReg(SmemAccessCounter,
+                                              CallAddrOp.getReg().asMCReg(),
+                                              Wait, MI, &UnknownWait);
 
         if (const auto *RtnAddrOp =
                 TII.getNamedOperand(MI, AMDGPU::OpName::dst)) {
-          ScoreBrackets.determineWaitForPhysReg(
-              SmemAccessCounter, RtnAddrOp->getReg().asMCReg(), Wait, MI);
+          ScoreBrackets.determineWaitForPhysReg(SmemAccessCounter,
+                                                RtnAddrOp->getReg().asMCReg(),
+                                                Wait, MI, &UnknownWait);
         }
       }
     } else if (Opc == AMDGPU::S_BARRIER_WAIT) {
@@ -2792,16 +2943,17 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
           // super-register liveness.
           // TODO: Most of the other instructions also have implicit uses
           // for the liveness accounting only.
-          if (Op.isImplicit() && MI.mayLoadOrStore())
+          if (Op.isImplicit() && MI.mayLoadOrStore() &&
+              !(MI.isInlineAsm() && Op.isDef()))
             continue;
 
           ScoreBrackets.determineWaitForPhysReg(AMDGPU::VA_VDST_WR, Reg, Wait,
-                                                MI);
+                                                MI, &UnknownWait);
           if (Op.isDef()) {
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::VA_VDST_RD, Reg, Wait,
-                                                  MI);
+                                                  MI, &UnknownWait);
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::VM_VSRC, Reg, Wait,
-                                                  MI);
+                                                  MI, &UnknownWait);
           }
 
           // RAW always needs an s_waitcnt. WAW needs an s_waitcnt unless the
@@ -2810,35 +2962,42 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
           // guaranteed to write their results in order anyway.
           // Additionally check instructions where Point Sample Acceleration
           // might be applied.
-          if (Op.isUse() || !updateVMCntOnly(MI) ||
+          if (Op.isUse() ||
+              ScoreBrackets.hasUnknownPendingReg(Reg, AMDGPU::LOAD_CNT) ||
+              ScoreBrackets.hasUnknownPendingReg(Reg, AMDGPU::SAMPLE_CNT) ||
+              ScoreBrackets.hasUnknownPendingReg(Reg, AMDGPU::BVH_CNT) ||
+              !updateVMCntOnly(MI) ||
               ScoreBrackets.hasDifferentVGPRPendingEvents(
                   Reg, AMDGPU::getSimplifiedVMEMEventsFor(MI, ST)) ||
               ScoreBrackets.hasPointSamplePendingVmemTypes(MI, Reg) ||
               !ST.hasVmemWriteVgprInOrder()) {
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::LOAD_CNT, Reg, Wait,
-                                                  MI);
+                                                  MI, &UnknownWait);
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::SAMPLE_CNT, Reg, Wait,
-                                                  MI);
+                                                  MI, &UnknownWait);
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::BVH_CNT, Reg, Wait,
-                                                  MI);
+                                                  MI, &UnknownWait);
             ScoreBrackets.clearVGPRPendingEvents(Reg);
           }
 
-          if (Op.isDef() ||
+          if (Op.isDef() || ScoreBrackets.hasUnknownExpDefReg(Reg) ||
               ScoreBrackets.hasPendingEvent(HWEvents::EXP_LDS_ACCESS)) {
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::EXP_CNT, Reg, Wait,
-                                                  MI);
+                                                  MI, &UnknownWait);
           }
-          ScoreBrackets.determineWaitForPhysReg(AMDGPU::DS_CNT, Reg, Wait, MI);
+          ScoreBrackets.determineWaitForPhysReg(AMDGPU::DS_CNT, Reg, Wait, MI,
+                                                &UnknownWait);
         } else if (Op.getReg() == AMDGPU::SCC) {
-          ScoreBrackets.determineWaitForPhysReg(AMDGPU::KM_CNT, Reg, Wait, MI);
+          ScoreBrackets.determineWaitForPhysReg(AMDGPU::KM_CNT, Reg, Wait, MI,
+                                                &UnknownWait);
         } else {
           ScoreBrackets.determineWaitForPhysReg(SmemAccessCounter, Reg, Wait,
-                                                MI);
+                                                MI, &UnknownWait);
         }
 
         if (ST.hasWaitXcnt() && ST.isXNACKEnabled() && Op.isDef())
-          ScoreBrackets.determineWaitForPhysReg(AMDGPU::X_CNT, Reg, Wait, MI);
+          ScoreBrackets.determineWaitForPhysReg(AMDGPU::X_CNT, Reg, Wait, MI,
+                                                &UnknownWait);
       }
     }
   }
@@ -2886,8 +3045,12 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
   // translation, and translation is in order, so it needs no X_CNT wait for
   // its defs and they stop being sources that an older instruction may still
   // replay from. Issuing it does not translate the older instructions, so the
-  // rest of the X_CNT bracket stays.
-  if (Wait.get(AMDGPU::X_CNT) != ~0u && isVmemAccess(MI)) {
+  // rest of the X_CNT bracket stays, including unknown asm state on other
+  // registers. A def that carries an unknown asm X_CNT event itself still
+  // drains the counter, rather than extending the in-order argument to
+  // translations the pass cannot see.
+  if (Wait.get(AMDGPU::X_CNT) != ~0u && UnknownWait.get(AMDGPU::X_CNT) == ~0u &&
+      isVmemAccess(MI)) {
     Wait.set(AMDGPU::X_CNT, ~0u);
     for (const MachineOperand &Op : MI.defs())
       ScoreBrackets.clearVGPRXcntScore(Op.getReg().asMCReg());
@@ -2896,7 +3059,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
   // When forcing emit, we need to skip terminators because that would break the
   // terminators of the MBB if we emit a waitcnt between terminators.
   if (ST.getCLOpts().waitcnt_forcezero && !MI.isTerminator())
-    Wait = WCG->getAllZeroWaitcnt(/*IncludeVSCnt=*/false);
+    Wait = Wait.combined(WCG->getAllZeroWaitcnt(/*IncludeVSCnt=*/false));
 
   // If we force waitcnt then update Wait accordingly.
   for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types()) {
@@ -2918,7 +3081,15 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
       Wait.get(AMDGPU::LOAD_CNT) != ~0u)
     Wait.set(AMDGPU::LOAD_CNT, 0);
 
-  return generateWaitcnt(Wait, MI.getIterator(), *MI.getParent(), ScoreBrackets,
+  // A wait for a later terminator goes ahead of the contiguous terminator
+  // run, since a non-terminator between terminators isn't legal machine
+  // code. Stopping at the run keeps the insertion point after any
+  // pre-existing wait the traversal recorded.
+  auto InsertIt = MI.getIterator();
+  while (InsertIt != MI.getParent()->instr_begin() &&
+         std::prev(InsertIt)->isTerminator())
+    --InsertIt;
+  return generateWaitcnt(Wait, InsertIt, *MI.getParent(), ScoreBrackets,
                          OldWaitcntInstr);
 }
 
@@ -3040,7 +3211,7 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
                                                WaitcntBrackets *ScoreBrackets) {
   // The asm's operands still produce register events below.
   if (hasUnknownMemoryEffects(Inst))
-    ScoreBrackets->setUnknownPendingMemory(Inst);
+    ScoreBrackets->recordUnknownMemoryAsm(Inst);
 
   HWEvents InstEvents = AMDGPU::getEventsFor(Inst, ST, IsExpertMode, TgSplit);
   for (HWEvents E : InstEvents)
@@ -3275,6 +3446,21 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
       Info.VGPRPendingEvents = NewVGPRContext;
     }
   }
+
+  for (auto &[TID, Info] : VMem)
+    if (auto It = Other.VMem.find(TID); It != Other.VMem.end()) {
+      StrictDom |= (It->second.UnknownCounters & ~Info.UnknownCounters) != 0;
+      Info.UnknownCounters |= It->second.UnknownCounters;
+      StrictDom |= It->second.UnknownExpDef && !Info.UnknownExpDef;
+      Info.UnknownExpDef |= It->second.UnknownExpDef;
+    }
+  for (auto &[RegID, Info] : SGPRs)
+    if (auto It = Other.SGPRs.find(RegID); It != Other.SGPRs.end()) {
+      StrictDom |= (It->second.UnknownCounters & ~Info.UnknownCounters) != 0;
+      Info.UnknownCounters |= It->second.UnknownCounters;
+    }
+  StrictDom |= Other.UnknownSCC && !UnknownSCC;
+  UnknownSCC |= Other.UnknownSCC;
 
   for (AMDGPU::AsyncStages S : AMDGPU::asyncStages(AMDGPU::AsyncStages::ALL)) {
     unsigned SI = AMDGPU::getAsyncStageIndex(S);

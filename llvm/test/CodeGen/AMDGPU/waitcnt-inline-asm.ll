@@ -31,11 +31,12 @@ define void @memory_operand_in(ptr addrspace(1) %p, ptr addrspace(1) %q) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; v[2:3]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt expcnt(0)
 ; CHECK-NEXT:    v_mov_b32_e32 v2, 1
 ; CHECK-NEXT:    buffer_wbl2 sc1
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    global_store_dword v[0:1], v2, off
-; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   call void asm sideeffect "; $0", "*m"(ptr addrspace(1) elementtype(i32) %q)
   fence syncscope("agent") release
@@ -50,11 +51,12 @@ define void @memory_operand_out(ptr addrspace(1) %p, ptr addrspace(1) %q) {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; v[2:3]
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt expcnt(0)
 ; CHECK-NEXT:    v_mov_b32_e32 v2, 1
 ; CHECK-NEXT:    buffer_wbl2 sc1
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    global_store_dword v[0:1], v2, off
-; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   call void asm sideeffect "; $0", "=*m"(ptr addrspace(1) elementtype(i32) %q)
   fence syncscope("agent") release

@@ -10,6 +10,7 @@ define amdgpu_kernel void @no_bundle_asm_sideeffect() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b32 s0, 42
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b64 s[0:1], 42
 ; CHECK-NEXT:    ;;#ASMEND
@@ -25,6 +26,7 @@ define amdgpu_kernel void @no_bundle_asm() {
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b32 s0, 42
 ; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    s_mov_b64 s[0:1], 42
 ; CHECK-NEXT:    ;;#ASMEND
