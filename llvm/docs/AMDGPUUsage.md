@@ -1927,16 +1927,29 @@ supported for the `amdgcn` target.
   way it can split an ordinary load; the hardware bounds check on the
   index and offset decides what an out-of-bounds atomic does.
 
+  A `phi`, `select` or `freeze` of strided pointers becomes one of each
+  per component. A loop that only moves the index therefore doesn't send
+  a descriptor around with it, while a phi that really does change
+  buffers keeps a descriptor phi and the access reads whichever resource
+  arrived. GlobalISel can't yet select a descriptor select or a
+  descriptor phi with a null edge, for either buffer address space, and
+  its machine verifier rejects a descriptor freeze or two-buffer phi in
+  a kernel. Both are selector gaps that predate this address space.
+
   Because the offset is the address, `llvm.ptrmask` masks the offset and
-  leaves the descriptor and index alone, and a `ptrtoint` no wider than
-  32 bits gives the offset. The rest of the address space isn't
-  implemented yet. A live use the backend can't lower gets a diagnostic
-  instead: accessing memory through a strided pointer the function was
-  passed, returning one, moving one through memory or an aggregate,
-  joining pointers with a `phi` or `select`, memory intrinsics,
-  comparisons, and wider conversions to or from integers. A parameter
-  nothing uses and a strided pointer in data keep compiling, because
-  neither reaches instruction selection.
+  leaves the descriptor and index alone, and `ptrtoaddr` or a `ptrtoint`
+  no wider than 32 bits gives the offset. Comparisons follow from that,
+  and the consequence is worth stating plainly: `icmp` compares offsets,
+  so two records of one buffer at the same offset compare equal, as do
+  two different buffers. The offset and the record index can't both fit
+  in a 32-bit index type, and a frontend that wants to tell records apart
+  has to compare the indices it computed. The rest of the address space
+  isn't implemented yet. A live use the backend can't lower gets a
+  diagnostic instead: accessing memory through a strided pointer the
+  function was passed, returning one, moving one through memory or an
+  aggregate, memory intrinsics, and wider conversions to or from
+  integers. A parameter nothing uses and a strided pointer in data keep
+  compiling, because neither reaches instruction selection.
 
 **VGPR**
 
