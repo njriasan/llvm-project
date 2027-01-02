@@ -1640,6 +1640,23 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         return;
       }
 
+      if (BufInfo && BufInfo->Kind == AMDGPU::BufferKindAtomicStore) {
+        Info.memVT =
+            getValueType(MF.getDataLayout(), CI.getArgOperand(0)->getType());
+        Info.flags = Flags | MachineMemOperand::MOStore;
+        // As with the atomic load, the cache policy is already in the
+        // auxiliary argument. The weakest ordered atomic keeps machine
+        // passes from merging or moving the store without asking the
+        // memory legalizer to derive a policy, and a volatile store stays
+        // on the path that applies its volatile policy and waits.
+        if (!(Flags & MachineMemOperand::MOVolatile)) {
+          Info.order = AtomicOrdering::Monotonic;
+          Info.ssid = SyncScope::SingleThread;
+        }
+        Infos.push_back(Info);
+        return;
+      }
+
       Info.flags = Flags | MachineMemOperand::MOLoad;
       if (!IsSPrefetch)
         Info.flags |= MachineMemOperand::MOStore;
@@ -2582,9 +2599,9 @@ bool SITargetLowering::isUniformLoad(const LoadSDNode *Load) const {
     return false;
 
   return MMO->getSize().hasValue() &&
-         Load->getAlign() >=
-             Align(std::min(MMO->getSize().getValue().getKnownMinValue(),
-                            uint64_t(4))) &&
+         Load->getAlign().value() >=
+             std::min(MMO->getSize().getValue().getKnownMinValue(),
+                      uint64_t(4)) &&
          (MMO->isInvariant() ||
           (Load->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS ||
            Load->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS_32BIT) ||
@@ -4782,6 +4799,11 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
   if (InGlue)
     Ops.push_back(InGlue);
 
+  // Keep the callees of an indirect call in its call site info.
+  MachineFunction::CallSiteInfo CSInfo;
+  if (CLI.CB)
+    CLI.CB->getCalleesMetadata(CSInfo.Callees);
+
   // If we're doing a tall call, use a TC_RETURN here rather than an
   // actual call instruction.
   if (IsTailCall) {
@@ -4805,12 +4827,14 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
 
     SDValue Ret = DAG.getNode(OPC, DL, MVT::Other, Ops);
     DAG.addNoMergeSiteInfo(Ret.getNode(), CLI.NoMerge);
+    DAG.addCallSiteInfo(Ret.getNode(), std::move(CSInfo));
     return Ret;
   }
 
   // Returns a chain and a flag for retval copy to use.
   SDValue Call = DAG.getNode(AMDGPUISD::CALL, DL, {MVT::Other, MVT::Glue}, Ops);
   DAG.addNoMergeSiteInfo(Call.getNode(), CLI.NoMerge);
+  DAG.addCallSiteInfo(Call.getNode(), std::move(CSInfo));
   Chain = Call.getValue(0);
   InGlue = Call.getValue(1);
 
@@ -7375,6 +7399,7 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
 
     MIB.cloneMemRefs(MI);
     MIB.setMIFlags(MI.getFlags());
+    MF->moveAdditionalCallInfo(&MI, MIB);
     MI.eraseFromParent();
     return BB;
   }
@@ -12736,7 +12761,8 @@ SDValue SITargetLowering::lowerBufferIntrinsicVoid(
   };
 
   switch (Info.Kind) {
-  case AMDGPU::BufferKindStore: {
+  case AMDGPU::BufferKindStore:
+  case AMDGPU::BufferKindAtomicStore: {
     SDValue VData = GetArg(*Info.getVDataArg());
     EVT VDataVT = VData.getValueType();
     EVT EltType = VDataVT.getScalarType();

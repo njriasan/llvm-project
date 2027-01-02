@@ -399,7 +399,7 @@ public:
   bool canVersionBlockForRuntimeChecks(BasicBlock *BB) const;
 
   /// Returns true if the runtime alias checks can be safely emitted to guard
-  /// the vectorized region.
+  /// the vectorized region. Drops the checks if they guard only scalar code.
   bool canVersionForRuntimeChecks();
 
   /// Returns true if \p BB is a scalar fallback block created by runtime alias
@@ -2137,6 +2137,29 @@ public:
   /// Checks if the value is used only by the assume-like intrinsics.
   bool isEphemeralValue(const Value *V) const { return EphValues.contains(V); }
 
+  /// Records free GEP indices of loads and the values they are computed from by
+  /// casts, freeze and binary operators with a constant right operand. Must see
+  /// the instructions bottom-up, so that the record passes from a value to its
+  /// operand.
+  void recordFreeGEPIndex(Instruction &I) {
+    if (const auto *LI = dyn_cast<LoadInst>(&I)) {
+      const auto *GEP = dyn_cast<GetElementPtrInst>(LI->getPointerOperand());
+      if (!GEP || GEP->hasAllConstantIndices())
+        return;
+      SmallVector<const Value *> Indices(GEP->indices());
+      if (TTI->getGEPCost(GEP->getSourceElementType(), GEP->getPointerOperand(),
+                          Indices, CostKind, LI->getType()) != TTI::TCC_Free)
+        return;
+      FreeGEPIndices.insert_range(make_isa_range<Instruction>(Indices));
+      return;
+    }
+    if (FreeGEPIndices.contains(&I) &&
+        (isa<CastInst, FreezeInst>(I) ||
+         (isa<BinaryOperator>(I) && isa<Constant>(I.getOperand(1)))) &&
+        isa<Instruction>(I.getOperand(0)))
+      FreeGEPIndices.insert(I.getOperand(0));
+  }
+
   /// Removes an instruction from its block and eventually deletes it.
   /// It's like Instruction::eraseFromParent() except that the actual deletion
   /// is delayed until BoUpSLP is destructed.
@@ -2824,9 +2847,11 @@ private:
     using VecTreeTy = SmallVector<std::unique_ptr<TreeEntry>, 8>;
     TreeEntry(VecTreeTy &Container) : Container(Container) {}
 
-    /// \returns Common mask for reorder indices and reused scalars.
-    SmallVector<int> getCommonMask() const {
-      if (State == TreeEntry::SplitVectorize)
+    /// \returns Common mask for reorder indices and reused scalars. A split
+    /// vectorize node has no such mask, unless \p IsGathered is set, i.e. it is
+    /// emitted as a gather/buildvector.
+    SmallVector<int> getCommonMask(bool IsGathered = false) const {
+      if (State == TreeEntry::SplitVectorize && !IsGathered)
         return {};
       SmallVector<int> Mask;
       inversePermutation(ReorderIndices, Mask);
@@ -4235,6 +4260,9 @@ private:
   /// Values used only by @llvm.assume calls.
   SmallPtrSet<const Value *, 32> EphValues;
 
+  /// Free GEP indices of loads and the values they are computed from.
+  SmallPtrSet<const Value *, 32> FreeGEPIndices;
+
   /// Holds all of the instructions that we gathered, shuffle instructions and
   /// extractelements.
   SetVector<Instruction *> GatherShuffleExtractSeq;
@@ -5439,15 +5467,18 @@ private:
               // A blended-load operand node is the synthetic blend mask, not an
               // IR operand of the load. Use the real pointer operand for
               // scheduling so the def-use counters stay balanced; the mask is
-              // available earlier through the pointer's select.
-              bool IsBlended = Bundle->getTreeEntry()->State ==
-                               TreeEntry::BlendedLoadVectorize;
+              // available earlier through the pointer's select. The shuffles
+              // have the unread second operands replaced by poisons.
+              bool UseInstOperands =
+                  Bundle->getTreeEntry()->State ==
+                      TreeEntry::BlendedLoadVectorize ||
+                  isa<ShuffleVectorInst>(Bundle->getTreeEntry()->getMainOp());
               for (unsigned OpIdx :
                    seq<unsigned>(Bundle->getTreeEntry()->getNumOperands()))
                 if (auto *I = dyn_cast<Instruction>(
-                        IsBlended ? In->getOperand(OpIdx)
-                                  : Bundle->getTreeEntry()->getOperand(
-                                        OpIdx)[Lane])) {
+                        UseInstOperands ? In->getOperand(OpIdx)
+                                        : Bundle->getTreeEntry()->getOperand(
+                                              OpIdx)[Lane])) {
                   FoundInOpColumns |= I == In;
                   LLVM_DEBUG(dbgs() << "SLP:   check for readiness (def): "
                                     << *I << "\n");
@@ -11474,6 +11505,11 @@ class InstructionsCompatibilityAnalysis {
         for (auto [OpIdx, Ops] : enumerate(Operands))
           Ops[Idx] = ConvertedOps[OpIdx];
       }
+      // The second operand of the vectorized shuffles is not read, do not
+      // build the graph for it.
+      if (isa<ShuffleVectorInst>(VL0))
+        Operands.back().assign(VL.size(),
+                               PoisonValue::get(VL0->getOperand(1)->getType()));
       return;
     case Instruction::Select:
       Operands.assign(VL0->getNumOperands(), {VL.size(), nullptr});
@@ -16701,8 +16737,7 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
       Cost += createShuffle(&E1, E2, Mask, {}, TTI::VectorInstrContext::None);
       unsigned VF = Mask.size();
       if (Value *V1 = dyn_cast<Value *>(P.Vec)) {
-        VF = std::max(VF,
-                      getNumElements(V1->getType()));
+        VF = std::max(VF, getVF(V1));
       } else {
         const auto *E = cast<const TreeEntry *>(P.Vec);
         VF = std::max(VF, E->getVectorFactor());
@@ -16758,6 +16793,8 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
                             /*Index=*/0, /*SubTp=*/nullptr, VL, ContextHint);
     }
     InstructionCost createIdentity(Value *) const { return TTI::TCC_Free; }
+    /// No new uses are created during the analysis.
+    bool canUse(const Value *) const { return true; }
     InstructionCost createPoison(Type *Ty, unsigned VF) const {
       return TTI::TCC_Free;
     }
@@ -17236,9 +17273,7 @@ public:
                    dyn_cast<const TreeEntry *>(InVectors.front().Vec)) {
       VF = std::max(VF, InTE->getVectorFactor());
     } else {
-      VF = std::max(VF, cast<FixedVectorType>(
-                            cast<Value *>(InVectors.front().Vec)->getType())
-                            ->getNumElements());
+      VF = std::max(VF, getVF(cast<Value *>(InVectors.front().Vec)));
     }
     InVectors.emplace_back(V1, ContextHint);
     for (unsigned Idx = 0, Sz = CommonMask.size(); Idx < Sz; ++Idx)
@@ -19595,8 +19630,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                 SrcTy, DemotedSrcTy, CCH, CostKind);
           }
         }
-        if (SrcTy->isIntOrIntVectorTy() && ScalarTy->isIntegerTy()) {
-          unsigned BWSz = DL->getTypeSizeInBits(ScalarTy);
+        if (SrcTy->isIntOrIntVectorTy() && ScalarTy->isIntOrIntVectorTy()) {
+          unsigned BWSz = ScalarTy->getScalarSizeInBits();
           unsigned SrcBWSz = DL->getTypeSizeInBits(SrcTy->getScalarType());
           if (BWSz <= SrcBWSz) {
             if (BWSz < SrcBWSz)
@@ -22054,6 +22089,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   SmallDenseSet<std::pair<Value *, SmallVector<unsigned, 1>>, 16>
       ExtractCostCalculated;
   InstructionCost ExtractCost = 0;
+  InstructionCost FreeGEPExtractCost = 0;
   SmallVector<ShuffledInsertData<const TreeEntry *>> ShuffledInserts;
   SmallVector<APInt> DemandedElts;
   SmallDenseSet<Value *, 4> UsedInserts;
@@ -22602,6 +22638,8 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
                                            AppliedScale);
     }
 
+    if (FreeGEPIndices.contains(EU.Scalar))
+      FreeGEPExtractCost += ExtraCost;
     ExtractCost += ExtraCost;
   }
   for (const FoldableInsert &FI : FoldableInserts) {
@@ -22801,10 +22839,10 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
           Opcode = It->second.second ? Instruction::SExt : Instruction::ZExt;
       }
       if (Opcode != Instruction::BitCast) {
-        auto *SrcVecTy =
-            getWidenedType(Builder.getIntNTy(SrcSize), E.getVectorFactor());
-        auto *DstVecTy =
-            getWidenedType(Builder.getIntNTy(DstSize), E.getVectorFactor());
+        const unsigned NumElts =
+            E.getVectorFactor() * getNumElements(E.Scalars.front()->getType());
+        auto *SrcVecTy = getWidenedType(Builder.getIntNTy(SrcSize), NumElts);
+        auto *DstVecTy = getWidenedType(Builder.getIntNTy(DstSize), NumElts);
         TTI::CastContextHint CCH = getCastContextHint(E);
         switch (E.getOpcode()) {
         case Instruction::SExt:
@@ -22860,6 +22898,24 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   }
 #endif
 
+  // Taking a free GEP index out of the vector tree lengthens the address chain,
+  // which the throughput cost does not see. Charge it twice if the tree does
+  // not gain that much. A bare tie stays profitable only if loads are
+  // vectorized.
+  if (FreeGEPExtractCost > 0) {
+    const InstructionCost Penalized = Cost + FreeGEPExtractCost;
+    auto IsVectorizedLoad = [&](const std::unique_ptr<TreeEntry> &TE) {
+      return !TE->isGather() && TE->hasState() &&
+             TE->getOpcode() == Instruction::Load &&
+             !Shared.DeletedNodes.contains(TE.get()) &&
+             !Shared.TransformedToGatherNodes.contains(TE.get());
+    };
+    if (Penalized > 0 || (Penalized == 0 && none_of(Candidate.VectorizableTree,
+                                                    IsVectorizedLoad))) {
+      LLVM_DEBUG(dbgs() << "SLP: Charging free GEP index extracts twice.\n");
+      return Penalized;
+    }
+  }
   return Cost;
 }
 
@@ -23712,7 +23768,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         std::iota(std::next(Mask.begin(), MaskBase),
                   std::next(Mask.begin(), MaskBase + VL.size()), 0);
       } else {
-        SmallVector<int> CommonMask = TE->getCommonMask();
+        SmallVector<int> CommonMask = TE->getCommonMask(/*IsGathered=*/true);
         copy(CommonMask, Mask.begin());
       }
       // Clear undef scalars.
@@ -24798,8 +24854,10 @@ Value *BoUpSLP::gather(
   SmallVector<int> Mask(VL.size());
   std::iota(Mask.begin(), Mask.end(), 0);
   Value *OriginalRoot = Root;
+  // The shuffles of the vector scalars have masks of their elements, not of the
+  // lanes.
   if (auto *SV = dyn_cast_if_present<ShuffleVectorInst>(Root);
-      SV && isa<PoisonValue>(SV->getOperand(1)) &&
+      SV && !ScalarTy->isVectorTy() && isa<PoisonValue>(SV->getOperand(1)) &&
       SV->getOperand(0)->getType() == VecTy) {
     Root = SV->getOperand(0);
     Mask.assign(SV->getShuffleMask().begin(), SV->getShuffleMask().end());
@@ -24896,14 +24954,25 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
     DenseSet<BasicBlock *> &CSEBlocks;
     /// Data layout.
     const DataLayout &DL;
+    const BoUpSLP &R;
 
   public:
     ShuffleIRBuilder(IRBuilderBase &Builder,
                      SetVector<Instruction *> &GatherShuffleExtractSeq,
-                     DenseSet<BasicBlock *> &CSEBlocks, const DataLayout &DL)
+                     DenseSet<BasicBlock *> &CSEBlocks, const DataLayout &DL,
+                     const BoUpSLP &R)
         : Builder(Builder), GatherShuffleExtractSeq(GatherShuffleExtractSeq),
-          CSEBlocks(CSEBlocks), DL(DL) {}
+          CSEBlocks(CSEBlocks), DL(DL), R(R) {}
     ~ShuffleIRBuilder() = default;
+    /// With REVEC the scalars are vectors too and may be found behind the
+    /// shuffles. Vectorized scalars are erased, their new uses are rewritten
+    /// only if there is a userless external use.
+    bool canUse(const Value *V) const {
+      return !R.isVectorized(V) ||
+             any_of(R.Shared.ExternalUses, [&](const ExternalUser &EU) {
+               return EU.Scalar == V && !EU.User;
+             });
+    }
     /// Creates shufflevector for the 2 operands with the given mask.
     Value *createShuffleVector(Value *V1, Value *V2, ArrayRef<int> Mask) {
       if (V1->getType() != V2->getType()) {
@@ -24981,7 +25050,7 @@ class BoUpSLP::ShuffleInstructionBuilder final : public BaseShuffleAnalysis {
   Value *createShuffle(Value *V1, Value *V2, ArrayRef<int> Mask) {
     assert(V1 && "Expected at least one vector value.");
     ShuffleIRBuilder ShuffleBuilder(Builder, R.GatherShuffleExtractSeq,
-                                    R.CSEBlocks, *R.DL);
+                                    R.CSEBlocks, *R.DL, R);
     return BaseShuffleAnalysis::createShuffle<Value *>(
         V1, V2, Mask, ShuffleBuilder, ScalarTy, R.Opts.slp_revec);
   }
@@ -25717,7 +25786,7 @@ ResTy BoUpSLP::processBuildVector(
       // Match against the expanded vector of the gather node, so that poison
       // lanes of the matched entry cannot wildcard-match its real scalars.
       auto IsFullVectorMatch = [&](const TreeEntry *FrontTE) {
-        SmallVector<int> CommonMask = E->getCommonMask();
+        SmallVector<int> CommonMask = E->getCommonMask(/*IsGathered=*/true);
         SmallVector<Value *> Expanded(E->getVectorFactor());
         for (unsigned I : seq<unsigned>(E->getVectorFactor()))
           Expanded[I] = CommonMask.empty() ? E->Scalars[I]
@@ -25766,7 +25835,8 @@ ResTy BoUpSLP::processBuildVector(
           Res = ShuffleBuilder.finalize({}, {}, {});
         } else {
           ShuffleBuilder.add(*FrontTE, Mask);
-          Res = ShuffleBuilder.finalize(E->getCommonMask(), {}, {});
+          Res = ShuffleBuilder.finalize(E->getCommonMask(/*IsGathered=*/true),
+                                        {}, {});
         }
         return Res;
       }
@@ -26210,21 +26280,21 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     }
     if (cast<VectorType>(Op1->getType())->getElementType() !=
         ScalarTy->getScalarType()) {
-      assert(ScalarTy->isIntegerTy() && "Expected item in MinBWs.");
+      assert(ScalarTy->isIntOrIntVectorTy() && "Expected item in MinBWs.");
       Op1 = Builder.CreateIntCast(
           Op1,
           getWidenedType(
-              ScalarTy,
+              ScalarTy->getScalarType(),
               cast<FixedVectorType>(Op1->getType())->getNumElements()),
           GetEntrySignedness(&OpTE1));
     }
     if (cast<VectorType>(Op2->getType())->getElementType() !=
         ScalarTy->getScalarType()) {
-      assert(ScalarTy->isIntegerTy() && "Expected item in MinBWs.");
+      assert(ScalarTy->isIntOrIntVectorTy() && "Expected item in MinBWs.");
       Op2 = Builder.CreateIntCast(
           Op2,
           getWidenedType(
-              ScalarTy,
+              ScalarTy->getScalarType(),
               cast<FixedVectorType>(Op2->getType())->getNumElements()),
           GetEntrySignedness(&OpTE2));
     }
@@ -26252,14 +26322,14 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     CommonVF *= Scale;
     if (getNumElements(Op1->getType()) != CommonVF) {
       SmallVector<int> Mask(CommonVF, PoisonMaskElem);
-      copy(createReplicatedMask(Scale, OpTE1.getVectorFactor() * Scale),
-           Mask.begin());
+      std::iota(Mask.begin(),
+                std::next(Mask.begin(), OpTE1.getVectorFactor() * Scale), 0);
       Op1 = Builder.CreateShuffleVector(Op1, Mask);
     }
     if (getNumElements(Op2->getType()) != CommonVF) {
       SmallVector<int> Mask(CommonVF, PoisonMaskElem);
-      copy(createReplicatedMask(Scale, OpTE2.getVectorFactor() * Scale),
-           Mask.begin());
+      std::iota(Mask.begin(),
+                std::next(Mask.begin(), OpTE2.getVectorFactor() * Scale), 0);
       Op2 = Builder.CreateShuffleVector(Op2, Mask);
     }
     Value *Vec = Builder.CreateShuffleVector(Op1, Op2, E->getSplitMask());
@@ -28055,10 +28125,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                   SrcIt->second.second);
             }
           }
-          if (LHS->getType()->isIntOrIntVectorTy() && ScalarTy->isIntegerTy()) {
+          if (LHS->getType()->isIntOrIntVectorTy() &&
+              ScalarTy->isIntOrIntVectorTy()) {
             unsigned SrcBWSz = DL->getTypeSizeInBits(
                 cast<VectorType>(LHS->getType())->getElementType());
-            unsigned BWSz = DL->getTypeSizeInBits(ScalarTy);
+            unsigned BWSz = ScalarTy->getScalarSizeInBits();
             if (BWSz <= SrcBWSz) {
               if (BWSz < SrcBWSz)
                 LHS = Builder.CreateIntCast(LHS, VecTy, It->second.first);
@@ -28386,9 +28457,19 @@ bool BoUpSLP::canVersionBlockForRuntimeChecks(BasicBlock *BB) const {
 bool BoUpSLP::canVersionForRuntimeChecks() {
   if (Shared.RTChecks.BasePairs.empty() || !Shared.RTChecks.BB)
     return false;
+  BasicBlock *BB = Shared.RTChecks.BB;
+  // If all the nodes of the block are trimmed, nothing relies on the dropped
+  // dependencies. Keep the original order of the block and freeze the empty set
+  // of the checks.
+  if (none_of(make_range(BB->getFirstNonPHIIt(), BB->end()),
+              [&](Instruction &I) { return isVectorized(&I); })) {
+    BlocksSchedules[BB]->clear();
+    Shared.RTChecks.clear();
+    Shared.RTChecksFinalized = true;
+    return true;
+  }
   if (Shared.RTChecks.BasePairs.size() > Opts.slp_max_runtime_alias_checks)
     return false;
-  BasicBlock *BB = Shared.RTChecks.BB;
   // Block-level preconditions (loop/optsize/duplicability/...) are the same
   // ones used to gate the optimistic retry, so reuse them here.
   if (!canVersionBlockForRuntimeChecks(BB))
@@ -28399,17 +28480,19 @@ bool BoUpSLP::canVersionForRuntimeChecks() {
   // (header PHIs, dominating definitions) are reused as-is by the clone. If
   // such an outside operand is itself vectorized by this tree, vectorizeTree()
   // will delete its scalar, leaving the clone with a dangling, out-of-tree use.
-  // Versioning cannot model that, so bail out.
-  for (Instruction &I : make_filter_range(*BB, [](Instruction &I) {
-         return !isa<PHINode>(&I) && !I.isTerminator();
-       })) {
-    for (Instruction *OpI : make_isa_range<Instruction>(I.operands())) {
-      bool DefinedInBody =
-          OpI->getParent() == BB && !isa<PHINode>(OpI) && !OpI->isTerminator();
-      if (!DefinedInBody && isVectorized(OpI))
-        return false;
-    }
-  }
+  // Also, the nodes outside the body may gather the body values, which do not
+  // dominate them after versioning. Versioning cannot model that, so bail out.
+  if (any_of(Candidate.VectorizableTree,
+             [&](const std::unique_ptr<TreeEntry> &TE) {
+               return any_of(
+                   concat<Value *const>(TE->Scalars, TE->getReassocScalars()),
+                   [&](Value *V) {
+                     auto *I = dyn_cast<Instruction>(V);
+                     return I && (I->getParent() != BB || isa<PHINode>(I)) &&
+                            isVectorized(I);
+                   });
+             }))
+    return false;
 
   SmallPtrSet<const Value *, 8> Bases;
   for (const auto &P : Shared.RTChecks.BasePairs) {
@@ -32345,12 +32428,37 @@ void BoUpSLP::computeMinimumValueSizes() {
         return false;
       };
 
+  // The bitwise and min/max reductions of the vector values do not need more
+  // bits than the tree, unless they mix signed and unsigned single bit values,
+  // which take different extensions.
+  auto IsTreeWidthEnough = [&]() {
+    bool HasNonNegative = false, HasNegative = false;
+    for (Instruction *I :
+         make_isa_range<Instruction>(Candidate.UserIgnoreSet)) {
+      RecurKind Kind = getRdxKind(I);
+      if (Kind == RecurKind::Add || Kind == RecurKind::Mul)
+        return false;
+      for (Value *Op : I->operands()) {
+        if (Op->getType() != I->getType() ||
+            Candidate.UserIgnoreSet.contains(Op) ||
+            computeNumSignBits(Op, SimplifyQuery(*DL, DT, AC)) + 1 <
+                Op->getType()->getScalarSizeInBits())
+          continue;
+        (isKnownNonNegative(Op, SimplifyQuery(*DL)) ? HasNonNegative
+                                                    : HasNegative) = true;
+      }
+    }
+    return !HasNonNegative || !HasNegative;
+  };
+
   // If we can truncate the root, we must collect additional values that might
   // be demoted as a result. That is, those seeded by truncations we will
   // modify.
   // Add reduction ops sizes, if any.
+  Type *RootTy = Candidate.getRootNodeScalars().front()->getType();
   if (Candidate.isReductionTree() &&
-      isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
+      (RootTy->isIntegerTy() ||
+       (RootTy->isIntOrIntVectorTy() && !IsTreeWidthEnough()))) {
     const TreeEntry &Root = Candidate.getRootNode();
     bool IsI1ExtAddReduction =
         Root.State == TreeEntry::Vectorize &&
@@ -32375,7 +32483,7 @@ void BoUpSLP::computeMinimumValueSizes() {
            })) {
         unsigned NumSignBits =
             computeNumSignBits(V, SimplifyQuery(*DL, DT, AC));
-        TypeSize NumTypeBits = DL->getTypeSizeInBits(V->getType());
+        unsigned NumTypeBits = V->getType()->getScalarSizeInBits();
         unsigned BitWidth1 = NumTypeBits - NumSignBits;
         if (!isKnownNonNegative(V, SimplifyQuery(*DL)))
           ++BitWidth1;
@@ -32415,8 +32523,7 @@ void BoUpSLP::computeMinimumValueSizes() {
     ArrayRef<Value *> TreeRoot = Candidate.VectorizableTree[NodeIdx]->Scalars;
     unsigned Limit = 2;
     if (IsTopRoot && Candidate.ReductionBitWidth ==
-                         DL->getTypeSizeInBits(
-                             Candidate.getRootNodeScalars().front()->getType()))
+                         DL->getTypeSizeInBits(RootTy->getScalarType()))
       Limit = 3;
     unsigned MaxBitWidth = ComputeMaxBitWidth(
         *Candidate.VectorizableTree[NodeIdx], IsTopRoot,
@@ -32728,7 +32835,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
 
     // Start new block - clear the list of reduction roots.
     R.clearReductionData();
-    collectSeedInstructions(BB);
+    collectSeedInstructions(BB, R);
 
     Changed |= vectorizeSplitStorePoorThroughputSeeds(BB, R);
 
@@ -33943,7 +34050,7 @@ bool SLPVectorizerPass::vectorizeStores(
   return Changed;
 }
 
-void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
+void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB, BoUpSLP &R) {
   // Initialize the collections. We will make a single pass over the block.
   Stores.clear();
   GEPs.clear();
@@ -33952,8 +34059,13 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
   // Visit the store and getelementptr instructions in BB and organize them in
   // Stores and GEPs according to the underlying objects of their pointer
   // operands, and the void calls in VoidCalls according to the called
-  // functions.
-  for (Instruction &I : *BB) {
+  // functions. The block is visited bottom-up to record the free GEP indices,
+  // the seeds are added in the program order afterwards.
+  SmallVector<StoreInst *> BlockStores;
+  SmallVector<GetElementPtrInst *> BlockGEPs;
+  SmallVector<CallInst *> BlockVoidCalls;
+  for (Instruction &I : reverse(*BB)) {
+    R.recordFreeGEPIndex(I);
     // Ignore store instructions that are volatile or have a pointer operand
     // that doesn't point to a scalar type.
     if (auto *SI = dyn_cast<StoreInst>(&I)) {
@@ -33962,7 +34074,7 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
       Type *ValTy = SI->getValueOperand()->getType();
       if (isa<StructType>(ValTy) || !isValidElementType(ValTy, Opts->slp_revec))
         continue;
-      Stores[getUnderlyingObject(SI->getPointerOperand())].push_back(SI);
+      BlockStores.emplace_back(SI);
     }
 
     // Ignore getelementptr instructions that have more than one index, a
@@ -33978,7 +34090,7 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
         continue;
       if (GEP->getType()->isVectorTy())
         continue;
-      GEPs[GEP->getPointerOperand()].push_back(GEP);
+      BlockGEPs.emplace_back(GEP);
     }
 
     // Only the void calls, accessing just the memory of their arguments, can
@@ -33986,9 +34098,16 @@ void SLPVectorizerPass::collectSeedInstructions(BasicBlock *BB) {
     else if (auto *CI = dyn_cast<CallInst>(&I)) {
       if (CI->getType()->isVoidTy() && CI->getCalledFunction() &&
           isVectorizableArgMemCall(CI, *TLI, Opts->slp_revec))
-        VoidCalls[CI->getCalledFunction()].push_back(CI);
+        BlockVoidCalls.emplace_back(CI);
     }
   }
+
+  for (StoreInst *SI : reverse(BlockStores))
+    Stores[getUnderlyingObject(SI->getPointerOperand())].emplace_back(SI);
+  for (GetElementPtrInst *GEP : reverse(BlockGEPs))
+    GEPs[GEP->getPointerOperand()].emplace_back(GEP);
+  for (CallInst *CI : reverse(BlockVoidCalls))
+    VoidCalls[CI->getCalledFunction()].emplace_back(CI);
 }
 
 bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
