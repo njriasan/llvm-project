@@ -2694,7 +2694,29 @@ bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
   if (::getWaitStatesSince(IsTransHazardFn, MI, IsExpiredFn) == HasVALU)
     return false;
 
-  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(), TII->get(AMDGPU::V_NOP_e32));
+  // A V_NOP inside a hard clause breaks the clause, so put the cover before
+  // the bundle instead. It has to stay inside when a TRANS instruction comes
+  // before MI in the bundle: the search would have found or expired on that
+  // instruction, so a hazard means it is the producer.
+  MachineBasicBlock::instr_iterator InsertPt = MI->getIterator();
+  if (MI->isBundledWithPred()) {
+    MachineBasicBlock::instr_iterator Start = getBundleStart(InsertPt);
+    unsigned ClauseRemaining = 0;
+    bool TransInBundle = false;
+    for (const MachineInstr &I : make_range(Start, InsertPt)) {
+      if (I.isMetaInstruction())
+        continue;
+      TransInBundle |= SIInstrInfo::isTRANS(I);
+      if (I.getOpcode() == AMDGPU::S_CLAUSE)
+        ClauseRemaining = (I.getOperand(0).getImm() & 63) + 1;
+      else if (ClauseRemaining)
+        --ClauseRemaining;
+    }
+    if (ClauseRemaining && !TransInBundle)
+      InsertPt = Start;
+  }
+  BuildMI(*MI->getParent(), InsertPt, MI->getDebugLoc(),
+          TII->get(AMDGPU::V_NOP_e32));
   return true;
 }
 
