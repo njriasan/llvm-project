@@ -152,8 +152,19 @@ static HWEvents getEventsForImpl(const MachineInstr &Inst,
     return E;
   }
 
-  if (SIInstrInfo::usesTENSOR_CNT(Inst))
-    return HWEvents::TENSOR_ACCESS;
+  if (SIInstrInfo::usesTENSOR_CNT(Inst)) {
+    // Nothing establishes that tensor loads and stores retire in issue
+    // order with respect to each other, so give them separate events
+    // like the ASYNC_CNT reads and writes. A mixed pending set then
+    // drains the counter instead of trusting a counted wait.
+    if (AMDGPU::isTensorStore(Inst.getOpcode()))
+      return HWEvents::TENSOR_WRITE;
+    // Every TENSOR_CNT opcode is a load or a store, and returning both
+    // events isn't a safe fallback: updateByEvent would score the
+    // instruction twice.
+    assert(AMDGPU::isTensorLoad(Inst.getOpcode()));
+    return HWEvents::TENSOR_READ;
+  }
 
   if (SIInstrInfo::isVMEM(Inst) &&
       (!AMDGPU::getMUBUFIsBufferInv(Inst.getOpcode()) ||
