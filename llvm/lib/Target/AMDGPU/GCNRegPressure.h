@@ -258,13 +258,55 @@ inline GCNRegPressure operator-(const GCNRegPressure &P1,
   return Diff;
 }
 
-/// \returns the scheduler's estimate of the occupancy \p RegionPressures
-/// allow for \p MF as a whole, capped by \p MaxOccupancy and with no floor.
+/// The scheduler's model of a function's register pressure as a whole.
 ///
-/// This isn't the minimum of the per-region occupancies: on a unified
-/// register file, ArchVGPR and AGPR peaks in different regions still need
-/// separate ranges, so they add up. Pressure past a bank's limit moves to
-/// the other bank where it fits and is treated as spilled otherwise.
+/// The occupancy this gives isn't the minimum of the per-region
+/// occupancies: on a unified register file, ArchVGPR and AGPR peaks in
+/// different regions still need separate ranges, so they add up. Pressure
+/// past a bank's limit moves to the other bank where it fits and is treated
+/// as spilled otherwise.
+///
+/// The register limits come from attribute-parsing queries and the
+/// whole-wave pool from rebuilding the reserved-register set, so a caller
+/// that folds pressure repeatedly should keep one model rather than
+/// rebuilding it for every fold.
+class GCNFunctionPressure {
+  const MachineFunction &MF;
+  const GCNSubtarget &ST;
+  unsigned MaxArchVGPRs;
+  unsigned MaxAGPRs;
+  unsigned MaxSGPRs;
+  mutable std::optional<unsigned> NumWWMRegs;
+
+  void fitToBanks(unsigned &ArchVGPRs, unsigned &AGPRs) const;
+  unsigned getMaxSGPRSpillLanes(unsigned SGPRPeak) const;
+
+public:
+  explicit GCNFunctionPressure(const MachineFunction &MF);
+
+  struct BankedPressure {
+    unsigned ArchVGPRs;
+    unsigned AGPRs;
+  };
+
+  /// \returns one region's vector pressure with flexible registers banked
+  /// and rigid excess moved or spilled, the way getOccupancy() folds it.
+  BankedPressure getBankedPressure(const GCNRegPressure &RP) const;
+
+  /// \returns the VGPR lanes spilled SGPRs need for an SGPR peak of
+  /// \p SGPRPeak, as far as the whole-wave pool allows.
+  unsigned getSGPRSpillLanes(unsigned SGPRPeak) const;
+
+  unsigned getMaxSGPRs() const { return MaxSGPRs; }
+
+  /// \returns the occupancy \p RegionPressures allow for the function as
+  /// a whole, capped by \p MaxOccupancy and with no floor.
+  unsigned getOccupancy(ArrayRef<GCNRegPressure> RegionPressures,
+                        unsigned MaxOccupancy) const;
+};
+
+/// \returns GCNFunctionPressure(MF).getOccupancy(RegionPressures,
+/// MaxOccupancy), for a caller that folds only once.
 unsigned getFunctionOccupancy(const MachineFunction &MF,
                               ArrayRef<GCNRegPressure> RegionPressures,
                               unsigned MaxOccupancy);
