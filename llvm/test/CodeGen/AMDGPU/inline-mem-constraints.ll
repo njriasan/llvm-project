@@ -16,6 +16,7 @@ define void @flat_load_RF(ptr %in) {
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    flat_load_dword v1, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -36,6 +37,7 @@ define void @flat_load_RF_as1(ptr %in) {
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    flat_load_dword v1, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -56,6 +58,7 @@ define void @flat_load_RF_as4(ptr %in) {
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    flat_load_dword v1, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -77,6 +80,7 @@ define void @flat_load_m_constraint(ptr %in) {
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    flat_load_dword v1, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -97,6 +101,7 @@ define void @flat_load_m_constraint_as1(ptr %in) {
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    flat_load_dword v1, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -117,6 +122,7 @@ define void @flat_load_m_constraint_as4(ptr %in) {
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    flat_load_dword v1, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -140,6 +146,7 @@ define void @flat_store_RF(ptr %in, ptr %in2) {
 ; VI-NEXT:    flat_load_dword v1, v[4:5]
 ; VI-NEXT:    flat_load_dword v2, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
@@ -161,6 +168,7 @@ define void @flat_store_RF_as1(ptr %in, ptr %in2) {
 ; VI-NEXT:    flat_load_dword v1, v[4:5]
 ; VI-NEXT:    flat_load_dword v2, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
@@ -182,6 +190,7 @@ define void @flat_store_RF_as4(ptr %in, ptr %in2) {
 ; VI-NEXT:    flat_load_dword v1, v[4:5]
 ; VI-NEXT:    flat_load_dword v2, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
@@ -203,6 +212,7 @@ define void @flat_store_m_constraint(ptr %in, ptr %in2) {
 ; VI-NEXT:    flat_load_dword v1, v[4:5]
 ; VI-NEXT:    flat_load_dword v2, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
@@ -224,6 +234,7 @@ define void @flat_store_m_constraint_as1(ptr %in, ptr %in2) {
 ; VI-NEXT:    flat_load_dword v1, v[4:5]
 ; VI-NEXT:    flat_load_dword v2, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
@@ -245,6 +256,7 @@ define void @flat_store_m_constraint_as4(ptr %in, ptr %in2) {
 ; VI-NEXT:    flat_load_dword v1, v[4:5]
 ; VI-NEXT:    flat_load_dword v2, v[2:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; VI-NEXT:    s_nop 0
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_store_dword v[0:1], v2
 ; VI-NEXT:    ;;#ASMEND
@@ -266,6 +278,7 @@ define amdgpu_kernel void @flat_load_RF_sgpr_addr(ptr %in) {
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-NEXT:    v_mov_b32_e32 v1, s1
+; VI-NEXT:    s_nop 1
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -282,6 +295,7 @@ define void @flat_load_RF_inreg(ptr inreg %in) {
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v0, s16
 ; VI-NEXT:    v_mov_b32_e32 v1, s17
+; VI-NEXT:    s_nop 1
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND
@@ -299,6 +313,7 @@ define amdgpu_kernel void @flat_load_RF_sgpr_addr_as1(ptr addrspace(1) %in) {
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-NEXT:    v_mov_b32_e32 v1, s1
+; VI-NEXT:    s_nop 1
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    flat_load_dword v0, v[0:1]
 ; VI-NEXT:    ;;#ASMEND

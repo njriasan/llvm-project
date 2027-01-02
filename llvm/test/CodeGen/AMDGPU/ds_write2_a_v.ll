@@ -522,6 +522,7 @@ define void @ds_write2_b32_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    v_accvgpr_read_b32 v30, a20 ; Reload Reuse
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    v_accvgpr_read_b32 v31, a19 ; Reload Reuse
+; GCN-NEXT:    s_nop 1
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use v[0:31]
 ; GCN-NEXT:    ;;#ASMEND
@@ -1073,6 +1074,7 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    v_accvgpr_read_b32 v30, a22 ; Reload Reuse
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    v_accvgpr_read_b32 v31, a21 ; Reload Reuse
+; GCN-NEXT:    s_nop 1
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; use v[0:31]
 ; GCN-NEXT:    ;;#ASMEND

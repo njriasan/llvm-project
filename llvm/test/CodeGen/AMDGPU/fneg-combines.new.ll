@@ -3667,14 +3667,24 @@ endif:
 
 ; Can't fold into use, so should fold into source
 define float @v_fneg_inlineasm_f32(float %a, float %b, float %c, i32 %d) #0 {
-; GCN-LABEL: v_fneg_inlineasm_f32:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_f32_e64 v0, v0, -v1
-; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; use v0
-; GCN-NEXT:    ;;#ASMEND
-; GCN-NEXT:    s_setpc_b64 s[30:31]
+; SI-LABEL: v_fneg_inlineasm_f32:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_mul_f32_e64 v0, v0, -v1
+; SI-NEXT:    ;;#ASMSTART
+; SI-NEXT:    ; use v0
+; SI-NEXT:    ;;#ASMEND
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; VI-LABEL: v_fneg_inlineasm_f32:
+; VI:       ; %bb.0:
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; VI-NEXT:    v_mul_f32_e64 v0, v0, -v1
+; VI-NEXT:    s_nop 1
+; VI-NEXT:    ;;#ASMSTART
+; VI-NEXT:    ; use v0
+; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_setpc_b64 s[30:31]
   %mul = fmul float %a, %b
   %fneg = fneg float %mul
   call void asm sideeffect "; use $0", "v"(float %fneg)
@@ -3687,15 +3697,26 @@ define float @v_fneg_inlineasm_f32(float %a, float %b, float %c, i32 %d) #0 {
 
 ; Can't fold into use, so should fold into source
 define float @v_fneg_inlineasm_multi_use_src_f32(ptr addrspace(1) %out, float %a, float %b, float %c, i32 %d) #0 {
-; GCN-LABEL: v_fneg_inlineasm_multi_use_src_f32:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_mul_f32_e32 v0, v2, v3
-; GCN-NEXT:    v_xor_b32_e32 v1, 0x80000000, v0
-; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; use v1
-; GCN-NEXT:    ;;#ASMEND
-; GCN-NEXT:    s_setpc_b64 s[30:31]
+; SI-LABEL: v_fneg_inlineasm_multi_use_src_f32:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_mul_f32_e32 v0, v2, v3
+; SI-NEXT:    v_xor_b32_e32 v1, 0x80000000, v0
+; SI-NEXT:    ;;#ASMSTART
+; SI-NEXT:    ; use v1
+; SI-NEXT:    ;;#ASMEND
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; VI-LABEL: v_fneg_inlineasm_multi_use_src_f32:
+; VI:       ; %bb.0:
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; VI-NEXT:    v_mul_f32_e32 v0, v2, v3
+; VI-NEXT:    v_xor_b32_e32 v1, 0x80000000, v0
+; VI-NEXT:    s_nop 1
+; VI-NEXT:    ;;#ASMSTART
+; VI-NEXT:    ; use v1
+; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    s_setpc_b64 s[30:31]
   %mul = fmul float %a, %b
   %fneg = fneg float %mul
   call void asm sideeffect "; use $0", "v"(float %fneg)
