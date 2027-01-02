@@ -101,6 +101,7 @@ GCNHazardRecognizer::~GCNHazardRecognizer() {
 void GCNHazardRecognizer::Reset() {
   EmittedInstrs.clear();
   EmittedVALUInstrs.clear();
+  resetClause();
   HasPendingWMMACoexecHazard = false;
   if (isSchedulerMode())
     schedulerReset();
@@ -662,6 +663,11 @@ void GCNHazardRecognizer::processBundle() {
 
     EmittedInstrs.push_front(CurrCycleInstr);
     EmittedInstrs.resize(MaxLookAhead);
+    if (WaitStates)
+      resetClause();
+    // fixHazards can clear CurrCycleInstr by running an inserted
+    // instruction, so fold the bundled instruction itself.
+    emitClauseInst(*MI);
   }
   CurrCycleInstr = nullptr;
 }
@@ -779,6 +785,7 @@ unsigned GCNHazardRecognizer::PreEmitNoopsCommon(MachineInstr *MI) const {
 
 void GCNHazardRecognizer::EmitNoop() {
   EmittedInstrs.push_front(nullptr);
+  resetClause();
 }
 
 void GCNHazardRecognizer::AdvanceCycle() {
@@ -789,6 +796,7 @@ void GCNHazardRecognizer::AdvanceCycle() {
   // emitting any instructions.
   if (!CurrCycleInstr) {
     EmittedInstrs.push_front(nullptr);
+    resetClause();
 
     if (HasPendingWMMACoexecHazard)
       EmittedVALUInstrs.push_front(nullptr);
@@ -810,6 +818,7 @@ void GCNHazardRecognizer::AdvanceCycle() {
 
   // Keep track of emitted instructions
   EmittedInstrs.push_front(CurrCycleInstr);
+  emitClauseInst(*CurrCycleInstr);
 
   bool IsVALUOrWMMA =
       SIInstrInfo::isVALU(*CurrCycleInstr, /*AllowLDSDMA=*/true) ||
@@ -1272,21 +1281,27 @@ static void addRegsToSet(const SIRegisterInfo &TRI,
                          iterator_range<MachineInstr::const_mop_iterator> Ops,
                          BitVector &DefSet, BitVector &UseSet) {
   for (const MachineOperand &Op : Ops) {
-    if (Op.isReg())
+    // Virtual registers in post-RA MIR tests have no register units.
+    if (Op.isReg() && Op.getReg().isPhysical())
       addRegUnits(TRI, Op.isDef() ? DefSet : UseSet, Op.getReg().asMCReg());
   }
 }
 
-void GCNHazardRecognizer::addClauseInst(const MachineInstr &MI) const {
+void GCNHazardRecognizer::emitClauseInst(const MachineInstr &MI) {
+  if (!hasPhysRegs() || !ST.isXNACKEnabled() || MI.isMetaInstruction())
+    return;
+
+  bool IsSMRD = SIInstrInfo::isSMRD(MI);
+  if (!IsSMRD && !SIInstrInfo::isVMEM(MI)) {
+    resetClause();
+    return;
+  }
+
+  if (ClauseIsSMRD != IsSMRD) {
+    resetClause();
+    ClauseIsSMRD = IsSMRD;
+  }
   addRegsToSet(TRI, MI.operands(), ClauseDefs, ClauseUses);
-}
-
-static bool breaksSMEMSoftClause(MachineInstr *MI) {
-  return !SIInstrInfo::isSMRD(*MI);
-}
-
-static bool breaksVMEMSoftClause(MachineInstr *MI) {
-  return !SIInstrInfo::isVMEM(*MI);
 }
 
 int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
@@ -1294,10 +1309,6 @@ int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
   // enabled.
   if (!ST.isXNACKEnabled())
     return 0;
-
-  bool IsSMRD = TII.isSMRD(*MEM);
-
-  resetClause();
 
   // A soft-clause is any group of consecutive SMEM instructions.  The
   // instructions in this group may return out of order and/or may be
@@ -1308,24 +1319,10 @@ int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
   // writes to a register that is read by another instruction in the clause
   // (including itself). If we encounter this situation, we need to break the
   // clause by inserting a non SMEM instruction.
-
-  bool ClauseEmpty = true;
-  for (MachineInstr *MI : EmittedInstrs) {
-    // When we hit a non-SMEM instruction then we have passed the start of the
-    // clause and we can stop.
-    if (!MI)
-      break;
-
-    if (IsSMRD ? breaksSMEMSoftClause(MI) : breaksVMEMSoftClause(MI))
-      break;
-
-    ClauseEmpty = false;
-    addClauseInst(*MI);
-  }
-
+  //
   // An empty ClauseDefs can still be a clause of stores, which a load can
   // conflict with.
-  if (ClauseEmpty)
+  if (ClauseIsSMRD != TII.isSMRD(*MEM))
     return 0;
 
   // We need to make sure not to put loads and stores in the same clause if they
@@ -1339,11 +1336,13 @@ int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
       return 0;
   }
 
-  addClauseInst(*MEM);
+  BitVector Defs = ClauseDefs;
+  BitVector Uses = ClauseUses;
+  addRegsToSet(TRI, MEM->operands(), Defs, Uses);
 
   // If the set of defs and uses intersect then we cannot add this instruction
   // to the clause, so we have a hazard.
-  return ClauseDefs.anyCommon(ClauseUses) ? 1 : 0;
+  return Defs.anyCommon(Uses) ? 1 : 0;
 }
 
 int GCNHazardRecognizer::checkSMRDHazards(MachineInstr *SMRD) const {
