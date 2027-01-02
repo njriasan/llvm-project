@@ -3257,6 +3257,23 @@ The field indicates how much data is fetched on a cache miss. It is only support
 on GFX13. GFX13 only honors it for load and atomic operations. GFX13 does not
 support a 32-byte fetch size so it treats CFS_32B the same as CFS_64B.
 
+### '`amdgpu.in.bounds`' Metadata
+
+Asserts that a buffer atomic's access lies within the descriptor extent,
+so the hardware bounds check doesn't suppress it. This takes no
+arguments. The backend needs the assertion before it folds a uniform
+buffer atomic whose result is used into one lane, because an
+out-of-bounds buffer atomic returns zero in every lane and the folded
+form would reconstruct old values no serialization produces.
+`dereferenceable` isn't enough: a robust buffer load doesn't trap out
+of bounds either. Dropping the metadata only costs the fold.
+
+```llvm
+%old = atomicrmw add ptr addrspace(7) %p, i32 1 monotonic, align 4, !amdgpu.in.bounds !0
+
+!0 = !{}
+```
+
 (amdgpu_noclobber)=
 
 ### '`amdgpu.noclobber`' Metadata

@@ -223,6 +223,7 @@
 #include "AMDGPUTargetMachine.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
+#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/InstSimplifyFolder.h"
@@ -232,6 +233,7 @@
 #include "llvm/Analysis/Utils/Local.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/AttributeMask.h"
+#include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -407,6 +409,41 @@ static bool containsBufferStridedPtr(Type *Ty,
 static bool containsBufferStridedPtr(Type *Ty) {
   SmallPtrSet<Type *, 16> Seen;
   return containsBufferStridedPtr(Ty, Seen);
+}
+
+static bool mentionsBufferStridedPtr(Value *V, SmallPtrSetImpl<Value *> &Seen) {
+  if (!Seen.insert(V).second)
+    return false;
+  if (containsBufferStridedPtr(V->getType()))
+    return true;
+  if (auto *C = dyn_cast<Constant>(V))
+    return any_of(C->operands(), [&](const Use &U) {
+      return mentionsBufferStridedPtr(U.get(), Seen);
+    });
+  return false;
+}
+
+static bool mentionsBufferStridedPtr(Instruction &I) {
+  SmallPtrSet<Value *, 16> Seen;
+  return containsBufferStridedPtr(I.getType()) ||
+         any_of(I.operands(), [&](const Use &U) {
+           return mentionsBufferStridedPtr(U.get(), Seen);
+         });
+}
+
+// Selection walks every instruction left in a reachable block, including
+// dead chains at -O0 or under optnone, so semantic liveness isn't the test.
+// Earlier passes removing a dead chain is what lets it compile.
+static bool hasLiveBufferStridedUse(Function &F) {
+  if ((F.getCallingConv() == CallingConv::AMDGPU_KERNEL ||
+       F.getCallingConv() == CallingConv::SPIR_KERNEL) &&
+      containsBufferStridedPtr(F.getFunctionType()))
+    return true;
+  for (BasicBlock *BB : depth_first(&F))
+    for (Instruction &I : *BB)
+      if (!isa<DbgInfoIntrinsic>(I) && mentionsBufferStridedPtr(I))
+        return true;
+  return false;
 }
 
 static bool isBufferFatPtrOrVector(Type *Ty) {
@@ -2816,23 +2853,32 @@ bool AMDGPULowerBufferFatPointers::run(Module &M, const TargetMachine &TM,
   // Buffer strided pointers have a documented layout but no lowering.
   // Say so here, where the fat-pointer lowering would have handled them,
   // instead of letting instruction selection assert on a 192-bit pointer.
-  // Globals are fine: a strided pointer in data just has a layout.
-  for (Function &F : M.functions()) {
-    if (F.isDeclaration())
+  // Only an instruction left in a function the backend can emit needs
+  // the diagnostic: an ignored device parameter, an available_externally
+  // body, and a strided pointer in data all compile today. An
+  // internal function whose address is taken does get emitted, so direct
+  // calls aren't the whole story.
+  SmallPtrSet<Function *, 8> Reachable;
+  SmallVector<Function *, 8> Worklist;
+  for (Function &F : M.functions())
+    if (!F.isDeclaration() && (!F.hasLocalLinkage() || F.hasAddressTaken()))
+      Worklist.push_back(&F);
+  while (!Worklist.empty()) {
+    Function *F = Worklist.pop_back_val();
+    if (!Reachable.insert(F).second || F->isDeclaration())
       continue;
-    bool HasStrided = containsBufferStridedPtr(F.getFunctionType());
-    for (Instruction &I : instructions(F)) {
-      if (HasStrided)
-        break;
-      HasStrided = containsBufferStridedPtr(I.getType()) ||
-                   any_of(I.operands(), [](const Use &U) {
-                     return containsBufferStridedPtr(U.get()->getType());
-                   });
-    }
-    if (HasStrided)
+    for (Instruction &I : instructions(*F))
+      if (auto *CB = dyn_cast<CallBase>(&I))
+        if (Function *Callee = CB->getCalledFunction();
+            Callee && !Callee->isDeclaration())
+          Worklist.push_back(Callee);
+  }
+  // The call graph walks through available_externally bodies and emits
+  // their internal callees, so traverse them without diagnosing them.
+  for (Function *F : Reachable)
+    if (!F->hasAvailableExternallyLinkage() && hasLiveBufferStridedUse(*F))
       reportFatalUsageError(
           "buffer strided pointers (address space 9) are not supported yet");
-  }
 
   BufferFatPtrToStructTypeMap StructTM(DL);
   BufferFatPtrToIntTypeMap IntTM(DL);
