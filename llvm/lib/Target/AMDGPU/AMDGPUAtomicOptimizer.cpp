@@ -25,6 +25,7 @@
 #include "AMDGPUInstrInfo.h"
 #include "GCNSubtarget.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IRBuilder.h"
@@ -209,10 +210,13 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
   // Bounds checking is part of a buffer access. An out-of-bounds atomic
   // doesn't update memory and returns zero in every lane, so reconstructing
   // per-lane old values from one lane's result would invent values no
-  // serialization produces. This guard is only about the returned value;
-  // it doesn't make every unused fold sound.
+  // serialization produces. A dereferenceable pointer is meant to prove
+  // the whole access is in bounds; this guard says nothing about unused
+  // folds.
   if (I.getPointerAddressSpace() == AMDGPUAS::BUFFER_FAT_POINTER &&
-      !I.use_empty())
+      !I.use_empty() &&
+      !isDereferenceablePointer(I.getPointerOperand(), I.getType(),
+                               SimplifyQuery(DL, &I)))
     return;
 
   AtomicRMWInst::BinOp Op = I.getOperation();
