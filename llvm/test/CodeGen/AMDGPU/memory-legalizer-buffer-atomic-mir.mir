@@ -1,0 +1,43 @@
+# RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -passes=si-memory-legalizer %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -amdgpu-xnack=0 -passes=si-memory-legalizer %s -o - | FileCheck %s --check-prefix=NOXCNT
+
+# Instruction selection orders buffer RMWs, but MIR can reach this pass
+# without an ordering. The atomic must keep its single-access wait where
+# the target has one, and mustn't gain one with XNACK off.
+
+--- |
+  define i32 @f(ptr addrspace(8) inreg %r) { ret i32 0 }
+  define amdgpu_kernel void @g(ptr addrspace(8) inreg %r) { ret void }
+...
+---
+name: f
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1_sgpr2_sgpr3, $vgpr1
+    ; CHECK-LABEL: name: f
+    ; CHECK: S_WAIT_XCNT_soft 0
+    ; CHECK-NEXT: $vgpr1 = BUFFER_ATOMIC_ADD_VBUFFER_OFFSET_RTN
+    ; NOXCNT-LABEL: name: f
+    ; NOXCNT-NOT: S_WAIT_XCNT
+    ; NOXCNT: $vgpr1 = BUFFER_ATOMIC_ADD_VBUFFER_OFFSET_RTN
+    ; NOXCNT-NOT: S_WAIT_XCNT
+    $vgpr1 = BUFFER_ATOMIC_ADD_VBUFFER_OFFSET_RTN $vgpr1, $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 1, implicit $exec :: (volatile dereferenceable load store (s32) on %ir.r, align 1, addrspace 8)
+    S_SETPC_B64_return undef $sgpr30_sgpr31, implicit $vgpr1
+...
+---
+name: g
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1_sgpr2_sgpr3, $vgpr1
+    ; CHECK-LABEL: name: g
+    ; CHECK: S_WAIT_XCNT_soft 0
+    ; CHECK-NEXT: BUFFER_ATOMIC_ADD_VBUFFER_OFFSET $vgpr1, $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 1, implicit $exec :: (load store (s32){{.*}}{{$}}
+    ; NOXCNT-LABEL: name: g
+    ; NOXCNT-NOT: S_WAIT_XCNT
+    ; NOXCNT: BUFFER_ATOMIC_ADD_VBUFFER_OFFSET
+    ; NOXCNT-NOT: S_WAIT_XCNT
+    BUFFER_ATOMIC_ADD_VBUFFER_OFFSET $vgpr1, $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 1, implicit $exec :: (load store (s32), addrspace 8)
+    S_ENDPGM 0
+...
