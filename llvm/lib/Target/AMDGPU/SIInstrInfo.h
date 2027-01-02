@@ -1229,6 +1229,15 @@ public:
            SIInstrFlags::hasClampHi(DA) == SIInstrFlags::hasClampHi(DB);
   }
 
+  /// Whether \p A and \p B both write scalars or pairs of the same
+  /// floating-point element type. A clamp or an output modifier can move
+  /// from one to the other only then, because a bitcast doesn't show up
+  /// between machine instructions. The lane count doesn't have to match:
+  /// a scalar bf16 value reaches SIFoldOperands with a packed bf16 consumer,
+  /// and hasSameClamp still governs which lanes a clamp covers.
+  static bool hasSameFPOutputElementType(const MachineInstr &A,
+                                         const MachineInstr &B);
+
   static bool usesFPDPRounding(const MachineInstr &MI) {
     return SIInstrFlags::usesFPDPRounding(MI);
   }
