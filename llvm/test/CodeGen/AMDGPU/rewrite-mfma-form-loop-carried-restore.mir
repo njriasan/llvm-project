@@ -23,18 +23,18 @@ body: |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   %init:vgpr_32 = V_MOV_B32_e32 1065353216, implicit $exec
-  ; CHECK-NEXT:   undef [[COPY:%[0-9]+]].sub0:vreg_128_align2 = COPY %init
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]].sub1:vreg_128_align2 = COPY %init
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]].sub2:vreg_128_align2 = COPY %init
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]].sub3:vreg_128_align2 = COPY %init
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:areg_128_align2 = COPY [[COPY]]
   ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %init:vgpr_32 = V_MOV_B32_e32 1065353216, implicit $exec
+  ; CHECK-NEXT:   undef [[COPY:%[0-9]+]].sub0:vreg_128_align2 = COPY %init
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]].sub1:vreg_128_align2 = COPY %init
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]].sub2:vreg_128_align2 = COPY %init
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]].sub3:vreg_128_align2 = COPY %init
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:areg_128_align2 = COPY [[COPY]]
   ; CHECK-NEXT:   %p7:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p8:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   S_BRANCH %bb.1

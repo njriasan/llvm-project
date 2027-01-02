@@ -7,6 +7,12 @@
 # CHECK: region 2: ArchVGPR 6 -> 2, AGPR 0 -> 4, spills 0 -> 0
 # CHECK: probe 2/2 chains
 
+# Applying the rewrite in the stage's init remeasures every region, so the
+# rescheduling that follows doesn't start region 1 from the 294 ArchVGPRs it
+# had before four of them moved into the AGPR bank.
+# CHECK: Region register pressure: VGPRs: 290 AGPRs: 4
+# CHECK: Ending scheduling stage: Instruction Rewriting Reschedule
+
 --- |
   define void @measure_all_regions() #0 {
   entry:

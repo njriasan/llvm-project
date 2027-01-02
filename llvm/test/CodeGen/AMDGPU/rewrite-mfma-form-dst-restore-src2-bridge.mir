@@ -29,17 +29,17 @@ body: |
   ; CHECK-NEXT:   %srca:vgpr_32 = IMPLICIT_DEF
   ; CHECK-NEXT:   %srcb:vgpr_32 = IMPLICIT_DEF
   ; CHECK-NEXT:   [[V_MFMA_F32_16X16X4F32_e64_:%[0-9]+]]:areg_128_align2 = nofpexcept V_MFMA_F32_16X16X4F32_e64 %srca, %srcb, 0, 0, 0, 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   %val:vgpr_32 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %mfma:vreg_128_align2 = COPY [[V_MFMA_F32_16X16X4F32_e64_]]
-  ; CHECK-NEXT:   %mfma.sub2:vreg_128_align2 = COPY %val
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:areg_128_align2 = COPY %mfma
-  ; CHECK-NEXT:   %result:vgpr_32 = nofpexcept V_MUL_F32_e32 0, %mfma.sub2, implicit $mode, implicit $exec
   ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %val:vgpr_32 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %mfma:vreg_128_align2 = COPY [[V_MFMA_F32_16X16X4F32_e64_]]
+  ; CHECK-NEXT:   %mfma.sub2:vreg_128_align2 = COPY %val
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:areg_128_align2 = COPY %mfma
+  ; CHECK-NEXT:   %result:vgpr_32 = nofpexcept V_MUL_F32_e32 0, %mfma.sub2, implicit $mode, implicit $exec
   ; CHECK-NEXT:   %p7:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p8:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   S_BRANCH %bb.1

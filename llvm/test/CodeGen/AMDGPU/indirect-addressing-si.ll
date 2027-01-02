@@ -6133,104 +6133,104 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; VI:       ; %bb.0: ; %entry
 ; VI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x34
 ; VI-NEXT:    v_lshlrev_b32_e32 v1, 2, v0
-; VI-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x64
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v2, s1
 ; VI-NEXT:    v_add_u32_e32 v1, vcc, s0, v1
 ; VI-NEXT:    v_addc_u32_e32 v2, vcc, 0, v2, vcc
-; VI-NEXT:    flat_load_dword v14, v[1:2] glc
+; VI-NEXT:    flat_load_dword v2, v[1:2] glc
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_mov_b32_e32 v2, s18
+; VI-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x64
+; VI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    v_mov_b32_e32 v1, 62
 ; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:    v_mov_b32_e32 v3, s19
-; VI-NEXT:    v_mov_b32_e32 v4, s12
-; VI-NEXT:    v_mov_b32_e32 v5, s13
-; VI-NEXT:    v_mov_b32_e32 v6, s14
-; VI-NEXT:    v_mov_b32_e32 v7, s15
-; VI-NEXT:    v_mov_b32_e32 v8, s8
-; VI-NEXT:    v_mov_b32_e32 v9, s9
-; VI-NEXT:    v_mov_b32_e32 v12, s10
-; VI-NEXT:    v_mov_b32_e32 v13, s11
-; VI-NEXT:    v_mov_b32_e32 v10, s22
-; VI-NEXT:    v_mov_b32_e32 v11, s23
-; VI-NEXT:    v_mov_b32_e32 v15, s16
-; VI-NEXT:    v_add_u32_e32 v18, vcc, 1, v14
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 10, v14
-; VI-NEXT:    v_cndmask_b32_e32 v16, v2, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 11, v14
-; VI-NEXT:    v_cndmask_b32_e32 v17, v3, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 4, v14
-; VI-NEXT:    v_cndmask_b32_e32 v19, v4, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 5, v14
-; VI-NEXT:    v_cndmask_b32_e32 v20, v5, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 6, v14
-; VI-NEXT:    v_cndmask_b32_e32 v6, v6, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 7, v14
-; VI-NEXT:    v_cndmask_b32_e32 v7, v7, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v14
-; VI-NEXT:    v_cndmask_b32_e32 v2, v8, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v14
-; VI-NEXT:    v_cndmask_b32_e32 v3, v9, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 2, v14
-; VI-NEXT:    v_cndmask_b32_e32 v4, v12, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 3, v14
-; VI-NEXT:    v_cndmask_b32_e32 v5, v13, v1, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 3, v18
-; VI-NEXT:    v_cndmask_b32_e32 v5, 63, v5, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 2, v18
-; VI-NEXT:    v_cndmask_b32_e32 v4, 63, v4, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 1, v18
-; VI-NEXT:    v_cndmask_b32_e32 v3, 63, v3, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v18
-; VI-NEXT:    v_cndmask_b32_e32 v2, 63, v2, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 7, v18
-; VI-NEXT:    v_cndmask_b32_e32 v9, 63, v7, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 6, v18
-; VI-NEXT:    v_cndmask_b32_e32 v8, 63, v6, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 5, v18
-; VI-NEXT:    v_cndmask_b32_e32 v7, 63, v20, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 4, v18
-; VI-NEXT:    v_cndmask_b32_e32 v6, 63, v19, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 11, v18
-; VI-NEXT:    v_cndmask_b32_e32 v13, 63, v17, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 10, v18
-; VI-NEXT:    v_cndmask_b32_e32 v12, 63, v16, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 14, v14
-; VI-NEXT:    v_cndmask_b32_e32 v19, v10, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 15, v14
-; VI-NEXT:    v_cndmask_b32_e32 v17, v11, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 8, v14
-; VI-NEXT:    v_mov_b32_e32 v16, s17
-; VI-NEXT:    v_cndmask_b32_e32 v10, v15, v1, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 9, v14
-; VI-NEXT:    v_cndmask_b32_e32 v11, v16, v1, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 9, v18
-; VI-NEXT:    v_cndmask_b32_e32 v11, 63, v11, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 8, v18
-; VI-NEXT:    v_cmp_ne_u32_e64 s[0:1], 15, v18
-; VI-NEXT:    v_cndmask_b32_e32 v10, 63, v10, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 14, v18
-; VI-NEXT:    v_cndmask_b32_e64 v17, 63, v17, s[0:1]
-; VI-NEXT:    v_mov_b32_e32 v15, s21
-; VI-NEXT:    v_cmp_eq_u32_e64 s[0:1], 13, v14
-; VI-NEXT:    v_cndmask_b32_e32 v16, 63, v19, vcc
-; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 12, v14
-; VI-NEXT:    v_cndmask_b32_e64 v14, v15, v1, s[0:1]
-; VI-NEXT:    v_cmp_ne_u32_e64 s[0:1], 13, v18
-; VI-NEXT:    v_cndmask_b32_e64 v15, 63, v14, s[0:1]
-; VI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
-; VI-NEXT:    v_mov_b32_e32 v19, s20
-; VI-NEXT:    v_cndmask_b32_e32 v14, v19, v1, vcc
-; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 12, v18
-; VI-NEXT:    v_cndmask_b32_e32 v14, 63, v14, vcc
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
+; VI-NEXT:    v_mov_b32_e32 v3, s20
+; VI-NEXT:    v_mov_b32_e32 v4, s21
+; VI-NEXT:    v_mov_b32_e32 v5, s22
+; VI-NEXT:    v_mov_b32_e32 v6, s23
+; VI-NEXT:    v_mov_b32_e32 v7, s16
+; VI-NEXT:    v_mov_b32_e32 v8, s17
+; VI-NEXT:    v_mov_b32_e32 v9, s18
+; VI-NEXT:    v_mov_b32_e32 v10, s19
+; VI-NEXT:    v_mov_b32_e32 v11, s12
+; VI-NEXT:    v_mov_b32_e32 v12, s13
+; VI-NEXT:    v_mov_b32_e32 v13, s14
+; VI-NEXT:    v_mov_b32_e32 v14, s15
+; VI-NEXT:    v_mov_b32_e32 v15, s8
+; VI-NEXT:    v_mov_b32_e32 v16, s9
+; VI-NEXT:    v_mov_b32_e32 v17, s10
+; VI-NEXT:    v_mov_b32_e32 v18, s11
 ; VI-NEXT:    s_add_u32 s2, s0, 48
 ; VI-NEXT:    s_addc_u32 s3, s1, 0
+; VI-NEXT:    v_add_u32_e32 v19, vcc, 1, v2
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 12, v2
+; VI-NEXT:    v_cndmask_b32_e32 v20, v3, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 13, v2
+; VI-NEXT:    v_cndmask_b32_e32 v21, v4, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 14, v2
+; VI-NEXT:    v_cndmask_b32_e32 v22, v5, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 15, v2
+; VI-NEXT:    v_cndmask_b32_e32 v23, v6, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 8, v2
+; VI-NEXT:    v_cndmask_b32_e32 v24, v7, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 9, v2
+; VI-NEXT:    v_cndmask_b32_e32 v25, v8, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 10, v2
+; VI-NEXT:    v_cndmask_b32_e32 v26, v9, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 11, v2
+; VI-NEXT:    v_cndmask_b32_e32 v10, v10, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 4, v2
+; VI-NEXT:    v_cndmask_b32_e32 v6, v11, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 5, v2
+; VI-NEXT:    v_cndmask_b32_e32 v7, v12, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 6, v2
+; VI-NEXT:    v_cndmask_b32_e32 v8, v13, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 7, v2
+; VI-NEXT:    v_cndmask_b32_e32 v9, v14, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; VI-NEXT:    v_cndmask_b32_e32 v11, v15, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v2
+; VI-NEXT:    v_cndmask_b32_e32 v3, v16, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 2, v2
+; VI-NEXT:    v_cndmask_b32_e32 v4, v17, v1, vcc
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 3, v2
+; VI-NEXT:    v_cndmask_b32_e32 v2, v18, v1, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 3, v19
+; VI-NEXT:    v_cndmask_b32_e32 v5, 63, v2, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 2, v19
+; VI-NEXT:    v_cndmask_b32_e32 v4, 63, v4, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 1, v19
+; VI-NEXT:    v_cndmask_b32_e32 v3, 63, v3, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v19
+; VI-NEXT:    v_cndmask_b32_e32 v2, 63, v11, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 7, v19
+; VI-NEXT:    v_cndmask_b32_e32 v9, 63, v9, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 6, v19
+; VI-NEXT:    v_cndmask_b32_e32 v8, 63, v8, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 5, v19
+; VI-NEXT:    v_cndmask_b32_e32 v7, 63, v7, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 4, v19
+; VI-NEXT:    v_cndmask_b32_e32 v6, 63, v6, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 11, v19
+; VI-NEXT:    v_cndmask_b32_e32 v13, 63, v10, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 10, v19
+; VI-NEXT:    v_cndmask_b32_e32 v12, 63, v26, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 9, v19
+; VI-NEXT:    v_cndmask_b32_e32 v11, 63, v25, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 8, v19
+; VI-NEXT:    v_cndmask_b32_e32 v10, 63, v24, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 15, v19
+; VI-NEXT:    v_cndmask_b32_e32 v17, 63, v23, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 14, v19
+; VI-NEXT:    v_cndmask_b32_e32 v16, 63, v22, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 13, v19
+; VI-NEXT:    v_cndmask_b32_e32 v15, 63, v21, vcc
+; VI-NEXT:    v_cmp_ne_u32_e32 vcc, 12, v19
 ; VI-NEXT:    v_mov_b32_e32 v19, s3
 ; VI-NEXT:    v_mov_b32_e32 v18, s2
 ; VI-NEXT:    s_add_u32 s2, s0, 32
+; VI-NEXT:    v_cndmask_b32_e32 v14, 63, v20, vcc
 ; VI-NEXT:    s_addc_u32 s3, s1, 0
 ; VI-NEXT:    flat_store_dwordx4 v[18:19], v[14:17]
 ; VI-NEXT:    s_waitcnt vmcnt(0)

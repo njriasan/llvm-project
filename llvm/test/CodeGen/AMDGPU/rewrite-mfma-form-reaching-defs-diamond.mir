@@ -20,6 +20,11 @@ body: |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %m0:vreg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %m1:vreg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %initf0:areg_128_align2 = IMPLICIT_DEF
@@ -33,11 +38,6 @@ body: |
   ; CHECK-NEXT:   %acc:vreg_128_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:areg_128_align2 = COPY %acc
   ; CHECK-NEXT:   %e0:vgpr_32 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p1:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p2:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p3:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p4:vreg_1024 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p5:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p7:vreg_1024 = IMPLICIT_DEF
   ; CHECK-NEXT:   SCHED_BARRIER 0

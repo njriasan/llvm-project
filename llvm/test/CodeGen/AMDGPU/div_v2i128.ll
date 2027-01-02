@@ -6,90 +6,90 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; SDAG-LABEL: v_sdiv_v2i128_vv:
 ; SDAG:       ; %bb.0: ; %_udiv-special-cases_udiv-special-cases
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_ashrrev_i32_e32 v20, 31, v3
-; SDAG-NEXT:    v_xor_b32_e32 v0, v0, v20
-; SDAG-NEXT:    v_xor_b32_e32 v1, v1, v20
-; SDAG-NEXT:    v_sub_i32_e32 v16, vcc, v0, v20
-; SDAG-NEXT:    v_subb_u32_e32 v17, vcc, v1, v20, vcc
-; SDAG-NEXT:    v_xor_b32_e32 v1, v2, v20
-; SDAG-NEXT:    v_ashrrev_i32_e32 v21, 31, v11
-; SDAG-NEXT:    v_xor_b32_e32 v0, v3, v20
-; SDAG-NEXT:    v_subb_u32_e32 v2, vcc, v1, v20, vcc
-; SDAG-NEXT:    v_subb_u32_e32 v3, vcc, v0, v20, vcc
-; SDAG-NEXT:    v_xor_b32_e32 v1, v8, v21
-; SDAG-NEXT:    v_xor_b32_e32 v0, v9, v21
-; SDAG-NEXT:    v_sub_i32_e32 v24, vcc, v1, v21
-; SDAG-NEXT:    v_subb_u32_e32 v25, vcc, v0, v21, vcc
-; SDAG-NEXT:    v_xor_b32_e32 v0, v10, v21
-; SDAG-NEXT:    v_xor_b32_e32 v1, v11, v21
-; SDAG-NEXT:    v_subb_u32_e32 v0, vcc, v0, v21, vcc
-; SDAG-NEXT:    v_subb_u32_e32 v1, vcc, v1, v21, vcc
-; SDAG-NEXT:    v_or_b32_e32 v9, v25, v1
-; SDAG-NEXT:    v_or_b32_e32 v8, v24, v0
+; SDAG-NEXT:    v_ashrrev_i32_e32 v18, 31, v3
+; SDAG-NEXT:    v_xor_b32_e32 v0, v0, v18
+; SDAG-NEXT:    v_xor_b32_e32 v1, v1, v18
+; SDAG-NEXT:    v_sub_i32_e32 v16, vcc, v0, v18
+; SDAG-NEXT:    v_subb_u32_e32 v17, vcc, v1, v18, vcc
+; SDAG-NEXT:    v_xor_b32_e32 v1, v2, v18
+; SDAG-NEXT:    v_ashrrev_i32_e32 v19, 31, v11
+; SDAG-NEXT:    v_xor_b32_e32 v0, v3, v18
+; SDAG-NEXT:    v_subb_u32_e32 v2, vcc, v1, v18, vcc
+; SDAG-NEXT:    v_subb_u32_e32 v3, vcc, v0, v18, vcc
+; SDAG-NEXT:    v_xor_b32_e32 v1, v8, v19
+; SDAG-NEXT:    v_xor_b32_e32 v0, v9, v19
+; SDAG-NEXT:    v_sub_i32_e32 v25, vcc, v1, v19
+; SDAG-NEXT:    v_subb_u32_e32 v26, vcc, v0, v19, vcc
+; SDAG-NEXT:    v_xor_b32_e32 v0, v10, v19
+; SDAG-NEXT:    v_xor_b32_e32 v1, v11, v19
+; SDAG-NEXT:    v_subb_u32_e32 v0, vcc, v0, v19, vcc
+; SDAG-NEXT:    v_subb_u32_e32 v1, vcc, v1, v19, vcc
+; SDAG-NEXT:    v_or_b32_e32 v9, v26, v1
+; SDAG-NEXT:    v_or_b32_e32 v8, v25, v0
 ; SDAG-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[8:9]
 ; SDAG-NEXT:    v_or_b32_e32 v9, v17, v3
 ; SDAG-NEXT:    v_or_b32_e32 v8, v16, v2
 ; SDAG-NEXT:    v_cmp_eq_u64_e64 s[4:5], 0, v[8:9]
 ; SDAG-NEXT:    v_ffbh_u32_e32 v8, v0
-; SDAG-NEXT:    v_add_i32_e64 v8, s[6:7], 32, v8
+; SDAG-NEXT:    s_or_b64 s[6:7], vcc, s[4:5]
+; SDAG-NEXT:    v_add_i32_e32 v8, vcc, 32, v8
 ; SDAG-NEXT:    v_ffbh_u32_e32 v9, v1
 ; SDAG-NEXT:    v_min_u32_e32 v8, v8, v9
-; SDAG-NEXT:    v_ffbh_u32_e32 v9, v24
-; SDAG-NEXT:    v_add_i32_e64 v9, s[6:7], 32, v9
-; SDAG-NEXT:    v_ffbh_u32_e32 v10, v25
+; SDAG-NEXT:    v_ffbh_u32_e32 v9, v25
+; SDAG-NEXT:    v_add_i32_e32 v9, vcc, 32, v9
+; SDAG-NEXT:    v_ffbh_u32_e32 v10, v26
 ; SDAG-NEXT:    v_min_u32_e32 v9, v9, v10
-; SDAG-NEXT:    v_add_i32_e64 v9, s[6:7], 64, v9
-; SDAG-NEXT:    v_addc_u32_e64 v10, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[6:7], 0, v[0:1]
+; SDAG-NEXT:    v_add_i32_e32 v9, vcc, 64, v9
+; SDAG-NEXT:    v_addc_u32_e64 v10, s[4:5], 0, 0, vcc
+; SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[0:1]
 ; SDAG-NEXT:    v_ffbh_u32_e32 v11, v3
-; SDAG-NEXT:    v_cndmask_b32_e64 v8, v9, v8, s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e32 v8, v9, v8, vcc
 ; SDAG-NEXT:    v_ffbh_u32_e32 v9, v2
-; SDAG-NEXT:    v_cndmask_b32_e64 v10, v10, 0, s[6:7]
-; SDAG-NEXT:    v_add_i32_e64 v9, s[6:7], 32, v9
+; SDAG-NEXT:    v_cndmask_b32_e64 v10, v10, 0, vcc
+; SDAG-NEXT:    v_add_i32_e32 v9, vcc, 32, v9
 ; SDAG-NEXT:    v_min_u32_e32 v9, v9, v11
 ; SDAG-NEXT:    v_ffbh_u32_e32 v11, v16
-; SDAG-NEXT:    v_add_i32_e64 v11, s[6:7], 32, v11
+; SDAG-NEXT:    v_xor_b32_e32 v24, v19, v18
+; SDAG-NEXT:    v_add_i32_e32 v11, vcc, 32, v11
 ; SDAG-NEXT:    v_ffbh_u32_e32 v18, v17
 ; SDAG-NEXT:    v_min_u32_e32 v11, v11, v18
-; SDAG-NEXT:    v_add_i32_e64 v11, s[6:7], 64, v11
-; SDAG-NEXT:    v_addc_u32_e64 v18, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[6:7], 0, v[2:3]
-; SDAG-NEXT:    s_mov_b64 s[8:9], 0x7f
-; SDAG-NEXT:    v_cndmask_b32_e64 v9, v11, v9, s[6:7]
-; SDAG-NEXT:    v_cndmask_b32_e64 v18, v18, 0, s[6:7]
-; SDAG-NEXT:    v_sub_i32_e64 v8, s[6:7], v8, v9
-; SDAG-NEXT:    v_subb_u32_e64 v9, s[6:7], v10, v18, s[6:7]
-; SDAG-NEXT:    v_subb_u32_e64 v10, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_subb_u32_e64 v11, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_xor_b32_e32 v18, 0x7f, v8
-; SDAG-NEXT:    v_cmp_lt_u64_e64 s[8:9], s[8:9], v[8:9]
-; SDAG-NEXT:    v_or_b32_e32 v18, v18, v10
-; SDAG-NEXT:    v_or_b32_e32 v19, v9, v11
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[6:7], 0, v[18:19]
-; SDAG-NEXT:    v_cndmask_b32_e64 v18, 0, 1, s[8:9]
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[8:9], 0, v[10:11]
-; SDAG-NEXT:    s_or_b64 s[4:5], vcc, s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v19, 0, 1, s[8:9]
-; SDAG-NEXT:    v_cmp_eq_u64_e64 s[8:9], 0, v[10:11]
-; SDAG-NEXT:    v_xor_b32_e32 v26, v21, v20
-; SDAG-NEXT:    v_cndmask_b32_e64 v18, v19, v18, s[8:9]
+; SDAG-NEXT:    v_add_i32_e32 v11, vcc, 64, v11
+; SDAG-NEXT:    v_addc_u32_e64 v18, s[4:5], 0, 0, vcc
+; SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[2:3]
+; SDAG-NEXT:    s_movk_i32 s8, 0x7f
+; SDAG-NEXT:    v_cndmask_b32_e32 v9, v11, v9, vcc
+; SDAG-NEXT:    v_cndmask_b32_e64 v18, v18, 0, vcc
+; SDAG-NEXT:    v_sub_i32_e32 v8, vcc, v8, v9
+; SDAG-NEXT:    v_subb_u32_e32 v9, vcc, v10, v18, vcc
+; SDAG-NEXT:    v_subb_u32_e64 v10, s[4:5], 0, 0, vcc
+; SDAG-NEXT:    v_subb_u32_e64 v11, s[4:5], 0, 0, s[4:5]
+; SDAG-NEXT:    s_mov_b64 s[4:5], 0x7f
+; SDAG-NEXT:    v_cmp_lt_u64_e32 vcc, s[4:5], v[8:9]
+; SDAG-NEXT:    v_cndmask_b32_e64 v18, 0, 1, vcc
+; SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[10:11]
+; SDAG-NEXT:    v_cndmask_b32_e64 v19, 0, 1, vcc
+; SDAG-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[10:11]
+; SDAG-NEXT:    v_cndmask_b32_e32 v18, v19, v18, vcc
 ; SDAG-NEXT:    v_and_b32_e32 v18, 1, v18
-; SDAG-NEXT:    v_cmp_eq_u32_e64 s[8:9], 1, v18
-; SDAG-NEXT:    s_or_b64 s[4:5], s[4:5], s[8:9]
-; SDAG-NEXT:    s_movk_i32 s10, 0x7f
-; SDAG-NEXT:    v_cndmask_b32_e64 v21, v3, 0, s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v20, v2, 0, s[4:5]
-; SDAG-NEXT:    s_andn2_b64 s[8:9], s[6:7], s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v19, v17, 0, s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v18, v16, 0, s[4:5]
-; SDAG-NEXT:    s_and_saveexec_b64 s[6:7], s[8:9]
+; SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v18
+; SDAG-NEXT:    v_xor_b32_e32 v18, 0x7f, v8
+; SDAG-NEXT:    v_or_b32_e32 v19, v9, v11
+; SDAG-NEXT:    v_or_b32_e32 v18, v18, v10
+; SDAG-NEXT:    v_cmp_ne_u64_e64 s[4:5], 0, v[18:19]
+; SDAG-NEXT:    s_or_b64 s[6:7], s[6:7], vcc
+; SDAG-NEXT:    v_cndmask_b32_e64 v21, v3, 0, s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e64 v20, v2, 0, s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e64 v19, v17, 0, s[6:7]
+; SDAG-NEXT:    s_andn2_b64 s[4:5], s[4:5], s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e64 v18, v16, 0, s[6:7]
+; SDAG-NEXT:    s_and_saveexec_b64 s[6:7], s[4:5]
 ; SDAG-NEXT:    s_cbranch_execz .LBB0_6
 ; SDAG-NEXT:  ; %bb.1: ; %udiv-bb15
 ; SDAG-NEXT:    v_add_i32_e32 v27, vcc, 1, v8
 ; SDAG-NEXT:    v_addc_u32_e32 v28, vcc, 0, v9, vcc
 ; SDAG-NEXT:    v_addc_u32_e32 v29, vcc, 0, v10, vcc
 ; SDAG-NEXT:    v_addc_u32_e64 v30, s[4:5], 0, v11, vcc
-; SDAG-NEXT:    v_sub_i32_e32 v20, vcc, s10, v8
+; SDAG-NEXT:    v_sub_i32_e32 v20, vcc, s8, v8
 ; SDAG-NEXT:    v_sub_i32_e32 v11, vcc, 64, v20
 ; SDAG-NEXT:    v_lshl_b64 v[9:10], v[2:3], v20
 ; SDAG-NEXT:    v_lshr_b64 v[18:19], v[16:17], v11
@@ -127,8 +127,8 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; SDAG-NEXT:    v_cndmask_b32_e32 v18, v18, v20, vcc
 ; SDAG-NEXT:    v_cndmask_b32_e32 v21, 0, v3, vcc
 ; SDAG-NEXT:    v_cndmask_b32_e32 v20, 0, v2, vcc
-; SDAG-NEXT:    v_add_i32_e32 v31, vcc, -1, v24
-; SDAG-NEXT:    v_addc_u32_e32 v32, vcc, -1, v25, vcc
+; SDAG-NEXT:    v_add_i32_e32 v31, vcc, -1, v25
+; SDAG-NEXT:    v_addc_u32_e32 v32, vcc, -1, v26, vcc
 ; SDAG-NEXT:    v_addc_u32_e32 v33, vcc, -1, v0, vcc
 ; SDAG-NEXT:    v_cndmask_b32_e64 v17, v19, v17, s[4:5]
 ; SDAG-NEXT:    v_cndmask_b32_e64 v16, v18, v16, s[4:5]
@@ -154,10 +154,10 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; SDAG-NEXT:    v_subb_u32_e32 v22, vcc, v33, v20, vcc
 ; SDAG-NEXT:    v_subb_u32_e32 v22, vcc, v34, v21, vcc
 ; SDAG-NEXT:    v_ashrrev_i32_e32 v35, 31, v22
-; SDAG-NEXT:    v_and_b32_e32 v22, v35, v24
+; SDAG-NEXT:    v_and_b32_e32 v22, v35, v25
 ; SDAG-NEXT:    v_lshrrev_b32_e32 v18, 31, v9
 ; SDAG-NEXT:    v_or_b32_e32 v9, v23, v36
-; SDAG-NEXT:    v_and_b32_e32 v23, v35, v25
+; SDAG-NEXT:    v_and_b32_e32 v23, v35, v26
 ; SDAG-NEXT:    v_sub_i32_e32 v16, vcc, v16, v22
 ; SDAG-NEXT:    v_subb_u32_e32 v17, vcc, v17, v23, vcc
 ; SDAG-NEXT:    v_and_b32_e32 v22, v35, v0
@@ -193,15 +193,15 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; SDAG-NEXT:    v_or_b32_e32 v18, v18, v0
 ; SDAG-NEXT:  .LBB0_6: ; %Flow16
 ; SDAG-NEXT:    s_or_b64 exec, exec, s[6:7]
-; SDAG-NEXT:    v_xor_b32_e32 v0, v18, v26
-; SDAG-NEXT:    v_xor_b32_e32 v1, v19, v26
-; SDAG-NEXT:    v_sub_i32_e32 v0, vcc, v0, v26
-; SDAG-NEXT:    v_xor_b32_e32 v2, v20, v26
-; SDAG-NEXT:    v_subb_u32_e32 v1, vcc, v1, v26, vcc
-; SDAG-NEXT:    v_xor_b32_e32 v3, v21, v26
-; SDAG-NEXT:    v_subb_u32_e32 v2, vcc, v2, v26, vcc
+; SDAG-NEXT:    v_xor_b32_e32 v0, v18, v24
+; SDAG-NEXT:    v_xor_b32_e32 v1, v19, v24
+; SDAG-NEXT:    v_sub_i32_e32 v0, vcc, v0, v24
+; SDAG-NEXT:    v_xor_b32_e32 v2, v20, v24
+; SDAG-NEXT:    v_subb_u32_e32 v1, vcc, v1, v24, vcc
+; SDAG-NEXT:    v_xor_b32_e32 v3, v21, v24
+; SDAG-NEXT:    v_subb_u32_e32 v2, vcc, v2, v24, vcc
 ; SDAG-NEXT:    v_ashrrev_i32_e32 v16, 31, v7
-; SDAG-NEXT:    v_subb_u32_e32 v3, vcc, v3, v26, vcc
+; SDAG-NEXT:    v_subb_u32_e32 v3, vcc, v3, v24, vcc
 ; SDAG-NEXT:    v_xor_b32_e32 v4, v4, v16
 ; SDAG-NEXT:    v_xor_b32_e32 v5, v5, v16
 ; SDAG-NEXT:    v_sub_i32_e32 v8, vcc, v4, v16
@@ -426,56 +426,56 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; GISEL-NEXT:    v_or_b32_e32 v1, v17, v19
 ; GISEL-NEXT:    v_cmp_eq_u64_e64 s[4:5], 0, v[0:1]
 ; GISEL-NEXT:    v_ffbh_u32_e32 v1, v26
+; GISEL-NEXT:    s_or_b64 s[10:11], vcc, s[4:5]
 ; GISEL-NEXT:    v_ffbh_u32_e32 v0, v27
-; GISEL-NEXT:    v_add_i32_e64 v1, s[6:7], 32, v1
+; GISEL-NEXT:    v_add_i32_e32 v1, vcc, 32, v1
 ; GISEL-NEXT:    v_min_u32_e32 v0, v0, v1
-; GISEL-NEXT:    v_ffbh_u32_e32 v1, v8
-; GISEL-NEXT:    v_add_i32_e64 v1, s[6:7], 32, v1
-; GISEL-NEXT:    v_add_i32_e64 v0, s[6:7], 64, v0
-; GISEL-NEXT:    v_ffbh_u32_e32 v2, v9
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[6:7], 0, v[8:9]
-; GISEL-NEXT:    v_min_u32_e32 v1, v2, v1
-; GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, v0, s[6:7]
-; GISEL-NEXT:    v_ffbh_u32_e32 v1, v16
-; GISEL-NEXT:    v_add_i32_e64 v1, s[6:7], 32, v1
-; GISEL-NEXT:    v_ffbh_u32_e32 v2, v17
-; GISEL-NEXT:    v_min_u32_e32 v1, v2, v1
-; GISEL-NEXT:    v_ffbh_u32_e32 v2, v18
-; GISEL-NEXT:    v_add_i32_e64 v2, s[6:7], 32, v2
-; GISEL-NEXT:    v_add_i32_e64 v1, s[6:7], 64, v1
-; GISEL-NEXT:    v_ffbh_u32_e32 v3, v19
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[6:7], 0, v[18:19]
-; GISEL-NEXT:    v_min_u32_e32 v2, v3, v2
-; GISEL-NEXT:    v_cndmask_b32_e64 v1, v2, v1, s[6:7]
-; GISEL-NEXT:    v_sub_i32_e64 v0, s[6:7], v0, v1
-; GISEL-NEXT:    v_subb_u32_e64 v1, s[6:7], 0, 0, s[6:7]
+; GISEL-NEXT:    v_ffbh_u32_e32 v2, v8
+; GISEL-NEXT:    v_add_i32_e32 v0, vcc, 64, v0
+; GISEL-NEXT:    v_add_i32_e32 v2, vcc, 32, v2
+; GISEL-NEXT:    v_ffbh_u32_e32 v1, v9
+; GISEL-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[8:9]
+; GISEL-NEXT:    v_min_u32_e32 v1, v1, v2
+; GISEL-NEXT:    v_ffbh_u32_e32 v2, v16
+; GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GISEL-NEXT:    v_ffbh_u32_e32 v1, v17
+; GISEL-NEXT:    v_add_i32_e32 v2, vcc, 32, v2
+; GISEL-NEXT:    v_min_u32_e32 v1, v1, v2
+; GISEL-NEXT:    v_ffbh_u32_e32 v3, v18
+; GISEL-NEXT:    v_add_i32_e32 v1, vcc, 64, v1
+; GISEL-NEXT:    v_add_i32_e32 v3, vcc, 32, v3
+; GISEL-NEXT:    v_ffbh_u32_e32 v2, v19
+; GISEL-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[18:19]
+; GISEL-NEXT:    v_min_u32_e32 v2, v2, v3
+; GISEL-NEXT:    v_cndmask_b32_e32 v1, v2, v1, vcc
+; GISEL-NEXT:    v_sub_i32_e32 v0, vcc, v0, v1
+; GISEL-NEXT:    v_subb_u32_e64 v1, s[4:5], 0, 0, vcc
 ; GISEL-NEXT:    v_mov_b32_e32 v10, 0x7f
 ; GISEL-NEXT:    v_mov_b32_e32 v11, 0
-; GISEL-NEXT:    v_subb_u32_e64 v2, s[6:7], 0, 0, s[6:7]
-; GISEL-NEXT:    v_cmp_gt_u64_e64 s[8:9], v[0:1], v[10:11]
-; GISEL-NEXT:    v_subb_u32_e64 v3, s[6:7], 0, 0, s[6:7]
-; GISEL-NEXT:    v_cndmask_b32_e64 v10, 0, 1, s[8:9]
-; GISEL-NEXT:    v_cmp_lt_u64_e64 s[8:9], 0, v[2:3]
-; GISEL-NEXT:    v_xor_b32_e32 v20, 0x7f, v0
-; GISEL-NEXT:    v_cndmask_b32_e64 v11, 0, 1, s[8:9]
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[8:9], 0, v[2:3]
-; GISEL-NEXT:    v_or_b32_e32 v20, v20, v2
-; GISEL-NEXT:    v_cndmask_b32_e64 v10, v11, v10, s[8:9]
-; GISEL-NEXT:    v_or_b32_e32 v21, v1, v3
+; GISEL-NEXT:    v_subb_u32_e64 v2, s[4:5], 0, 0, s[4:5]
+; GISEL-NEXT:    v_cmp_gt_u64_e32 vcc, v[0:1], v[10:11]
+; GISEL-NEXT:    v_subb_u32_e64 v3, s[4:5], 0, 0, s[4:5]
+; GISEL-NEXT:    v_cndmask_b32_e64 v10, 0, 1, vcc
+; GISEL-NEXT:    v_cmp_lt_u64_e32 vcc, 0, v[2:3]
+; GISEL-NEXT:    s_mov_b64 s[6:7], exec
+; GISEL-NEXT:    v_cndmask_b32_e64 v11, 0, 1, vcc
+; GISEL-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[2:3]
+; GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GISEL-NEXT:    v_cndmask_b32_e32 v10, v11, v10, vcc
 ; GISEL-NEXT:    v_and_b32_e32 v10, 1, v10
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[6:7], 0, v[20:21]
-; GISEL-NEXT:    v_cmp_ne_u32_e64 s[8:9], 0, v10
-; GISEL-NEXT:    s_or_b64 s[4:5], vcc, s[4:5]
-; GISEL-NEXT:    s_or_b64 s[4:5], s[4:5], s[8:9]
-; GISEL-NEXT:    s_mov_b64 s[10:11], exec
-; GISEL-NEXT:    s_or_b64 s[6:7], s[4:5], s[6:7]
-; GISEL-NEXT:    s_mov_b64 s[12:13], 0
-; GISEL-NEXT:    v_cndmask_b32_e64 v10, v16, 0, s[4:5]
-; GISEL-NEXT:    v_cndmask_b32_e64 v20, v18, 0, s[4:5]
-; GISEL-NEXT:    v_cndmask_b32_e64 v21, v19, 0, s[4:5]
-; GISEL-NEXT:    s_xor_b64 s[8:9], s[6:7], s[10:11]
-; GISEL-NEXT:    v_cndmask_b32_e64 v11, v17, 0, s[4:5]
-; GISEL-NEXT:    s_and_saveexec_b64 s[6:7], s[8:9]
+; GISEL-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v10
+; GISEL-NEXT:    v_xor_b32_e32 v10, 0x7f, v0
+; GISEL-NEXT:    v_or_b32_e32 v10, v10, v2
+; GISEL-NEXT:    v_or_b32_e32 v11, v1, v3
+; GISEL-NEXT:    v_cmp_eq_u64_e64 s[4:5], 0, v[10:11]
+; GISEL-NEXT:    s_or_b64 s[10:11], s[10:11], vcc
+; GISEL-NEXT:    s_or_b64 s[4:5], s[10:11], s[4:5]
+; GISEL-NEXT:    v_cndmask_b32_e64 v10, v16, 0, s[10:11]
+; GISEL-NEXT:    v_cndmask_b32_e64 v20, v18, 0, s[10:11]
+; GISEL-NEXT:    v_cndmask_b32_e64 v21, v19, 0, s[10:11]
+; GISEL-NEXT:    s_xor_b64 s[4:5], s[4:5], s[6:7]
+; GISEL-NEXT:    v_cndmask_b32_e64 v11, v17, 0, s[10:11]
+; GISEL-NEXT:    s_and_saveexec_b64 s[6:7], s[4:5]
 ; GISEL-NEXT:    s_cbranch_execz .LBB0_6
 ; GISEL-NEXT:  ; %bb.1: ; %udiv-bb15
 ; GISEL-NEXT:    v_add_i32_e32 v28, vcc, 1, v0
@@ -501,11 +501,11 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v20
 ; GISEL-NEXT:    v_cndmask_b32_e32 v20, v0, v18, vcc
 ; GISEL-NEXT:    v_cndmask_b32_e32 v21, v1, v19, vcc
-; GISEL-NEXT:    s_mov_b64 s[14:15], s[12:13]
-; GISEL-NEXT:    v_mov_b32_e32 v0, s12
-; GISEL-NEXT:    v_mov_b32_e32 v1, s13
-; GISEL-NEXT:    v_mov_b32_e32 v2, s14
-; GISEL-NEXT:    v_mov_b32_e32 v3, s15
+; GISEL-NEXT:    s_mov_b64 s[10:11], s[8:9]
+; GISEL-NEXT:    v_mov_b32_e32 v0, s8
+; GISEL-NEXT:    v_mov_b32_e32 v1, s9
+; GISEL-NEXT:    v_mov_b32_e32 v2, s10
+; GISEL-NEXT:    v_mov_b32_e32 v3, s11
 ; GISEL-NEXT:    s_and_saveexec_b64 s[8:9], s[4:5]
 ; GISEL-NEXT:    s_xor_b64 s[12:13], exec, s[8:9]
 ; GISEL-NEXT:    s_cbranch_execz .LBB0_5
@@ -1643,64 +1643,64 @@ define <2 x i128> @v_srem_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; SDAG-NEXT:    v_or_b32_e32 v10, v0, v2
 ; SDAG-NEXT:    v_cmp_eq_u64_e64 s[4:5], 0, v[10:11]
 ; SDAG-NEXT:    v_ffbh_u32_e32 v10, v8
-; SDAG-NEXT:    v_add_i32_e64 v10, s[6:7], 32, v10
+; SDAG-NEXT:    s_or_b64 s[6:7], vcc, s[4:5]
+; SDAG-NEXT:    v_add_i32_e32 v10, vcc, 32, v10
 ; SDAG-NEXT:    v_ffbh_u32_e32 v11, v9
 ; SDAG-NEXT:    v_min_u32_e32 v10, v10, v11
 ; SDAG-NEXT:    v_ffbh_u32_e32 v11, v30
-; SDAG-NEXT:    v_add_i32_e64 v11, s[6:7], 32, v11
+; SDAG-NEXT:    v_add_i32_e32 v11, vcc, 32, v11
 ; SDAG-NEXT:    v_ffbh_u32_e32 v16, v29
 ; SDAG-NEXT:    v_min_u32_e32 v11, v11, v16
-; SDAG-NEXT:    v_add_i32_e64 v11, s[6:7], 64, v11
-; SDAG-NEXT:    v_addc_u32_e64 v16, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[6:7], 0, v[8:9]
+; SDAG-NEXT:    v_add_i32_e32 v11, vcc, 64, v11
+; SDAG-NEXT:    v_addc_u32_e64 v16, s[4:5], 0, 0, vcc
+; SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[8:9]
 ; SDAG-NEXT:    v_ffbh_u32_e32 v17, v3
-; SDAG-NEXT:    v_cndmask_b32_e64 v10, v11, v10, s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e32 v10, v11, v10, vcc
 ; SDAG-NEXT:    v_ffbh_u32_e32 v11, v2
-; SDAG-NEXT:    v_cndmask_b32_e64 v16, v16, 0, s[6:7]
-; SDAG-NEXT:    v_add_i32_e64 v11, s[6:7], 32, v11
+; SDAG-NEXT:    v_cndmask_b32_e64 v16, v16, 0, vcc
+; SDAG-NEXT:    v_add_i32_e32 v11, vcc, 32, v11
 ; SDAG-NEXT:    v_min_u32_e32 v11, v11, v17
 ; SDAG-NEXT:    v_ffbh_u32_e32 v17, v0
-; SDAG-NEXT:    v_add_i32_e64 v17, s[6:7], 32, v17
+; SDAG-NEXT:    v_add_i32_e32 v17, vcc, 32, v17
 ; SDAG-NEXT:    v_ffbh_u32_e32 v18, v1
 ; SDAG-NEXT:    v_min_u32_e32 v17, v17, v18
-; SDAG-NEXT:    v_add_i32_e64 v17, s[6:7], 64, v17
-; SDAG-NEXT:    v_addc_u32_e64 v18, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[6:7], 0, v[2:3]
-; SDAG-NEXT:    s_mov_b64 s[8:9], 0x7f
-; SDAG-NEXT:    v_cndmask_b32_e64 v11, v17, v11, s[6:7]
-; SDAG-NEXT:    v_cndmask_b32_e64 v18, v18, 0, s[6:7]
-; SDAG-NEXT:    v_sub_i32_e64 v10, s[6:7], v10, v11
-; SDAG-NEXT:    v_subb_u32_e64 v11, s[6:7], v16, v18, s[6:7]
-; SDAG-NEXT:    v_subb_u32_e64 v18, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_subb_u32_e64 v19, s[6:7], 0, 0, s[6:7]
-; SDAG-NEXT:    v_xor_b32_e32 v16, 0x7f, v10
-; SDAG-NEXT:    v_cmp_lt_u64_e64 s[8:9], s[8:9], v[10:11]
-; SDAG-NEXT:    v_or_b32_e32 v16, v16, v18
-; SDAG-NEXT:    v_or_b32_e32 v17, v11, v19
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[6:7], 0, v[16:17]
-; SDAG-NEXT:    v_cndmask_b32_e64 v16, 0, 1, s[8:9]
-; SDAG-NEXT:    v_cmp_ne_u64_e64 s[8:9], 0, v[18:19]
-; SDAG-NEXT:    s_or_b64 s[4:5], vcc, s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v17, 0, 1, s[8:9]
-; SDAG-NEXT:    v_cmp_eq_u64_e64 s[8:9], 0, v[18:19]
-; SDAG-NEXT:    s_movk_i32 s10, 0x7f
-; SDAG-NEXT:    v_cndmask_b32_e64 v16, v17, v16, s[8:9]
+; SDAG-NEXT:    v_add_i32_e32 v17, vcc, 64, v17
+; SDAG-NEXT:    v_addc_u32_e64 v18, s[4:5], 0, 0, vcc
+; SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[2:3]
+; SDAG-NEXT:    s_movk_i32 s8, 0x7f
+; SDAG-NEXT:    v_cndmask_b32_e32 v11, v17, v11, vcc
+; SDAG-NEXT:    v_cndmask_b32_e64 v18, v18, 0, vcc
+; SDAG-NEXT:    v_sub_i32_e32 v10, vcc, v10, v11
+; SDAG-NEXT:    v_subb_u32_e32 v11, vcc, v16, v18, vcc
+; SDAG-NEXT:    v_subb_u32_e64 v18, s[4:5], 0, 0, vcc
+; SDAG-NEXT:    v_subb_u32_e64 v19, s[4:5], 0, 0, s[4:5]
+; SDAG-NEXT:    s_mov_b64 s[4:5], 0x7f
+; SDAG-NEXT:    v_cmp_lt_u64_e32 vcc, s[4:5], v[10:11]
+; SDAG-NEXT:    v_cndmask_b32_e64 v16, 0, 1, vcc
+; SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[18:19]
+; SDAG-NEXT:    v_cndmask_b32_e64 v17, 0, 1, vcc
+; SDAG-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[18:19]
+; SDAG-NEXT:    v_cndmask_b32_e32 v16, v17, v16, vcc
 ; SDAG-NEXT:    v_and_b32_e32 v16, 1, v16
-; SDAG-NEXT:    v_cmp_eq_u32_e64 s[8:9], 1, v16
-; SDAG-NEXT:    s_or_b64 s[4:5], s[4:5], s[8:9]
-; SDAG-NEXT:    v_cndmask_b32_e64 v17, v3, 0, s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v16, v2, 0, s[4:5]
-; SDAG-NEXT:    s_andn2_b64 s[8:9], s[6:7], s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v20, v1, 0, s[4:5]
-; SDAG-NEXT:    v_cndmask_b32_e64 v21, v0, 0, s[4:5]
-; SDAG-NEXT:    s_and_saveexec_b64 s[6:7], s[8:9]
+; SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v16
+; SDAG-NEXT:    v_xor_b32_e32 v16, 0x7f, v10
+; SDAG-NEXT:    v_or_b32_e32 v17, v11, v19
+; SDAG-NEXT:    v_or_b32_e32 v16, v16, v18
+; SDAG-NEXT:    v_cmp_ne_u64_e64 s[4:5], 0, v[16:17]
+; SDAG-NEXT:    s_or_b64 s[6:7], s[6:7], vcc
+; SDAG-NEXT:    v_cndmask_b32_e64 v17, v3, 0, s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e64 v16, v2, 0, s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e64 v20, v1, 0, s[6:7]
+; SDAG-NEXT:    s_andn2_b64 s[4:5], s[4:5], s[6:7]
+; SDAG-NEXT:    v_cndmask_b32_e64 v21, v0, 0, s[6:7]
+; SDAG-NEXT:    s_and_saveexec_b64 s[6:7], s[4:5]
 ; SDAG-NEXT:    s_cbranch_execz .LBB4_6
 ; SDAG-NEXT:  ; %bb.1: ; %udiv-bb15
 ; SDAG-NEXT:    v_add_i32_e32 v31, vcc, 1, v10
 ; SDAG-NEXT:    v_addc_u32_e32 v32, vcc, 0, v11, vcc
 ; SDAG-NEXT:    v_addc_u32_e32 v33, vcc, 0, v18, vcc
 ; SDAG-NEXT:    v_addc_u32_e64 v34, s[4:5], 0, v19, vcc
-; SDAG-NEXT:    v_sub_i32_e32 v20, vcc, s10, v10
+; SDAG-NEXT:    v_sub_i32_e32 v20, vcc, s8, v10
 ; SDAG-NEXT:    v_sub_i32_e32 v11, vcc, 64, v20
 ; SDAG-NEXT:    v_lshl_b64 v[16:17], v[2:3], v20
 ; SDAG-NEXT:    v_lshr_b64 v[18:19], v[0:1], v11
@@ -2084,56 +2084,56 @@ define <2 x i128> @v_srem_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; GISEL-NEXT:    v_or_b32_e32 v1, v11, v9
 ; GISEL-NEXT:    v_cmp_eq_u64_e64 s[4:5], 0, v[0:1]
 ; GISEL-NEXT:    v_ffbh_u32_e32 v1, v30
+; GISEL-NEXT:    s_or_b64 s[10:11], vcc, s[4:5]
 ; GISEL-NEXT:    v_ffbh_u32_e32 v0, v29
-; GISEL-NEXT:    v_add_i32_e64 v1, s[6:7], 32, v1
+; GISEL-NEXT:    v_add_i32_e32 v1, vcc, 32, v1
 ; GISEL-NEXT:    v_min_u32_e32 v0, v0, v1
 ; GISEL-NEXT:    v_ffbh_u32_e32 v2, v16
-; GISEL-NEXT:    v_add_i32_e64 v0, s[6:7], 64, v0
-; GISEL-NEXT:    v_add_i32_e64 v2, s[6:7], 32, v2
+; GISEL-NEXT:    v_add_i32_e32 v0, vcc, 64, v0
+; GISEL-NEXT:    v_add_i32_e32 v2, vcc, 32, v2
 ; GISEL-NEXT:    v_ffbh_u32_e32 v1, v17
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[6:7], 0, v[16:17]
+; GISEL-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[16:17]
 ; GISEL-NEXT:    v_min_u32_e32 v1, v1, v2
 ; GISEL-NEXT:    v_ffbh_u32_e32 v2, v10
-; GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, v0, s[6:7]
+; GISEL-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
 ; GISEL-NEXT:    v_ffbh_u32_e32 v1, v11
-; GISEL-NEXT:    v_add_i32_e64 v2, s[6:7], 32, v2
+; GISEL-NEXT:    v_add_i32_e32 v2, vcc, 32, v2
 ; GISEL-NEXT:    v_min_u32_e32 v1, v1, v2
-; GISEL-NEXT:    v_ffbh_u32_e32 v2, v8
-; GISEL-NEXT:    v_add_i32_e64 v2, s[6:7], 32, v2
-; GISEL-NEXT:    v_add_i32_e64 v1, s[6:7], 64, v1
-; GISEL-NEXT:    v_ffbh_u32_e32 v3, v9
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[6:7], 0, v[8:9]
-; GISEL-NEXT:    v_min_u32_e32 v2, v3, v2
-; GISEL-NEXT:    v_cndmask_b32_e64 v1, v2, v1, s[6:7]
-; GISEL-NEXT:    v_sub_i32_e64 v0, s[6:7], v0, v1
-; GISEL-NEXT:    v_subb_u32_e64 v1, s[6:7], 0, 0, s[6:7]
+; GISEL-NEXT:    v_ffbh_u32_e32 v3, v8
+; GISEL-NEXT:    v_add_i32_e32 v1, vcc, 64, v1
+; GISEL-NEXT:    v_add_i32_e32 v3, vcc, 32, v3
+; GISEL-NEXT:    v_ffbh_u32_e32 v2, v9
+; GISEL-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[8:9]
+; GISEL-NEXT:    v_min_u32_e32 v2, v2, v3
+; GISEL-NEXT:    v_cndmask_b32_e32 v1, v2, v1, vcc
+; GISEL-NEXT:    v_sub_i32_e32 v0, vcc, v0, v1
+; GISEL-NEXT:    v_subb_u32_e64 v1, s[4:5], 0, 0, vcc
 ; GISEL-NEXT:    v_mov_b32_e32 v18, 0x7f
 ; GISEL-NEXT:    v_mov_b32_e32 v19, 0
-; GISEL-NEXT:    v_subb_u32_e64 v2, s[6:7], 0, 0, s[6:7]
-; GISEL-NEXT:    v_cmp_gt_u64_e64 s[8:9], v[0:1], v[18:19]
-; GISEL-NEXT:    v_subb_u32_e64 v3, s[6:7], 0, 0, s[6:7]
-; GISEL-NEXT:    v_cndmask_b32_e64 v18, 0, 1, s[8:9]
-; GISEL-NEXT:    v_cmp_lt_u64_e64 s[8:9], 0, v[2:3]
-; GISEL-NEXT:    v_xor_b32_e32 v20, 0x7f, v0
-; GISEL-NEXT:    v_cndmask_b32_e64 v19, 0, 1, s[8:9]
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[8:9], 0, v[2:3]
-; GISEL-NEXT:    v_or_b32_e32 v20, v20, v2
-; GISEL-NEXT:    v_cndmask_b32_e64 v18, v19, v18, s[8:9]
-; GISEL-NEXT:    v_or_b32_e32 v21, v1, v3
+; GISEL-NEXT:    v_subb_u32_e64 v2, s[4:5], 0, 0, s[4:5]
+; GISEL-NEXT:    v_cmp_gt_u64_e32 vcc, v[0:1], v[18:19]
+; GISEL-NEXT:    v_subb_u32_e64 v3, s[4:5], 0, 0, s[4:5]
+; GISEL-NEXT:    v_cndmask_b32_e64 v18, 0, 1, vcc
+; GISEL-NEXT:    v_cmp_lt_u64_e32 vcc, 0, v[2:3]
+; GISEL-NEXT:    s_mov_b64 s[6:7], exec
+; GISEL-NEXT:    v_cndmask_b32_e64 v19, 0, 1, vcc
+; GISEL-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[2:3]
+; GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GISEL-NEXT:    v_cndmask_b32_e32 v18, v19, v18, vcc
 ; GISEL-NEXT:    v_and_b32_e32 v18, 1, v18
-; GISEL-NEXT:    v_cmp_eq_u64_e64 s[6:7], 0, v[20:21]
-; GISEL-NEXT:    v_cmp_ne_u32_e64 s[8:9], 0, v18
-; GISEL-NEXT:    s_or_b64 s[4:5], vcc, s[4:5]
-; GISEL-NEXT:    s_or_b64 s[4:5], s[4:5], s[8:9]
-; GISEL-NEXT:    s_mov_b64 s[10:11], exec
-; GISEL-NEXT:    s_or_b64 s[6:7], s[4:5], s[6:7]
-; GISEL-NEXT:    s_mov_b64 s[12:13], 0
-; GISEL-NEXT:    v_cndmask_b32_e64 v18, v10, 0, s[4:5]
-; GISEL-NEXT:    v_cndmask_b32_e64 v20, v8, 0, s[4:5]
-; GISEL-NEXT:    v_cndmask_b32_e64 v21, v9, 0, s[4:5]
-; GISEL-NEXT:    s_xor_b64 s[8:9], s[6:7], s[10:11]
-; GISEL-NEXT:    v_cndmask_b32_e64 v19, v11, 0, s[4:5]
-; GISEL-NEXT:    s_and_saveexec_b64 s[6:7], s[8:9]
+; GISEL-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v18
+; GISEL-NEXT:    v_xor_b32_e32 v18, 0x7f, v0
+; GISEL-NEXT:    v_or_b32_e32 v18, v18, v2
+; GISEL-NEXT:    v_or_b32_e32 v19, v1, v3
+; GISEL-NEXT:    v_cmp_eq_u64_e64 s[4:5], 0, v[18:19]
+; GISEL-NEXT:    s_or_b64 s[10:11], s[10:11], vcc
+; GISEL-NEXT:    s_or_b64 s[4:5], s[10:11], s[4:5]
+; GISEL-NEXT:    v_cndmask_b32_e64 v18, v10, 0, s[10:11]
+; GISEL-NEXT:    v_cndmask_b32_e64 v20, v8, 0, s[10:11]
+; GISEL-NEXT:    v_cndmask_b32_e64 v21, v9, 0, s[10:11]
+; GISEL-NEXT:    s_xor_b64 s[4:5], s[4:5], s[6:7]
+; GISEL-NEXT:    v_cndmask_b32_e64 v19, v11, 0, s[10:11]
+; GISEL-NEXT:    s_and_saveexec_b64 s[6:7], s[4:5]
 ; GISEL-NEXT:    s_cbranch_execz .LBB4_6
 ; GISEL-NEXT:  ; %bb.1: ; %udiv-bb15
 ; GISEL-NEXT:    v_add_i32_e32 v31, vcc, 1, v0
@@ -2159,11 +2159,11 @@ define <2 x i128> @v_srem_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v20
 ; GISEL-NEXT:    v_cndmask_b32_e32 v20, v0, v8, vcc
 ; GISEL-NEXT:    v_cndmask_b32_e32 v21, v1, v9, vcc
-; GISEL-NEXT:    s_mov_b64 s[14:15], s[12:13]
-; GISEL-NEXT:    v_mov_b32_e32 v0, s12
-; GISEL-NEXT:    v_mov_b32_e32 v1, s13
-; GISEL-NEXT:    v_mov_b32_e32 v2, s14
-; GISEL-NEXT:    v_mov_b32_e32 v3, s15
+; GISEL-NEXT:    s_mov_b64 s[10:11], s[8:9]
+; GISEL-NEXT:    v_mov_b32_e32 v0, s8
+; GISEL-NEXT:    v_mov_b32_e32 v1, s9
+; GISEL-NEXT:    v_mov_b32_e32 v2, s10
+; GISEL-NEXT:    v_mov_b32_e32 v3, s11
 ; GISEL-NEXT:    s_and_saveexec_b64 s[8:9], s[4:5]
 ; GISEL-NEXT:    s_xor_b64 s[12:13], exec, s[8:9]
 ; GISEL-NEXT:    s_cbranch_execz .LBB4_5

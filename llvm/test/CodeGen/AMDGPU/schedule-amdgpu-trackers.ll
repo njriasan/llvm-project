@@ -44,10 +44,10 @@ entry:
 ; CHECK-LABEL: {{^}}global_extload_v16f16_to_v16f64:
 ; TONGA:    NumSgprs: 96
 ; TONGA-GCNTRACKERS:    NumSgprs: 96
-; TONGA:    NumVgprs: 22
-; TONGA-GCNTRACKERS:    NumVgprs: 22
-; TONGA:    Occupancy: 8
-; TONGA-GCNTRACKERS:    Occupancy: 8
+; TONGA:    NumVgprs: 33
+; TONGA-GCNTRACKERS:    NumVgprs: 34
+; TONGA:    Occupancy: 7
+; TONGA-GCNTRACKERS:    Occupancy: 7
 
 
 define amdgpu_kernel void @global_extload_v16f16_to_v16f64(ptr addrspace(1) %out, ptr addrspace(1) %in)  {

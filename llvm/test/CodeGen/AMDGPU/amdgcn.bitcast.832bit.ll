@@ -9677,10 +9677,10 @@ define inreg <26 x i32> @bitcast_v52f16_to_v26i32_scalar(<52 x half> inreg %a, i
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s89, s89, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s88, s88, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s89
-; VI-NEXT:    s_or_b32 s37, s17, s88
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s88, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s79, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17
@@ -19967,10 +19967,10 @@ define inreg <26 x float> @bitcast_v52f16_to_v26f32_scalar(<52 x half> inreg %a,
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s89, s89, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s88, s88, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s89
-; VI-NEXT:    s_or_b32 s37, s17, s88
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s88, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s79, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17
@@ -28132,10 +28132,10 @@ define inreg <13 x i64> @bitcast_v52f16_to_v13i64_scalar(<52 x half> inreg %a, i
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s89, s89, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s88, s88, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s89
-; VI-NEXT:    s_or_b32 s37, s17, s88
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s88, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s79, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17
@@ -29667,7 +29667,7 @@ define inreg <52 x i16> @bitcast_v13f64_to_v52i16_scalar(<13 x double> inreg %a,
 ; VI-NEXT:    buffer_store_dword v41, off, s[0:3], s32 offset:8 ; 4-byte Folded Spill
 ; VI-NEXT:    buffer_store_dword v42, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
 ; VI-NEXT:    buffer_store_dword v43, off, s[0:3], s32 ; 4-byte Folded Spill
-; VI-NEXT:    v_readfirstlane_b32 s12, v12
+; VI-NEXT:    v_readfirstlane_b32 s14, v12
 ; VI-NEXT:    v_readfirstlane_b32 s5, v11
 ; VI-NEXT:    v_readfirstlane_b32 s4, v10
 ; VI-NEXT:    v_readfirstlane_b32 s7, v9
@@ -29676,11 +29676,11 @@ define inreg <52 x i16> @bitcast_v13f64_to_v52i16_scalar(<13 x double> inreg %a,
 ; VI-NEXT:    v_readfirstlane_b32 s8, v6
 ; VI-NEXT:    v_readfirstlane_b32 s11, v5
 ; VI-NEXT:    v_readfirstlane_b32 s10, v4
-; VI-NEXT:    v_readfirstlane_b32 s15, v3
-; VI-NEXT:    v_readfirstlane_b32 s14, v2
-; VI-NEXT:    v_readfirstlane_b32 s13, v1
-; VI-NEXT:    s_cmp_lg_u32 s12, 0
-; VI-NEXT:    v_readfirstlane_b32 s12, v0
+; VI-NEXT:    v_readfirstlane_b32 s13, v3
+; VI-NEXT:    v_readfirstlane_b32 s12, v2
+; VI-NEXT:    v_readfirstlane_b32 s15, v1
+; VI-NEXT:    s_cmp_lg_u32 s14, 0
+; VI-NEXT:    v_readfirstlane_b32 s14, v0
 ; VI-NEXT:    s_cbranch_scc0 .LBB49_2
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_lshr_b32 s40, s5, 16
@@ -29691,10 +29691,10 @@ define inreg <52 x i16> @bitcast_v13f64_to_v52i16_scalar(<13 x double> inreg %a,
 ; VI-NEXT:    s_lshr_b32 s45, s8, 16
 ; VI-NEXT:    s_lshr_b32 s46, s11, 16
 ; VI-NEXT:    s_lshr_b32 s47, s10, 16
-; VI-NEXT:    s_lshr_b32 s56, s15, 16
-; VI-NEXT:    s_lshr_b32 s57, s14, 16
-; VI-NEXT:    s_lshr_b32 s58, s13, 16
-; VI-NEXT:    s_lshr_b32 s59, s12, 16
+; VI-NEXT:    s_lshr_b32 s56, s13, 16
+; VI-NEXT:    s_lshr_b32 s57, s12, 16
+; VI-NEXT:    s_lshr_b32 s58, s15, 16
+; VI-NEXT:    s_lshr_b32 s59, s14, 16
 ; VI-NEXT:    s_lshr_b32 s60, s29, 16
 ; VI-NEXT:    s_lshr_b32 s61, s28, 16
 ; VI-NEXT:    s_lshr_b32 s62, s27, 16
@@ -29737,13 +29737,13 @@ define inreg <52 x i16> @bitcast_v13f64_to_v52i16_scalar(<13 x double> inreg %a,
 ; VI-NEXT:    v_mov_b32_e32 v39, s61
 ; VI-NEXT:    v_mov_b32_e32 v13, s29
 ; VI-NEXT:    v_mov_b32_e32 v38, s60
-; VI-NEXT:    v_mov_b32_e32 v14, s12
+; VI-NEXT:    v_mov_b32_e32 v14, s14
 ; VI-NEXT:    v_mov_b32_e32 v37, s59
-; VI-NEXT:    v_mov_b32_e32 v15, s13
+; VI-NEXT:    v_mov_b32_e32 v15, s15
 ; VI-NEXT:    v_mov_b32_e32 v36, s58
-; VI-NEXT:    v_mov_b32_e32 v16, s14
+; VI-NEXT:    v_mov_b32_e32 v16, s12
 ; VI-NEXT:    v_mov_b32_e32 v35, s57
-; VI-NEXT:    v_mov_b32_e32 v17, s15
+; VI-NEXT:    v_mov_b32_e32 v17, s13
 ; VI-NEXT:    v_mov_b32_e32 v34, s56
 ; VI-NEXT:    v_mov_b32_e32 v18, s10
 ; VI-NEXT:    v_mov_b32_e32 v33, s47
@@ -29767,8 +29767,8 @@ define inreg <52 x i16> @bitcast_v13f64_to_v52i16_scalar(<13 x double> inreg %a,
 ; VI-NEXT:    v_add_f64 v[22:23], s[6:7], 1.0
 ; VI-NEXT:    v_add_f64 v[20:21], s[8:9], 1.0
 ; VI-NEXT:    v_add_f64 v[18:19], s[10:11], 1.0
-; VI-NEXT:    v_add_f64 v[16:17], s[14:15], 1.0
-; VI-NEXT:    v_add_f64 v[14:15], s[12:13], 1.0
+; VI-NEXT:    v_add_f64 v[16:17], s[12:13], 1.0
+; VI-NEXT:    v_add_f64 v[14:15], s[14:15], 1.0
 ; VI-NEXT:    v_add_f64 v[12:13], s[28:29], 1.0
 ; VI-NEXT:    v_add_f64 v[10:11], s[26:27], 1.0
 ; VI-NEXT:    v_add_f64 v[8:9], s[24:25], 1.0
@@ -33381,7 +33381,7 @@ define inreg <52 x half> @bitcast_v13f64_to_v52f16_scalar(<13 x double> inreg %a
 ; VI-NEXT:    buffer_store_dword v41, off, s[0:3], s32 offset:8 ; 4-byte Folded Spill
 ; VI-NEXT:    buffer_store_dword v42, off, s[0:3], s32 offset:4 ; 4-byte Folded Spill
 ; VI-NEXT:    buffer_store_dword v43, off, s[0:3], s32 ; 4-byte Folded Spill
-; VI-NEXT:    v_readfirstlane_b32 s12, v12
+; VI-NEXT:    v_readfirstlane_b32 s14, v12
 ; VI-NEXT:    v_readfirstlane_b32 s5, v11
 ; VI-NEXT:    v_readfirstlane_b32 s4, v10
 ; VI-NEXT:    v_readfirstlane_b32 s7, v9
@@ -33390,11 +33390,11 @@ define inreg <52 x half> @bitcast_v13f64_to_v52f16_scalar(<13 x double> inreg %a
 ; VI-NEXT:    v_readfirstlane_b32 s8, v6
 ; VI-NEXT:    v_readfirstlane_b32 s11, v5
 ; VI-NEXT:    v_readfirstlane_b32 s10, v4
-; VI-NEXT:    v_readfirstlane_b32 s15, v3
-; VI-NEXT:    v_readfirstlane_b32 s14, v2
-; VI-NEXT:    v_readfirstlane_b32 s13, v1
-; VI-NEXT:    s_cmp_lg_u32 s12, 0
-; VI-NEXT:    v_readfirstlane_b32 s12, v0
+; VI-NEXT:    v_readfirstlane_b32 s13, v3
+; VI-NEXT:    v_readfirstlane_b32 s12, v2
+; VI-NEXT:    v_readfirstlane_b32 s15, v1
+; VI-NEXT:    s_cmp_lg_u32 s14, 0
+; VI-NEXT:    v_readfirstlane_b32 s14, v0
 ; VI-NEXT:    s_cbranch_scc0 .LBB53_2
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_lshr_b32 s40, s5, 16
@@ -33405,10 +33405,10 @@ define inreg <52 x half> @bitcast_v13f64_to_v52f16_scalar(<13 x double> inreg %a
 ; VI-NEXT:    s_lshr_b32 s45, s8, 16
 ; VI-NEXT:    s_lshr_b32 s46, s11, 16
 ; VI-NEXT:    s_lshr_b32 s47, s10, 16
-; VI-NEXT:    s_lshr_b32 s56, s15, 16
-; VI-NEXT:    s_lshr_b32 s57, s14, 16
-; VI-NEXT:    s_lshr_b32 s58, s13, 16
-; VI-NEXT:    s_lshr_b32 s59, s12, 16
+; VI-NEXT:    s_lshr_b32 s56, s13, 16
+; VI-NEXT:    s_lshr_b32 s57, s12, 16
+; VI-NEXT:    s_lshr_b32 s58, s15, 16
+; VI-NEXT:    s_lshr_b32 s59, s14, 16
 ; VI-NEXT:    s_lshr_b32 s60, s29, 16
 ; VI-NEXT:    s_lshr_b32 s61, s28, 16
 ; VI-NEXT:    s_lshr_b32 s62, s27, 16
@@ -33451,13 +33451,13 @@ define inreg <52 x half> @bitcast_v13f64_to_v52f16_scalar(<13 x double> inreg %a
 ; VI-NEXT:    v_mov_b32_e32 v39, s61
 ; VI-NEXT:    v_mov_b32_e32 v13, s29
 ; VI-NEXT:    v_mov_b32_e32 v38, s60
-; VI-NEXT:    v_mov_b32_e32 v14, s12
+; VI-NEXT:    v_mov_b32_e32 v14, s14
 ; VI-NEXT:    v_mov_b32_e32 v37, s59
-; VI-NEXT:    v_mov_b32_e32 v15, s13
+; VI-NEXT:    v_mov_b32_e32 v15, s15
 ; VI-NEXT:    v_mov_b32_e32 v36, s58
-; VI-NEXT:    v_mov_b32_e32 v16, s14
+; VI-NEXT:    v_mov_b32_e32 v16, s12
 ; VI-NEXT:    v_mov_b32_e32 v35, s57
-; VI-NEXT:    v_mov_b32_e32 v17, s15
+; VI-NEXT:    v_mov_b32_e32 v17, s13
 ; VI-NEXT:    v_mov_b32_e32 v34, s56
 ; VI-NEXT:    v_mov_b32_e32 v18, s10
 ; VI-NEXT:    v_mov_b32_e32 v33, s47
@@ -33481,8 +33481,8 @@ define inreg <52 x half> @bitcast_v13f64_to_v52f16_scalar(<13 x double> inreg %a
 ; VI-NEXT:    v_add_f64 v[22:23], s[6:7], 1.0
 ; VI-NEXT:    v_add_f64 v[20:21], s[8:9], 1.0
 ; VI-NEXT:    v_add_f64 v[18:19], s[10:11], 1.0
-; VI-NEXT:    v_add_f64 v[16:17], s[14:15], 1.0
-; VI-NEXT:    v_add_f64 v[14:15], s[12:13], 1.0
+; VI-NEXT:    v_add_f64 v[16:17], s[12:13], 1.0
+; VI-NEXT:    v_add_f64 v[14:15], s[14:15], 1.0
 ; VI-NEXT:    v_add_f64 v[12:13], s[28:29], 1.0
 ; VI-NEXT:    v_add_f64 v[10:11], s[26:27], 1.0
 ; VI-NEXT:    v_add_f64 v[8:9], s[24:25], 1.0
@@ -35821,10 +35821,10 @@ define inreg <13 x double> @bitcast_v52f16_to_v13f64_scalar(<52 x half> inreg %a
 ; VI-NEXT:  ; %bb.1: ; %cmp.false
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s16
 ; VI-NEXT:    s_lshl_b32 s89, s89, 16
-; VI-NEXT:    s_and_b32 s17, 0xffff, s17
-; VI-NEXT:    s_lshl_b32 s88, s88, 16
 ; VI-NEXT:    s_or_b32 s36, s16, s89
-; VI-NEXT:    s_or_b32 s37, s17, s88
+; VI-NEXT:    s_and_b32 s16, 0xffff, s17
+; VI-NEXT:    s_lshl_b32 s17, s88, 16
+; VI-NEXT:    s_or_b32 s37, s16, s17
 ; VI-NEXT:    s_and_b32 s16, 0xffff, s18
 ; VI-NEXT:    s_lshl_b32 s17, s79, 16
 ; VI-NEXT:    s_or_b32 s38, s16, s17

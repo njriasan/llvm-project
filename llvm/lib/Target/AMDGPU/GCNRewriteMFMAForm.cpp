@@ -1127,5 +1127,11 @@ void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
   for (unsigned Region = 0; Region < DAG.Regions.size(); Region++)
     DAG.LiveIns[Region] = LiveInUpdater.getLiveRegsForRegionIdx(Region);
 
-  DAG.Pressure[RegionIdx] = DAG.getRealRegPressure(RegionIdx);
+  // The rewrite reclassifies registers across the function in this stage's
+  // init, so remeasure every region. A skipped region, or one whose
+  // rescheduling reverts to its old pressure, would otherwise keep
+  // ArchVGPR pressure that's in the AGPR bank now.
+  for (unsigned Region = 0; Region < DAG.Regions.size(); Region++)
+    DAG.Pressure[Region] = DAG.getRealRegPressure(Region);
+  DAG.updateOccupancyFromPressure();
 }

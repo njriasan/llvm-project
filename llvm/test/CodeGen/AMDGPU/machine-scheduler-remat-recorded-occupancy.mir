@@ -785,10 +785,9 @@ body:             |
 # The reachable code needs fourteen SGPRs. Dead bb.1 carries 112 more while
 # the constants live through it, which used to select spill reduction and
 # sink every constant into the self-loop, where they'd run each iteration.
-# Earlier stages still schedule the dead region, so the recorded value stays
-# at seven waves; this case pins the schedule.
+# No stage lets the dead region lower the recorded value either.
 # CHECK-LABEL: name: unreachable_pressure_does_not_drive_remat
-# CHECK: occupancy: 7
+# CHECK: occupancy: 8
 # CHECK: bb.0:
 # CHECK: S_MOV_B32 1
 # CHECK: S_MOV_B32 12

@@ -3931,57 +3931,51 @@ define amdgpu_cs void @amdgpu_cs_v32i1(<32 x i1> %arg0) {
 ;
 ; VI-LABEL: amdgpu_cs_v32i1:
 ; VI:       ; %bb.0:
-; VI-NEXT:    v_and_b32_e32 v6, 1, v6
-; VI-NEXT:    v_lshlrev_b16_e32 v5, 1, v5
-; VI-NEXT:    v_and_b32_e32 v4, 1, v4
 ; VI-NEXT:    v_and_b32_e32 v2, 1, v2
 ; VI-NEXT:    v_lshlrev_b16_e32 v1, 1, v1
 ; VI-NEXT:    v_and_b32_e32 v0, 1, v0
-; VI-NEXT:    v_lshlrev_b16_e32 v7, 3, v7
-; VI-NEXT:    v_lshlrev_b16_e32 v6, 2, v6
-; VI-NEXT:    v_or_b32_e32 v4, v4, v5
 ; VI-NEXT:    v_lshlrev_b16_e32 v3, 3, v3
 ; VI-NEXT:    v_lshlrev_b16_e32 v2, 2, v2
 ; VI-NEXT:    v_or_b32_e32 v0, v0, v1
-; VI-NEXT:    v_or_b32_e32 v6, v7, v6
-; VI-NEXT:    v_and_b32_e32 v4, 3, v4
 ; VI-NEXT:    v_or_b32_e32 v2, v3, v2
 ; VI-NEXT:    v_and_b32_e32 v0, 3, v0
-; VI-NEXT:    v_or_b32_e32 v4, v4, v6
 ; VI-NEXT:    v_or_b32_e32 v0, v0, v2
-; VI-NEXT:    v_lshlrev_b16_e32 v1, 4, v4
-; VI-NEXT:    v_and_b32_e32 v0, 15, v0
 ; VI-NEXT:    v_and_b32_e32 v2, 1, v30
-; VI-NEXT:    v_or_b32_e32 v0, v0, v1
+; VI-NEXT:    v_and_b32_e32 v6, 1, v6
+; VI-NEXT:    v_lshlrev_b16_e32 v5, 1, v5
+; VI-NEXT:    v_and_b32_e32 v4, 1, v4
 ; VI-NEXT:    v_lshlrev_b16_e32 v1, 3, v31
 ; VI-NEXT:    v_lshlrev_b16_e32 v2, 2, v2
+; VI-NEXT:    v_lshlrev_b16_e32 v7, 3, v7
+; VI-NEXT:    v_lshlrev_b16_e32 v6, 2, v6
+; VI-NEXT:    v_or_b32_e32 v4, v4, v5
 ; VI-NEXT:    v_or_b32_e32 v1, v1, v2
 ; VI-NEXT:    v_lshlrev_b16_e32 v2, 1, v29
 ; VI-NEXT:    v_and_b32_e32 v3, 1, v28
+; VI-NEXT:    v_or_b32_e32 v6, v7, v6
+; VI-NEXT:    v_and_b32_e32 v4, 3, v4
 ; VI-NEXT:    v_or_b32_e32 v2, v3, v2
+; VI-NEXT:    v_or_b32_e32 v4, v4, v6
 ; VI-NEXT:    v_and_b32_e32 v2, 3, v2
 ; VI-NEXT:    v_and_b32_e32 v3, 1, v26
+; VI-NEXT:    v_lshlrev_b16_e32 v4, 4, v4
+; VI-NEXT:    v_and_b32_e32 v0, 15, v0
 ; VI-NEXT:    v_or_b32_e32 v1, v2, v1
 ; VI-NEXT:    v_lshlrev_b16_e32 v2, 3, v27
 ; VI-NEXT:    v_lshlrev_b16_e32 v3, 2, v3
-; VI-NEXT:    v_and_b32_e32 v10, 1, v10
-; VI-NEXT:    v_lshlrev_b16_e32 v9, 1, v9
-; VI-NEXT:    v_and_b32_e32 v8, 1, v8
+; VI-NEXT:    v_or_b32_e32 v0, v0, v4
 ; VI-NEXT:    v_or_b32_e32 v2, v2, v3
 ; VI-NEXT:    v_lshlrev_b16_e32 v3, 1, v25
 ; VI-NEXT:    v_and_b32_e32 v4, 1, v24
-; VI-NEXT:    v_lshlrev_b16_e32 v11, 3, v11
-; VI-NEXT:    v_lshlrev_b16_e32 v10, 2, v10
-; VI-NEXT:    v_or_b32_e32 v8, v8, v9
 ; VI-NEXT:    v_or_b32_e32 v3, v4, v3
-; VI-NEXT:    v_or_b32_e32 v10, v11, v10
-; VI-NEXT:    v_and_b32_e32 v8, 3, v8
+; VI-NEXT:    v_lshlrev_b16_e32 v9, 1, v9
+; VI-NEXT:    v_and_b32_e32 v8, 1, v8
 ; VI-NEXT:    v_and_b32_e32 v3, 3, v3
-; VI-NEXT:    v_or_b32_e32 v8, v8, v10
-; VI-NEXT:    v_mov_b32_e32 v10, 15
+; VI-NEXT:    v_or_b32_e32 v8, v8, v9
+; VI-NEXT:    v_mov_b32_e32 v9, 15
 ; VI-NEXT:    v_or_b32_e32 v2, v3, v2
 ; VI-NEXT:    v_lshlrev_b16_e32 v1, 12, v1
-; VI-NEXT:    v_and_b32_sdwa v2, v2, v10 dst_sel:BYTE_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; VI-NEXT:    v_and_b32_sdwa v2, v2, v9 dst_sel:BYTE_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; VI-NEXT:    v_and_b32_e32 v3, 1, v22
 ; VI-NEXT:    v_or_b32_e32 v1, v1, v2
 ; VI-NEXT:    v_lshlrev_b16_e32 v2, 3, v23
@@ -3998,23 +3992,29 @@ define amdgpu_cs void @amdgpu_cs_v32i1(<32 x i1> %arg0) {
 ; VI-NEXT:    v_and_b32_e32 v14, 1, v14
 ; VI-NEXT:    v_lshlrev_b16_e32 v13, 1, v13
 ; VI-NEXT:    v_and_b32_e32 v12, 1, v12
+; VI-NEXT:    v_and_b32_e32 v10, 1, v10
 ; VI-NEXT:    v_or_b32_e32 v3, v3, v4
 ; VI-NEXT:    v_lshlrev_b16_e32 v4, 1, v17
 ; VI-NEXT:    v_and_b32_e32 v5, 1, v16
 ; VI-NEXT:    v_lshlrev_b16_e32 v15, 3, v15
 ; VI-NEXT:    v_lshlrev_b16_e32 v14, 2, v14
 ; VI-NEXT:    v_or_b32_e32 v12, v12, v13
+; VI-NEXT:    v_lshlrev_b16_e32 v11, 3, v11
+; VI-NEXT:    v_lshlrev_b16_e32 v10, 2, v10
 ; VI-NEXT:    v_or_b32_e32 v4, v5, v4
 ; VI-NEXT:    v_or_b32_e32 v14, v15, v14
 ; VI-NEXT:    v_and_b32_e32 v12, 3, v12
+; VI-NEXT:    v_or_b32_e32 v10, v11, v10
+; VI-NEXT:    v_and_b32_e32 v8, 3, v8
 ; VI-NEXT:    v_and_b32_e32 v4, 3, v4
 ; VI-NEXT:    v_or_b32_e32 v12, v12, v14
+; VI-NEXT:    v_or_b32_e32 v8, v8, v10
 ; VI-NEXT:    v_or_b32_e32 v3, v4, v3
-; VI-NEXT:    v_lshlrev_b16_e32 v9, 12, v12
-; VI-NEXT:    v_and_b32_sdwa v8, v8, v10 dst_sel:BYTE_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; VI-NEXT:    v_lshlrev_b16_e32 v11, 12, v12
+; VI-NEXT:    v_and_b32_sdwa v8, v8, v9 dst_sel:BYTE_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; VI-NEXT:    v_lshlrev_b16_e32 v2, 4, v2
 ; VI-NEXT:    v_and_b32_e32 v3, 15, v3
-; VI-NEXT:    v_or_b32_e32 v8, v9, v8
+; VI-NEXT:    v_or_b32_e32 v8, v11, v8
 ; VI-NEXT:    v_or_b32_e32 v2, v3, v2
 ; VI-NEXT:    v_or_b32_sdwa v0, v0, v8 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
 ; VI-NEXT:    v_or_b32_sdwa v1, v2, v1 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:BYTE_0 src1_sel:DWORD
