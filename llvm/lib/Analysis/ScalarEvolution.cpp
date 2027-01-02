@@ -4066,9 +4066,90 @@ void ScalarEvolution::getPoisonGeneratingValues(
     Result.insert(SU->getValue());
 }
 
+namespace {
+/// Whether canReuseInstruction may drop poison-generating annotations below an
+/// instruction on the path to the reused instruction.
+enum class DropAnnotations { Never, UnlessAddRec, Always };
+} // namespace
+
+/// Return whether annotations can be dropped below the operands of \p I, given
+/// that \p Parent applies to \p I itself. The SCEV of \p I can rely on facts
+/// that those annotations provide, such as a known zero bit that simplifies a
+/// mask, or no-wrap flags that let an extension be pushed into its operand.
+static DropAnnotations getOperandDropAnnotations(const Instruction *I,
+                                                 DropAnnotations Parent,
+                                                 const DataLayout &DL) {
+  // Extensions, divisions and min/max use the operand's no-wrap flags and
+  // range. For a modeled operand those come from IR flags only for an
+  // addrec, which takes them from its increment; an operand SCEV left
+  // unknown is refused by the caller, since its range can come straight
+  // from value tracking.
+  auto Extend = [&] { return std::min(Parent, DropAnnotations::UnlessAddRec); };
+  uint64_t ShiftAmt;
+  switch (I->getOpcode()) {
+  case Instruction::Add:
+  case Instruction::Sub:
+  case Instruction::Mul:
+  case Instruction::Trunc:
+    return Parent;
+  case Instruction::Shl:
+    return match(I->getOperand(1), m_ShiftAmt(ShiftAmt))
+               ? Parent
+               : DropAnnotations::Never;
+  case Instruction::PHI:
+    return Parent == DropAnnotations::Always ? Parent : DropAnnotations::Never;
+  case Instruction::ZExt:
+  case Instruction::UDiv:
+  case Instruction::URem:
+    return Extend();
+  case Instruction::LShr:
+    return match(I->getOperand(1), m_ShiftAmt(ShiftAmt))
+               ? Extend()
+               : DropAnnotations::Never;
+  case Instruction::And: {
+    // A mask of contiguous bits is modeled exactly. For other masks, SCEV uses
+    // the known bits of the operand.
+    const APInt *Mask;
+    if (match(I->getOperand(1), m_APInt(Mask)) && Mask->isShiftedMask())
+      return Extend();
+    return DropAnnotations::Never;
+  }
+  case Instruction::SExt:
+    // The SCEV of a sign-extended sub uses the nsw flag of the sub directly.
+    if (match(I->getOperand(0), m_NSWSub(m_Value(), m_Value())))
+      return DropAnnotations::Never;
+    return Extend();
+  case Instruction::AShr:
+    return match(I->getOperand(1), m_ShiftAmt(ShiftAmt))
+               ? Extend()
+               : DropAnnotations::Never;
+  case Instruction::Xor:
+    // A bitwise not is modeled as -1 - x.
+    return match(I->getOperand(1), m_AllOnes()) ? Parent
+                                                : DropAnnotations::Never;
+  case Instruction::Call:
+    if (isa<MinMaxIntrinsic>(I))
+      return Extend();
+    return DropAnnotations::Never;
+  case Instruction::GetElementPtr: {
+    // Narrower indices are sign extended.
+    unsigned IndexWidth = DL.getIndexTypeSizeInBits(I->getType());
+    if (all_of(drop_begin(I->operands()), [&](const Use &Op) {
+          return isa<Constant>(Op) ||
+                 Op->getType()->getScalarSizeInBits() == IndexWidth;
+        }))
+      return Parent;
+    return Extend();
+  }
+  default:
+    return DropAnnotations::Never;
+  }
+}
+
 bool ScalarEvolution::canReuseInstruction(
     const SCEV *S, Instruction *I,
-    SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts) {
+    SmallVectorImpl<Instruction *> &DropPoisonGeneratingInsts,
+    const Instruction *OrToAdd) {
   // If the instruction cannot be poison, it's always safe to reuse.
   if (programUndefinedIfPoison(I))
     return true;
@@ -4080,15 +4161,22 @@ bool ScalarEvolution::canReuseInstruction(
   SmallPtrSet<const Value *, 8> PoisonVals;
   getPoisonGeneratingValues(PoisonVals, S);
 
-  SmallVector<Value *> Worklist;
-  SmallPtrSet<Value *, 8> Visited;
-  Worklist.push_back(I);
+  // Dropping annotations is only safe if each instruction between them and I
+  // computes the same SCEV without them. Revisit a value if a later path to it
+  // allows less than the paths it was reached on before.
+  SmallVector<std::pair<Value *, DropAnnotations>> Worklist;
+  SmallDenseMap<Value *, DropAnnotations, 16> Visited;
+  Worklist.emplace_back(I, DropAnnotations::Always);
   unsigned NumVisitedInsts = 0;
   const unsigned InstLimit = std::max<unsigned>(16, S->getExpressionSize());
   while (!Worklist.empty()) {
-    Value *V = Worklist.pop_back_val();
-    if (!Visited.insert(V).second)
-      continue;
+    auto [V, Drop] = Worklist.pop_back_val();
+    auto [It, FirstVisit] = Visited.try_emplace(V, Drop);
+    if (!FirstVisit) {
+      if (It->second <= Drop)
+        continue;
+      It->second = Drop;
+    }
 
     // Either the value can't be poison, or the S would also be poison if it
     // is.
@@ -4096,7 +4184,7 @@ bool ScalarEvolution::canReuseInstruction(
       continue;
 
     // Avoid walking large instruction graphs.
-    if (++NumVisitedInsts > InstLimit)
+    if (FirstVisit && ++NumVisitedInsts > InstLimit)
       return false;
 
     auto *I = dyn_cast<Instruction>(V);
@@ -4107,7 +4195,7 @@ bool ScalarEvolution::canReuseInstruction(
     // can't replace an arbitrary add with disjoint or, even if we drop the
     // flag. We would need to convert the or into an add.
     if (auto *PDI = dyn_cast<PossiblyDisjointInst>(I))
-      if (PDI->isDisjoint())
+      if (PDI->isDisjoint() && I != OrToAdd)
         return false;
 
     // FIXME: Ignore vscale, even though it technically could be poison. Do this
@@ -4120,11 +4208,50 @@ bool ScalarEvolution::canReuseInstruction(
     if (canCreatePoison(cast<Operator>(I), /*ConsiderFlagsAndMetadata*/ false))
       return false;
 
-    // If the instruction can't create poison, we can recurse to its operands.
-    if (I->hasPoisonGeneratingAnnotations())
-      DropPoisonGeneratingInsts.push_back(I);
+    if (I != OrToAdd && isSCEVable(I->getType())) {
+      const SCEV *IS = getSCEV(I);
+      // An unknown that isn't a poison contributor of S was folded away or
+      // blocked, and a constructor can fold it using a range value tracking
+      // took from the very annotation at issue -- a ctlz under umax, a call
+      // with a range attribute, an unmodelled ashr. No opcode reasoning can
+      // tell what was used, so nothing at or below it can be relaxed. A
+      // clean unknown whose leaves S already contains, such as a select
+      // condition, still passes.
+      if (isa<SCEVUnknown>(IS))
+        Drop = DropAnnotations::Never;
+      // A PHI that isn't the induction variable of its addrec was read as
+      // something else, such as the min/max hiding in a select-like merge,
+      // whose condition isn't even an operand here. That min/max can fold
+      // all the way to another PHI's addrec, so the header has to match.
+      if (auto *PN = dyn_cast<PHINode>(I);
+          PN && PN->getNumIncomingValues() > 1) {
+        auto *AR = dyn_cast<SCEVAddRecExpr>(IS);
+        if (!AR || AR->getLoop()->getHeader() != I->getParent())
+          Drop = DropAnnotations::Never;
+        // Below an operation that can use no-wrap flags, a flagged addrec
+        // isn't safe just because this PHI's increment is unflagged: SCEV
+        // canonicalizes twin counters to one expression, so the flags can
+        // have come from a sibling this walk never sees.
+        else if (Drop != DropAnnotations::Always &&
+                 AR->getNoWrapFlags() != SCEV::FlagNone)
+          return false;
+      }
+    }
 
-    llvm::append_range(Worklist, I->operands());
+    // If the instruction can't create poison, we can recurse to its operands.
+    if (I->hasPoisonGeneratingAnnotations()) {
+      if (Drop == DropAnnotations::Never)
+        return false;
+      if (FirstVisit)
+        DropPoisonGeneratingInsts.push_back(I);
+    }
+
+    // A single-incoming PHI is just its incoming value.
+    if (I != OrToAdd &&
+        !(isa<PHINode>(I) && cast<PHINode>(I)->getNumIncomingValues() == 1))
+      Drop = getOperandDropAnnotations(I, Drop, getDataLayout());
+    for (Value *Op : I->operands())
+      Worklist.emplace_back(Op, Drop);
   }
   return true;
 }

@@ -53,3 +53,25 @@ define i8 @or_basis_and_stride(i8 %x, i8 %y, i8 %s) {
   %n1 = mul i8 %y1, %o0
   ret i8 %n1
 }
+
+; The basis uses nneg to prove that %mask preserves the zero-extended value.
+; If x is 128, dropping nneg would let the mask clear a live bit.
+define i16 @or_candidate_masked_basis(i8 %x, i16 %s) {
+; CHECK-LABEL: define i16 @or_candidate_masked_basis(
+; CHECK-SAME: i8 [[X:%.*]], i16 [[S:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[X]] to i16
+; CHECK-NEXT:    [[MASK:%.*]] = and i16 [[Z]], 383
+; CHECK-NEXT:    [[M0:%.*]] = mul i16 [[MASK]], [[S]]
+; CHECK-NEXT:    [[ZP:%.*]] = zext i8 [[X]] to i16
+; CHECK-NEXT:    [[O:%.*]] = or i16 [[ZP]], 256
+; CHECK-NEXT:    [[M1:%.*]] = mul i16 [[O]], [[S]]
+; CHECK-NEXT:    ret i16 [[M1]]
+;
+  %z = zext nneg i8 %x to i16
+  %mask = and i16 %z, 383
+  %m0 = mul i16 %mask, %s
+  %zp = zext i8 %x to i16
+  %o = or i16 %zp, 256
+  %m1 = mul i16 %o, %s
+  ret i16 %m1
+}

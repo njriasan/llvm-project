@@ -1108,8 +1108,15 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasis(
                        ? SE->getMulExpr(SE->getAddExpr(B, SE->getConstant(Idx)),
                                         C.StrideSCEV)
                        : SCEVUse(SE->getSCEV(I));
-    if (!SE->canReuseInstruction(Expr, I, Stored.DropList))
+    if (!SE->canReuseInstruction(Expr, I, Stored.DropList, DisjointOr)) {
+      // The same check also decides whether this candidate's own SCEV can
+      // be trusted: it may have been folded using a sibling counter's
+      // no-wrap flags or a range, in which case a clean basis still
+      // rewrites it to a different value.
+      Stored.Basis = nullptr;
+      Stored.Delta = nullptr;
       return;
+    }
   }
   // Preserve the modeled addition even if another rewrite drops the flags
   // that prove the OR's operands disjoint.
