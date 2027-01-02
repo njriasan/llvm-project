@@ -263,7 +263,7 @@ define i32 @fat_load_atomic_volatile(ptr addrspace(7) inreg %p) {
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v0, s16
-; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen th:TH_LOAD_NT scope:SCOPE_SYS{{$}}
+; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen th:TH_LOAD_NT scope:SCOPE_SYS cfs:CFS_64B{{$}}
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load atomic volatile i32, ptr addrspace(7) %p syncscope("agent") monotonic, align 4, !nontemporal !1, !amdgpu.cfs !2
@@ -324,7 +324,7 @@ define void @fat_store_atomic_volatile(ptr addrspace(7) inreg %p, i32 %v) {
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v1, s16
-; GFX1310-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen th:TH_STORE_NT scope:SCOPE_SYS{{$}}
+; GFX1310-NEXT:    buffer_store_b32 v0, v1, s[0:3], null offen th:TH_STORE_NT scope:SCOPE_SYS cfs:CFS_64B{{$}}
 ; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   store atomic volatile i32 %v, ptr addrspace(7) %p syncscope("agent") monotonic, align 4, !nontemporal !1, !amdgpu.cfs !2
@@ -354,7 +354,7 @@ define i32 @global_load_volatile_cfs(ptr addrspace(1) %p) {
 ; GFX1310-NEXT:    s_wait_expcnt 0x0
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
-; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off scope:SCOPE_SYS{{$}}
+; GFX1310-NEXT:    global_load_b32 v0, v[0:1], off scope:SCOPE_SYS cfs:CFS_64B{{$}}
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load volatile i32, ptr addrspace(1) %p, align 4, !amdgpu.cfs !2
@@ -383,7 +383,7 @@ define void @global_store_volatile_cfs(ptr addrspace(1) %p, i32 %v) {
 ; GFX1310-NEXT:    s_wait_expcnt 0x0
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
-; GFX1310-NEXT:    global_store_b32 v[0:1], v2, off scope:SCOPE_SYS{{$}}
+; GFX1310-NEXT:    global_store_b32 v[0:1], v2, off scope:SCOPE_SYS cfs:CFS_64B{{$}}
 ; GFX1310-NEXT:    s_wait_storecnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   store volatile i32 %v, ptr addrspace(1) %p, align 4, !amdgpu.cfs !2
@@ -415,10 +415,49 @@ define i32 @fat_load_volatile_cfs(ptr addrspace(7) inreg %p) {
 ; GFX1310-NEXT:    s_wait_samplecnt 0x0
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    v_mov_b32_e32 v0, s16
-; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen scope:SCOPE_SYS{{$}}
+; GFX1310-NEXT:    buffer_load_b32 v0, v0, s[0:3], null offen scope:SCOPE_SYS cfs:CFS_64B{{$}}
 ; GFX1310-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %v = load volatile i32, ptr addrspace(7) %p, align 4, !amdgpu.cfs !2
+  ret i32 %v
+}
+
+; An acquire RMW gains its wait after the access, which is where the
+; iterator ends up too.
+define i32 @global_rmw_acquire_cfs(ptr addrspace(1) %p) {
+; GFX942-LABEL: global_rmw_acquire_cfs:
+; GFX942:       ; %bb.0:
+; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX942-NEXT:    v_mov_b32_e32 v2, 1
+; GFX942-NEXT:    global_atomic_add v0, v[0:1], v2, off sc0{{$}}
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-NEXT:    buffer_inv sc1{{$}}
+; GFX942-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-LABEL: global_rmw_acquire_cfs:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_mov_b32_e32 v2, 1
+; GFX1250-NEXT:    global_atomic_add_u32 v0, v[0:1], v2, off th:TH_ATOMIC_RETURN scope:SCOPE_DEV{{$}}
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    global_inv scope:SCOPE_SE{{$}}
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1310-LABEL: global_rmw_acquire_cfs:
+; GFX1310:       ; %bb.0:
+; GFX1310-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1310-NEXT:    s_wait_expcnt 0x0
+; GFX1310-NEXT:    s_wait_samplecnt 0x0
+; GFX1310-NEXT:    s_wait_kmcnt 0x0
+; GFX1310-NEXT:    v_mov_b32_e32 v2, 1
+; GFX1310-NEXT:    global_atomic_add_u32 v0, v[0:1], v2, off th:TH_ATOMIC_RETURN scope:SCOPE_DEV cfs:CFS_64B{{$}}
+; GFX1310-NEXT:    s_wait_loadcnt 0x0
+; GFX1310-NEXT:    global_inv scope:SCOPE_DEV{{$}}
+; GFX1310-NEXT:    s_wait_loadcnt 0x0
+; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
+  %v = atomicrmw add ptr addrspace(1) %p, i32 1 syncscope("agent") acquire, align 4, !amdgpu.cfs !2
   ret i32 %v
 }
 

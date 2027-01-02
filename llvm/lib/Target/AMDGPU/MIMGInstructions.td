@@ -631,6 +631,7 @@ class VSAMPLE_Sampler_nortn_gfx13_Base<mimgopc op, string opcode, int num_addrs,
                                   bit isIndexedSamp, RegisterOperand Addr3RC = VGPROp_32_Lo256,
                                   bit enableDisasm=0>
   : VSAMPLE_Sampler_nortn<op.GFX13, opcode, GFX13Gen, MIMGEncGfx13, num_addrs, RsrcRC, SampRC, Addr3RC, enableDisasm> {
+  let Inst{9-8} = cpol{8-7};
   let Inst{49-48} = !if(isIndexedRsrc, rsrc{8-7}, 0b00);
   let Inst{47-41} = rsrc{6-0};
   let Inst{63-62} = !if(isIndexedSamp, samp{8-7}, 0b00);
