@@ -4087,6 +4087,16 @@ class AMDGPUTensorLoadStore:
 let TargetFeatures = "tdm-insts" in {
 def int_amdgcn_tensor_load_to_lds    : ClangBuiltin<"__builtin_amdgcn_tensor_load_to_lds">, AMDGPUTensorLoadStore;
 def int_amdgcn_tensor_store_from_lds : ClangBuiltin<"__builtin_amdgcn_tensor_store_from_lds">, AMDGPUTensorLoadStore;
+
+// Completes every tensor transfer this wave issued before it; see
+// AMDGPUUsage for the fence pairing. The memory effects are unrestricted
+// because the transfers read and write ordinary memory through a
+// descriptor, so an inaccessible-memory-only drain would let an ordinary
+// access move across it. It isn't convergent: no lane needs to agree with
+// another to execute a wave-level wait.
+def int_amdgcn_tensor_release :
+  Intrinsic<[], [], [IntrHasSideEffects, IntrWillReturn, IntrNoCallback,
+                     IntrNoFree]>;
 } // End TargetFeatures = "tdm-insts"
 
 class AMDGPUClusterLoad<LLVMType ptr_ty>:

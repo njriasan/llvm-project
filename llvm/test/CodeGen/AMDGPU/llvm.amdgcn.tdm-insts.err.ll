@@ -17,5 +17,17 @@ define amdgpu_ps void @tensor_store_from_lds(<4 x i32> inreg %D0, <8 x i32> inre
   ret void
 }
 
+; The drain is gated the same way as the transfers it drains, so an explicit
+; request to complete tensor traffic doesn't silently vanish on a target
+; that has no such traffic. amdgpu13.10 is the interesting run: it has the
+; counter instruction but not the transfers.
+; CHECK: error: {{.*}}in function @tensor_release {{.*}}: llvm.amdgcn.tensor.release requires target feature 'tdm-insts'
+define amdgpu_ps void @tensor_release() {
+  call void @llvm.amdgcn.tensor.release()
+  fence syncscope("agent") release
+  ret void
+}
+
+declare void @llvm.amdgcn.tensor.release()
 declare void @llvm.amdgcn.tensor.load.to.lds(<4 x i32>, <8 x i32>, <4 x i32>, <4 x i32>, <8 x i32>, i32 immarg)
 declare void @llvm.amdgcn.tensor.store.from.lds(<4 x i32>, <8 x i32>, <4 x i32>, <4 x i32>, <8 x i32>, i32 immarg)
