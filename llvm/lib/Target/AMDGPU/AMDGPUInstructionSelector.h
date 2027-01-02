@@ -180,15 +180,25 @@ private:
   selectVSRC0(MachineOperand &Root) const;
 
   InstructionSelector::ComplexRendererFns
+  selectVOP3Mods0(MachineOperand &Root, bool IsCanonicalizing) const;
+  InstructionSelector::ComplexRendererFns
   selectVOP3Mods0(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVOP3Mods0NonCanonicalizing(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVOP3Mods0MinMax(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
   selectVOP3BMods0(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
   selectVOP3OMods(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
+  selectVOP3Mods(MachineOperand &Root, bool IsCanonicalizing) const;
+  InstructionSelector::ComplexRendererFns
   selectVOP3Mods(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
   selectVOP3ModsNonCanonicalizing(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVOP3ModsMinMax(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
   selectVOP3BMods(MachineOperand &Root) const;
 
@@ -237,7 +247,13 @@ private:
   selectSWMMACIndex32(MachineOperand &Root) const;
 
   InstructionSelector::ComplexRendererFns
+  selectVOP3OpSelMods(MachineOperand &Root, bool IsCanonicalizing) const;
+  InstructionSelector::ComplexRendererFns
   selectVOP3OpSelMods(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVOP3OpSelModsNonCanonicalizing(MachineOperand &Root) const;
+  InstructionSelector::ComplexRendererFns
+  selectVOP3OpSelModsMinMax(MachineOperand &Root) const;
 
   InstructionSelector::ComplexRendererFns
   selectVINTERPMods(MachineOperand &Root) const;

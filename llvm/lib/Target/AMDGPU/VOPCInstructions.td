@@ -330,15 +330,17 @@ multiclass VOPCXInstAliases <string old_name, string Arch, string real_name = ol
 }
 
 class getVOPCPat64 <SDPatternOperator cond, VOPProfile P> : LetDummies {
+  defvar Mods0 = getVOP3Mods0<P>.ret;
+  defvar Mods = getVOP3Mods<P>.ret;
   list<dag> ret = !if(P.HasModifiers,
       [(set i1:$sdst,
         (setcc (P.Src0VT
                   !if(P.HasOMod,
-                    (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp, i32:$omod),
+                    (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp, i32:$omod),
                     !if(P.HasClamp,
-                      (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp),
-                      (VOP3Mods0 P.Src0VT:$src0, i32:$src0_modifiers)))),
-               (P.Src1VT (VOP3Mods P.Src1VT:$src1, i32:$src1_modifiers)),
+                      (Mods0 P.Src0VT:$src0, i32:$src0_modifiers, i1:$clamp),
+                      (Mods0 P.Src0VT:$src0, i32:$src0_modifiers)))),
+               (P.Src1VT (Mods P.Src1VT:$src1, i32:$src1_modifiers)),
                cond))],
       [(set i1:$sdst, (setcc P.Src0VT:$src0, P.Src1VT:$src1, cond))]);
 }

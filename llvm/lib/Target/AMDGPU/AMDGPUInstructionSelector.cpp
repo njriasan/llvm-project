@@ -4920,10 +4920,11 @@ AMDGPUInstructionSelector::selectVSRC0(MachineOperand &Root) const {
 }
 
 InstructionSelector::ComplexRendererFns
-AMDGPUInstructionSelector::selectVOP3Mods0(MachineOperand &Root) const {
+AMDGPUInstructionSelector::selectVOP3Mods0(MachineOperand &Root,
+                                           bool IsCanonicalizing) const {
   Register Src;
   unsigned Mods;
-  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg());
+  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg(), IsCanonicalizing);
 
   return {{
       [=](MachineInstrBuilder &MIB) {
@@ -4933,6 +4934,22 @@ AMDGPUInstructionSelector::selectVOP3Mods0(MachineOperand &Root) const {
       [=](MachineInstrBuilder &MIB) { MIB.addImm(0); },    // clamp
       [=](MachineInstrBuilder &MIB) { MIB.addImm(0); }     // omod
   }};
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3Mods0(MachineOperand &Root) const {
+  return selectVOP3Mods0(Root, /*IsCanonicalizing=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3Mods0NonCanonicalizing(
+    MachineOperand &Root) const {
+  return selectVOP3Mods0(Root, /*IsCanonicalizing=*/false);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3Mods0MinMax(MachineOperand &Root) const {
+  return selectVOP3Mods0(Root, Subtarget->supportsMinMaxDenormModes());
 }
 
 InstructionSelector::ComplexRendererFns
@@ -4963,10 +4980,11 @@ AMDGPUInstructionSelector::selectVOP3OMods(MachineOperand &Root) const {
 }
 
 InstructionSelector::ComplexRendererFns
-AMDGPUInstructionSelector::selectVOP3Mods(MachineOperand &Root) const {
+AMDGPUInstructionSelector::selectVOP3Mods(MachineOperand &Root,
+                                          bool IsCanonicalizing) const {
   Register Src;
   unsigned Mods;
-  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg());
+  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg(), IsCanonicalizing);
 
   return {{
       [=](MachineInstrBuilder &MIB) {
@@ -4977,19 +4995,21 @@ AMDGPUInstructionSelector::selectVOP3Mods(MachineOperand &Root) const {
 }
 
 InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3Mods(MachineOperand &Root) const {
+  return selectVOP3Mods(Root, /*IsCanonicalizing=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectVOP3ModsNonCanonicalizing(
     MachineOperand &Root) const {
-  Register Src;
-  unsigned Mods;
-  std::tie(Src, Mods) =
-      selectVOP3ModsImpl(Root.getReg(), /*IsCanonicalizing=*/false);
+  return selectVOP3Mods(Root, /*IsCanonicalizing=*/false);
+}
 
-  return {{
-      [=](MachineInstrBuilder &MIB) {
-        MIB.addReg(copyToVGPRIfSrcFolded(Src, Mods, Root, MIB));
-      },
-      [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); } // src_mods
-  }};
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3ModsMinMax(MachineOperand &Root) const {
+  // Plain min/max only flush denormal inputs where the target supports
+  // their denormal modes.
+  return selectVOP3Mods(Root, Subtarget->supportsMinMaxDenormModes());
 }
 
 InstructionSelector::ComplexRendererFns
@@ -5934,10 +5954,11 @@ AMDGPUInstructionSelector::selectSWMMACIndex32(MachineOperand &Root) const {
 }
 
 InstructionSelector::ComplexRendererFns
-AMDGPUInstructionSelector::selectVOP3OpSelMods(MachineOperand &Root) const {
+AMDGPUInstructionSelector::selectVOP3OpSelMods(MachineOperand &Root,
+                                               bool IsCanonicalizing) const {
   Register Src;
   unsigned Mods;
-  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg());
+  std::tie(Src, Mods) = selectVOP3ModsImpl(Root.getReg(), IsCanonicalizing);
 
   Register ExtractSrc;
   if (!Subtarget->useRealTrue16Insts() &&
@@ -5953,6 +5974,23 @@ AMDGPUInstructionSelector::selectVOP3OpSelMods(MachineOperand &Root) const {
       },
       [=](MachineInstrBuilder &MIB) { MIB.addImm(Mods); } // src_mods
   }};
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3OpSelMods(MachineOperand &Root) const {
+  return selectVOP3OpSelMods(Root, /*IsCanonicalizing=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3OpSelModsNonCanonicalizing(
+    MachineOperand &Root) const {
+  return selectVOP3OpSelMods(Root, /*IsCanonicalizing=*/false);
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3OpSelModsMinMax(
+    MachineOperand &Root) const {
+  return selectVOP3OpSelMods(Root, Subtarget->supportsMinMaxDenormModes());
 }
 
 // FIXME-TRUE16 remove when fake16 is removed

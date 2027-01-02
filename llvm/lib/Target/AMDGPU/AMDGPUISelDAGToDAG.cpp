@@ -3703,9 +3703,10 @@ bool AMDGPUDAGToDAGISel::SelectVOP3ModsImpl(SDValue In, SDValue &Src,
 }
 
 bool AMDGPUDAGToDAGISel::SelectVOP3Mods(SDValue In, SDValue &Src,
-                                        SDValue &SrcMods) const {
+                                        SDValue &SrcMods,
+                                        bool IsCanonicalizing) const {
   unsigned Mods;
-  if (SelectVOP3ModsImpl(In, Src, Mods, /*IsCanonicalizing=*/true,
+  if (SelectVOP3ModsImpl(In, Src, Mods, IsCanonicalizing,
                          /*AllowAbs=*/true)) {
     SrcMods = CurDAG->getTargetConstant(Mods, SDLoc(In), MVT::i32);
     return true;
@@ -3714,16 +3715,22 @@ bool AMDGPUDAGToDAGISel::SelectVOP3Mods(SDValue In, SDValue &Src,
   return false;
 }
 
+bool AMDGPUDAGToDAGISel::SelectVOP3Mods(SDValue In, SDValue &Src,
+                                        SDValue &SrcMods) const {
+  return SelectVOP3Mods(In, Src, SrcMods, /*IsCanonicalizing=*/true);
+}
+
 bool AMDGPUDAGToDAGISel::SelectVOP3ModsNonCanonicalizing(
     SDValue In, SDValue &Src, SDValue &SrcMods) const {
-  unsigned Mods;
-  if (SelectVOP3ModsImpl(In, Src, Mods, /*IsCanonicalizing=*/false,
-                         /*AllowAbs=*/true)) {
-    SrcMods = CurDAG->getTargetConstant(Mods, SDLoc(In), MVT::i32);
-    return true;
-  }
+  return SelectVOP3Mods(In, Src, SrcMods, /*IsCanonicalizing=*/false);
+}
 
-  return false;
+bool AMDGPUDAGToDAGISel::SelectVOP3ModsMinMax(SDValue In, SDValue &Src,
+                                              SDValue &SrcMods) const {
+  // Plain min/max only flush denormal inputs where the target supports
+  // their denormal modes.
+  return SelectVOP3Mods(In, Src, SrcMods,
+                        Subtarget->supportsMinMaxDenormModes());
 }
 
 bool AMDGPUDAGToDAGISel::SelectVOP3BMods(SDValue In, SDValue &Src,
@@ -3783,12 +3790,36 @@ bool AMDGPUDAGToDAGISel::SelectVINTERPModsHi(SDValue In, SDValue &Src,
 
 bool AMDGPUDAGToDAGISel::SelectVOP3Mods0(SDValue In, SDValue &Src,
                                          SDValue &SrcMods, SDValue &Clamp,
-                                         SDValue &Omod) const {
+                                         SDValue &Omod,
+                                         bool IsCanonicalizing) const {
   SDLoc DL(In);
   Clamp = CurDAG->getTargetConstant(0, DL, MVT::i1);
   Omod = CurDAG->getTargetConstant(0, DL, MVT::i1);
 
-  return SelectVOP3Mods(In, Src, SrcMods);
+  return SelectVOP3Mods(In, Src, SrcMods, IsCanonicalizing);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVOP3Mods0(SDValue In, SDValue &Src,
+                                         SDValue &SrcMods, SDValue &Clamp,
+                                         SDValue &Omod) const {
+  return SelectVOP3Mods0(In, Src, SrcMods, Clamp, Omod,
+                         /*IsCanonicalizing=*/true);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVOP3Mods0NonCanonicalizing(SDValue In,
+                                                          SDValue &Src,
+                                                          SDValue &SrcMods,
+                                                          SDValue &Clamp,
+                                                          SDValue &Omod) const {
+  return SelectVOP3Mods0(In, Src, SrcMods, Clamp, Omod,
+                         /*IsCanonicalizing=*/false);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVOP3Mods0MinMax(SDValue In, SDValue &Src,
+                                               SDValue &SrcMods, SDValue &Clamp,
+                                               SDValue &Omod) const {
+  return SelectVOP3Mods0(In, Src, SrcMods, Clamp, Omod,
+                         Subtarget->supportsMinMaxDenormModes());
 }
 
 bool AMDGPUDAGToDAGISel::SelectVOP3BMods0(SDValue In, SDValue &Src,
@@ -4452,9 +4483,10 @@ bool AMDGPUDAGToDAGISel::SelectVOP3OpSel(SDValue In, SDValue &Src,
 }
 
 bool AMDGPUDAGToDAGISel::SelectVOP3OpSelMods(SDValue In, SDValue &Src,
-                                             SDValue &SrcMods) const {
+                                             SDValue &SrcMods,
+                                             bool IsCanonicalizing) const {
   unsigned Mods;
-  if (!SelectVOP3ModsImpl(In, Src, Mods, /*IsCanonicalizing=*/true,
+  if (!SelectVOP3ModsImpl(In, Src, Mods, IsCanonicalizing,
                           /*AllowAbs=*/true))
     return false;
 
@@ -4464,6 +4496,22 @@ bool AMDGPUDAGToDAGISel::SelectVOP3OpSelMods(SDValue In, SDValue &Src,
 
   SrcMods = CurDAG->getTargetConstant(Mods, SDLoc(In), MVT::i32);
   return true;
+}
+
+bool AMDGPUDAGToDAGISel::SelectVOP3OpSelMods(SDValue In, SDValue &Src,
+                                             SDValue &SrcMods) const {
+  return SelectVOP3OpSelMods(In, Src, SrcMods, /*IsCanonicalizing=*/true);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVOP3OpSelModsNonCanonicalizing(
+    SDValue In, SDValue &Src, SDValue &SrcMods) const {
+  return SelectVOP3OpSelMods(In, Src, SrcMods, /*IsCanonicalizing=*/false);
+}
+
+bool AMDGPUDAGToDAGISel::SelectVOP3OpSelModsMinMax(SDValue In, SDValue &Src,
+                                                   SDValue &SrcMods) const {
+  return SelectVOP3OpSelMods(In, Src, SrcMods,
+                             Subtarget->supportsMinMaxDenormModes());
 }
 
 // Match lowered fpext from bf16 to f32. This is a bit operation extending

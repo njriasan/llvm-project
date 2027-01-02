@@ -1832,14 +1832,20 @@ def MOVRELOffset : ComplexPattern<iPTR, 2, "SelectMOVRELOffset">;
 
 def VOP3Mods0 : ComplexPattern<untyped, 4, "SelectVOP3Mods0">;
 
-// Modifiers for floating point instructions.
+// Modifiers for floating point instructions. The canonicalizing forms may
+// turn fsub 0, x into a negate modifier, because the consuming instruction
+// flushes a denormal input just as the fsub would have. Instructions that
+// don't flush their inputs must use a non-canonicalizing form instead, or
+// the fsub's flush would be lost. Plain min/max flush only on targets that
+// support their denormal modes, so they get their own forms.
 def VOP3Mods  : ComplexPattern<untyped, 2, "SelectVOP3Mods">;
 
-// VOP3 modifiers used for instructions that do not read canonicalized
-// floating point values (i.e. integer operations with FP source
-// modifiers)
 def VOP3ModsNonCanonicalizing : ComplexPattern<untyped, 2,
   "SelectVOP3ModsNonCanonicalizing">;
+def VOP3ModsMinMax : ComplexPattern<untyped, 2, "SelectVOP3ModsMinMax">;
+def VOP3Mods0NonCanonicalizing : ComplexPattern<untyped, 4,
+  "SelectVOP3Mods0NonCanonicalizing">;
+def VOP3Mods0MinMax : ComplexPattern<untyped, 4, "SelectVOP3Mods0MinMax">;
 
 def VOP3NoMods : ComplexPattern<untyped, 1, "SelectVOP3NoMods">;
 
@@ -1873,6 +1879,10 @@ def SWMMACIndex32  : ComplexPattern<untyped, 2, "SelectSWMMACIndex32">;
 def VOP3OpSel  : ComplexPattern<untyped, 2, "SelectVOP3OpSel">;
 
 def VOP3OpSelMods  : ComplexPattern<untyped, 2, "SelectVOP3OpSelMods">;
+def VOP3OpSelModsNonCanonicalizing : ComplexPattern<untyped, 2,
+  "SelectVOP3OpSelModsNonCanonicalizing">;
+def VOP3OpSelModsMinMax : ComplexPattern<untyped, 2,
+  "SelectVOP3OpSelModsMinMax">;
 
 def VOP3PMadMixModsExt : ComplexPattern<untyped, 2, "SelectVOP3PMadMixModsExt">;
 def VOP3PMadMixMods : ComplexPattern<untyped, 2, "SelectVOP3PMadMixMods">;
@@ -2892,12 +2902,19 @@ def PatGenMode {
   int Pattern   = 1;
 }
 
+def SrcModsCanonicalization {
+  int Canonicalizing    = 0;
+  int NonCanonicalizing = 1;
+  int MinMax            = 2;
+}
+
 class VOPProfile <list<ValueType> _ArgVT, bit _EnableClamp = 0> {
 
   field list<ValueType> ArgVT = _ArgVT;
   field bit EnableClamp = _EnableClamp;
   field bit IsTrue16 = 0;
   field bit IsRealTrue16 = 0;
+  field int Canonicalization = SrcModsCanonicalization.Canonicalizing;
 
   field ValueType DstVT = ArgVT[0];
   field ValueType Src0VT = ArgVT[1];
@@ -3111,6 +3128,7 @@ class VOPProfile <list<ValueType> _ArgVT, bit _EnableClamp = 0> {
 }
 
   class VOP_NO_EXT <VOPProfile p> : VOPProfile <p.ArgVT> {
+  let Canonicalization = p.Canonicalization;
   let HasExt = 0;
   let HasExtDPP = 0;
   let HasExtVOP3DPP = 0;
@@ -3121,13 +3139,26 @@ class VOPProfile <list<ValueType> _ArgVT, bit _EnableClamp = 0> {
 }
 
 class VOP_PAT_GEN <VOPProfile p, int mode=PatGenMode.NoPattern> : VOPProfile <p.ArgVT> {
+  let Canonicalization = p.Canonicalization;
   let NeedPatGen = mode;
+}
+
+// These wrap a standard profile to say how the instruction treats denormal
+// inputs. They only carry the argument types and clamp setting over, so a profile
+// with its own register classes or extension settings can't go through them.
+class VOP_NonCanonicalizing<VOPProfile P> : VOPProfile<P.ArgVT, P.EnableClamp> {
+  let Canonicalization = SrcModsCanonicalization.NonCanonicalizing;
+}
+
+class VOP_MinMax<VOPProfile P> : VOPProfile<P.ArgVT, P.EnableClamp> {
+  let Canonicalization = SrcModsCanonicalization.MinMax;
 }
 
 // VOPC_Profile_t16, VOPC_NoSdst_Profile_t16, VOPC_Class_Profile_t16,
 // VOPC_Class_NoSdst_Profile_t16, and  VOP_MAC_F16_t16 do not inherit from this
 // class, so copy changes to this class in those profiles
 class VOPProfile_True16<VOPProfile P> : VOPProfile<P.ArgVT> {
+  let Canonicalization = P.Canonicalization;
   let IsTrue16 = 1;
   let IsRealTrue16 = 1;
 
@@ -3161,6 +3192,7 @@ class VOPProfile_True16<VOPProfile P> : VOPProfile<P.ArgVT> {
 }
 
 class VOPProfile_Fake16<VOPProfile P> : VOPProfile<P.ArgVT> {
+  let Canonicalization = P.Canonicalization;
   let IsTrue16 = 1;
   // Most DstVT are 16-bit, but not all
   let DstRC = getVALUDstForVT_fake16<DstVT>.ret;

@@ -35,6 +35,18 @@ def gi_vop3modsnoncanonicalizing :
     GIComplexOperandMatcher<s32, "selectVOP3ModsNonCanonicalizing">,
     GIComplexPatternEquiv<VOP3ModsNonCanonicalizing>;
 
+def gi_vop3modsminmax :
+    GIComplexOperandMatcher<s32, "selectVOP3ModsMinMax">,
+    GIComplexPatternEquiv<VOP3ModsMinMax>;
+
+def gi_vop3mods0noncanonicalizing :
+    GIComplexOperandMatcher<s32, "selectVOP3Mods0NonCanonicalizing">,
+    GIComplexPatternEquiv<VOP3Mods0NonCanonicalizing>;
+
+def gi_vop3mods0minmax :
+    GIComplexOperandMatcher<s32, "selectVOP3Mods0MinMax">,
+    GIComplexPatternEquiv<VOP3Mods0MinMax>;
+
 def gi_vop3_no_mods :
     GIComplexOperandMatcher<s32, "selectVOP3NoMods">,
     GIComplexPatternEquiv<VOP3NoMods>;
@@ -110,6 +122,14 @@ def gi_swmmacindex32 :
 def gi_vop3opselmods :
     GIComplexOperandMatcher<s32, "selectVOP3OpSelMods">,
     GIComplexPatternEquiv<VOP3OpSelMods>;
+
+def gi_vop3opselmodsnoncanonicalizing :
+    GIComplexOperandMatcher<s32, "selectVOP3OpSelModsNonCanonicalizing">,
+    GIComplexPatternEquiv<VOP3OpSelModsNonCanonicalizing>;
+
+def gi_vop3opselmodsminmax :
+    GIComplexOperandMatcher<s32, "selectVOP3OpSelModsMinMax">,
+    GIComplexPatternEquiv<VOP3OpSelModsMinMax>;
 
 def gi_vinterpmods :
     GIComplexOperandMatcher<s32, "selectVINTERPMods">,
