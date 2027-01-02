@@ -189,6 +189,15 @@ body:             |
     RegOpers.collect(MI, TRI, MRI, true, /*IgnoreDead=*/false);
     RegOpers.adjustLaneLiveness(LIS, MRI, MI);
   }
+
+  /// Replicates the scheduler's restoration of liveness flags on a moved
+  /// instruction, which clears the flags of its previous position before
+  /// recomputing them.
+  void restoreLivenessFlags(MachineInstr &MI, LiveIntervals &LIS) {
+    const MachineFunction &MF = *MI.getMF();
+    RegisterOperands::restoreLivenessFlags(
+        MI, *MF.getSubtarget().getRegisterInfo(), MF.getRegInfo(), LIS);
+  }
 };
 } // namespace
 
@@ -723,6 +732,224 @@ TEST_F(RematerializerTest, SubRegRollback) {
     EXPECT_EQ(Cst45Def1, GetNextMI(Cst67Def0));
     EXPECT_EQ(Cst67Def1, GetNextMI(Cst45Def1));
     EXPECT_EQ(EndOfMBB2, std::next(Cst67Def1->getIterator()));
+  });
+}
+
+/// Scheduling a rematerialization that only reads some lanes of a register
+/// marks its later definitions read-undef, which is correct for that
+/// rematerialization. Rollback must not copy those flags onto the register it
+/// re-creates, or the new interval is split into separate components. Neither
+/// region below reads sub0, so the scheduler marks a later definition of each
+/// rematerialization read-undef. The test therefore does not depend on which
+/// rematerialization rollback picks as its model.
+TEST_F(RematerializerTest, RollbackScheduledPartialSubRegRemats) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    undef %const.sub0:vreg_96 = V_MOV_B32_e32 1, implicit $exec
+    %const.sub1:vreg_96 = V_MOV_B32_e32 2, implicit $exec
+    %const.sub2:vreg_96 = V_MOV_B32_e32 3, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit %const.sub1
+
+  bb.2:
+    S_NOP 0, implicit %const.sub2
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [&](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB0 = 0, MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Const = 0;
+
+    const RegisterIdx Remat1 = RW->rematerializeToRegion(Const, MBB1, DRI);
+    const RegisterIdx Remat2 =
+        RW->rematerializeToRegion(Const, MBB2, DRI.clear());
+    EXPECT_NO_USERS(Const);
+    RW.addMIs(MBB1, 3).moveMIs(MBB0, MBB2, 3);
+    ASSERT_REGION_SIZES();
+
+    // Schedule both rematerializations in their partially used regions.
+    for (RegisterIdx Remat : {Remat1, Remat2}) {
+      for (MachineInstr *DefMI : RW->getReg(Remat).Defs)
+        adjustLaneLiveness(*DefMI, RW.LIS);
+      EXPECT_TRUE(RW->getReg(Remat).Defs[1]->getOperand(0).isUndef());
+    }
+
+    Rollback.rollback(*RW);
+    RW.removeMIs(MBB1, 3).moveMIs(MBB2, MBB0, 3);
+    ASSERT_REGION_SIZES();
+    EXPECT_NUM_USERS(Const, 2);
+
+    // The re-created register is defined as a chain again. The fixture also
+    // verifies its interval, which is where copying the model's flags shows
+    // up as separate components.
+    const auto &Defs = RW->getReg(Const).Defs;
+    ASSERT_EQ(Defs.size(), 3U);
+    EXPECT_TRUE(Defs[0]->getOperand(0).isUndef());
+    EXPECT_FALSE(Defs[1]->getOperand(0).isUndef());
+    EXPECT_FALSE(Defs[2]->getOperand(0).isUndef());
+    for (const MachineInstr *DefMI : Defs)
+      EXPECT_FALSE(DefMI->getOperand(0).isDead());
+  });
+}
+
+/// Rescheduling the definitions of a register can also take the read-undef
+/// flag off the first definition in Defs order, because another definition
+/// comes first in the schedule. A rematerialization created from that model
+/// still starts with the first definition, so it needs the flag back.
+TEST_F(RematerializerTest, RematFromRescheduledSubRegReg) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    undef %const.sub0:vreg_96 = V_MOV_B32_e32 1, implicit $exec
+    %const.sub1:vreg_96 = V_MOV_B32_e32 2, implicit $exec
+    %const.sub2:vreg_96 = V_MOV_B32_e32 3, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit %const
+
+  bb.2:
+    S_NOP 0, implicit %const
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [&](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+
+    const unsigned MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Const = 0;
+
+    const RegisterIdx Remat1 = RW->rematerializeToRegion(Const, MBB1, DRI);
+    auto Defs = RW->getReg(Remat1).Defs;
+    ASSERT_EQ(Defs.size(), 3U);
+
+    // Schedule the sub2 definition first, then restore the liveness flags for
+    // the new order. Only sub2 reads an undefined value there.
+    moveMIAndAdjustLiveness(Defs[0]->getIterator(), *Defs[2], RW.LIS);
+    for (MachineInstr *DefMI : Defs)
+      restoreLivenessFlags(*DefMI, RW.LIS);
+    EXPECT_FALSE(Defs[0]->getOperand(0).isUndef());
+    EXPECT_TRUE(Defs[2]->getOperand(0).isUndef());
+
+    // Rematerialize that register to bb.2 and give it the user there, which
+    // deletes the original register.
+    MachineInstr *NopMI = &*RW->getRegion(MBB2).first;
+    const RegisterIdx Remat2 =
+        RW->rematerializeToPos(Remat1, MBB2, NopMI, DRI.clear());
+    RW->transferUser(Const, Remat2, MBB2, *NopMI);
+
+    const auto &NewDefs = RW->getReg(Remat2).Defs;
+    ASSERT_EQ(NewDefs.size(), 3U);
+    EXPECT_TRUE(NewDefs[0]->getOperand(0).isUndef());
+    EXPECT_FALSE(NewDefs[1]->getOperand(0).isUndef());
+    EXPECT_FALSE(NewDefs[2]->getOperand(0).isUndef());
+    for (const MachineInstr *DefMI : NewDefs)
+      EXPECT_FALSE(DefMI->getOperand(0).isDead());
+  });
+}
+
+/// Rollback re-creates every definition at the position it was deleted from,
+/// so a register that was rescheduled before it died comes back in its
+/// rescheduled order while Defs keeps the original order. The definition that
+/// comes first in the block is the one that has no incoming value, and the one
+/// that comes last carries the dead flag until a user arrives, even though
+/// neither is where Defs puts it. The unrematerializable instructions between
+/// the definitions keep their re-creation positions apart.
+TEST_F(RematerializerTest, RollbackRescheduledSubRegReg) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %head:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 20, implicit $exec, implicit $mode, implicit-def $m0
+    %p0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 21, implicit $exec, implicit $mode, implicit-def $m0
+    undef %const.sub0:vreg_96 = V_MOV_B32_e32 1, implicit $exec
+    %a0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 22, implicit $exec, implicit $mode, implicit-def $m0
+    %const.sub1:vreg_96 = V_MOV_B32_e32 2, implicit $exec
+    %a1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 23, implicit $exec, implicit $mode, implicit-def $m0
+    %const.sub2:vreg_96 = V_MOV_B32_e32 3, implicit $exec
+    %a2:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 24, implicit $exec, implicit $mode, implicit-def $m0
+    S_NOP 0, implicit %head, implicit %p0, implicit %a0, implicit %a1, implicit %a2
+
+  bb.1:
+    S_NOP 0, implicit %const
+
+  bb.2:
+    S_NOP 0, implicit %const
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [&](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Const = 0;
+    ASSERT_EQ(RW->getNumRegs(), 1U);
+
+    const RegisterIdx Remat1 = RW->rematerializeToRegion(Const, MBB1, DRI);
+
+    // Schedule the sub2 definition of both registers first, then restore the
+    // liveness flags for the new order.
+    auto RematDefs = RW->getReg(Remat1).Defs;
+    moveMIAndAdjustLiveness(RematDefs[0]->getIterator(), *RematDefs[2], RW.LIS);
+    for (MachineInstr *DefMI : RematDefs)
+      restoreLivenessFlags(*DefMI, RW.LIS);
+
+    auto ConstDefs = RW->getReg(Const).Defs;
+    MachineInstr *P0 = &*std::next(RW.MF.getBlockNumbered(0)->begin());
+    moveMIAndAdjustLiveness(P0->getIterator(), *ConstDefs[2], RW.LIS);
+    for (MachineInstr *DefMI : ConstDefs)
+      restoreLivenessFlags(*DefMI, RW.LIS);
+    EXPECT_TRUE(ConstDefs[2]->getOperand(0).isUndef());
+    ASSERT_TRUE(RW.MF.verify(&RW.LIS, RW.LIS.getSlotIndexes(), nullptr, &dbgs(),
+                             /*AbortOnError=*/false));
+
+    // Giving the bb.2 user to the rematerialization deletes %const at its
+    // rescheduled positions, and rollback puts it back there.
+    MachineInstr *NopMI = &*RW->getRegion(MBB2).first;
+    RW->transferUser(Const, Remat1, MBB2, *NopMI);
+    EXPECT_NO_USERS(Const);
+    Rollback.rollback(*RW);
+    EXPECT_NUM_USERS(Const, 2);
+
+    // Defs is still in the original order, but only its last entry, which
+    // comes first in bb.0, reads an undefined value. None of the definitions
+    // is dead now that the register has its users back.
+    const auto &Defs = RW->getReg(Const).Defs;
+    ASSERT_EQ(Defs.size(), 3U);
+    EXPECT_FALSE(Defs[0]->getOperand(0).isUndef());
+    EXPECT_FALSE(Defs[1]->getOperand(0).isUndef());
+    EXPECT_TRUE(Defs[2]->getOperand(0).isUndef());
+    for (const MachineInstr *DefMI : Defs)
+      EXPECT_FALSE(DefMI->getOperand(0).isDead());
+  });
+}
+
+/// An instruction can define a rematerializable register in several operands.
+/// Computing the interval of a rematerialization that has no user yet marks
+/// every operand of its last definition dead, so giving it a user has to clear
+/// all of them.
+TEST_F(RematerializerTest, SubRegRematSeveralDefOperands) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    undef %const.sub0:vreg_96 = V_MOV_B32_e32 1, implicit $exec
+    %const.sub1:vreg_96 = V_MOV_B32_e32 2, implicit $exec, implicit-def %const.sub2
+
+  bb.1:
+    S_NOP 0, implicit %const
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    const unsigned MBB1 = 1;
+    const RegisterIdx Const = 0;
+    ASSERT_EQ(RW->getNumRegs(), 1U);
+
+    const RegisterIdx Remat = RW->rematerializeToRegion(Const, MBB1, DRI);
+    Register DefReg = RW->getReg(Remat).getDefReg();
+    for (const MachineInstr *DefMI : RW->getReg(Remat).Defs)
+      for (const MachineOperand &MO : DefMI->all_defs())
+        if (MO.getReg() == DefReg)
+          EXPECT_FALSE(MO.isDead());
   });
 }
 

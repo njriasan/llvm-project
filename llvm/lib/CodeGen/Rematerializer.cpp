@@ -787,17 +787,41 @@ void Rematerializer::postRematerialization(
     MachineBasicBlock::iterator InsertPos) {
   Reg &ModelReg = Regs[ModelRegIdx], &RematReg = Regs[RematRegIdx];
 
-  SlotIndex UseIdx;
   for (MachineInstr *DefMI : RematReg.Defs)
-    UseIdx = LIS.InsertMachineInstrInMaps(*DefMI);
-  UseIdx = UseIdx.getRegSlot();
+    LIS.InsertMachineInstrInMaps(*DefMI);
+
+  // Defs keeps the order in which the definitions correspond to the model's,
+  // and that need not be program order here. Rollback re-creates every
+  // definition at the position it was deleted from, so a register that was
+  // rescheduled before it died comes back in its rescheduled order.
+  auto ProgramDefs = RematReg.Defs;
+  sort(ProgramDefs, [&](MachineInstr *LHS, MachineInstr *RHS) {
+    return LIS.getInstructionIndex(*LHS) < LIS.getInstructionIndex(*RHS);
+  });
+  SlotIndex UseIdx = LIS.getInstructionIndex(*ProgramDefs.back()).getRegSlot();
+
+  // The model register's liveness flags do not describe the new register.
+  // Scheduling can mark the definitions of a partially used model read-undef
+  // or dead, and rescheduling its definitions can move the read-undef flag
+  // away from the definition that now comes first. Restore the definition
+  // chain that analysis requires, while the new register still has no users:
+  // the first defining instruction in the block has no incoming value, and
+  // every later one reads the value before it. The flags are per instruction,
+  // so the helpers also cover an instruction that defines the register in
+  // several operands. Computing the interval below re-adds any dead flags
+  // the userless register needs.
+  Register DefReg = RematReg.getDefReg();
+  for (const auto &[DefIdx, DefMI] : enumerate(ProgramDefs)) {
+    DefMI->clearRegisterDeads(DefReg);
+    DefMI->setRegisterDefReadUndef(DefReg, DefIdx == 0);
+  }
 
   // The rematerialization has no user at this point so its interval will
   // initially be empty.
   LIS.createAndComputeVirtRegInterval(RematReg.getDefReg());
 
   // The start of the new register's region may have changed.
-  MachineInstr &FirstDefMI = *RematReg.getFirstDef();
+  MachineInstr &FirstDefMI = *ProgramDefs.front();
   const auto &[Begin, End] = Regions[RematReg.DefRegion].Bounds;
   if (Begin == InsertPos)
     changeRegionBegin(RematReg.DefRegion, FirstDefMI.getIterator());
@@ -884,16 +908,13 @@ void Rematerializer::extendToNewUsers(RegisterIdx RegIdx,
 
   // Rematerializable registers are never read by instructions not defining them
   // until after their last def, so adding a user to them ensures their last
-  // definition is alive. All potential other definitions are read by the last
-  // definition and are therefore already alive by construction.
-  LLVM_DEBUG({
-    if (ExtendReg.getLastDef()->getOperand(0).isDead())
-      dbgs() << "Clearing dead flag for "
-             << printRematReg(RegIdx, /*SkipRegions=*/false,
-                              /*DefIdx=*/ExtendReg.Defs.size() - 1)
-             << '\n';
-  });
-  ExtendReg.getLastDef()->getOperand(0).setIsDead(false);
+  // definition is alive. Every other definition is read by a later one, so no
+  // definition can still be dead. Clear the flags on all of them rather than
+  // only on Defs.back(), which rescheduling may not have left last in the
+  // block, and whose first operand need not be its only definition of the
+  // register.
+  for (MachineInstr *DefMI : ExtendReg.Defs)
+    DefMI->clearRegisterDeads(DefReg);
 }
 
 void Rematerializer::extendInterval(LiveInterval &LI, LaneBitmask Mask,
