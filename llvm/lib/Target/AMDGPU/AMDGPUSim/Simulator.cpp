@@ -372,7 +372,8 @@ class Simulator::Impl {
     return Sources;
   }
 
-  void recordInstruction(const SimInst &Inst, unsigned WMMAStartCycle) {
+  unsigned recordInstruction(const SimInst &Inst, unsigned WMMAStartCycle) {
+    unsigned WMMAOccupancy = 0;
     InstClass IC = Inst.Class;
     switch (IC) {
     case InstClass::VALU:
@@ -406,8 +407,8 @@ class Simulator::Impl {
       bool HasScaling = InstInfo.hasWMMAScaling(Inst);
       unsigned EffectiveStart =
           HasScaling ? WMMAStartCycle : State.CurrentCycle;
-      unsigned Occupancy =
-          State.startWMMAWindow(InstInfo.getCoExecInfo(Inst), EffectiveStart);
+      unsigned Occupancy = State.startWMMAWindow(InstInfo.getCoExecInfo(Inst),
+                                                 EffectiveStart, Inst.Latency);
       if (HasScaling)
         State.reserveScaledWMMAScaleRead(State.CurrentCycle);
       if (InstInfo.hasSGPROperands(Inst))
@@ -415,6 +416,7 @@ class Simulator::Impl {
             std::max(State.VaSSRCBusyUntil, EffectiveStart + Occupancy);
       State.PendingVaVdst.push_back(
           {EffectiveStart + Occupancy * Model.VaVdstMultiplier});
+      WMMAOccupancy = Occupancy;
       break;
     }
     case InstClass::DS_READ:
@@ -444,6 +446,7 @@ class Simulator::Impl {
     if (IC != InstClass::WMMA)
       State.setUnitBusyUntil(Inst.Unit, State.CurrentCycle +
                                             InstInfo.getResourceCycles(Inst));
+    return WMMAOccupancy;
   }
 
   void populateInfo(InstrSimInfo &Info, const StallSources &Sources,
@@ -511,7 +514,7 @@ public:
     if (Inst.Class == InstClass::WAITCNT)
       applyWait(Waits);
 
-    recordInstruction(Inst, Sources.WMMAStartCycle);
+    Info.WMMAOccupancy = recordInstruction(Inst, Sources.WMMAStartCycle);
     State.advanceCycle();
     State.PreviousInstClass = Inst.Class;
 

@@ -54,6 +54,11 @@ static unsigned getWMMAHazardInstInCategory(const MachineInstr &MI,
   return Category;
 }
 
+bool llvm::AMDGPU::hasGFX1250CoExecModel(const GCNSubtarget &ST) {
+  return isGFX1250(ST) && !ST.hasGFX125xLowestRateWMMA() &&
+         !ST.hasGFX1250_STRICT();
+}
+
 unsigned llvm::AMDGPU::getWMMAHazardWaitStates(
     const MachineInstr &Producer, const GCNSubtarget &ST,
     const TargetSchedModel &SchedModel, WMMAHazardConsumer Consumer) {
@@ -68,8 +73,7 @@ unsigned llvm::AMDGPU::getWMMAHazardWaitStates(
   // missing or shared with dense variants, strict and lowest-rate timings
   // differ, and DS/VMEM anti-hints have no ISA row.
   const WMMAInstInfo *Info = getWMMAInstInfoHelper(Producer.getOpcode());
-  if (Consumer != WMMAHazardConsumer::Memory && isGFX1250(ST) &&
-      !ST.hasGFX125xLowestRateWMMA() && !ST.hasGFX1250_STRICT() &&
+  if (Consumer != WMMAHazardConsumer::Memory && hasGFX1250CoExecModel(ST) &&
       !SIInstrInfo::isSWMMAC(Producer) && Info &&
       Info->CoExecVariant != WMMAVariant::Unknown) {
     CoExecInfo CoExec = getCoExecInfo(Producer, *TII);

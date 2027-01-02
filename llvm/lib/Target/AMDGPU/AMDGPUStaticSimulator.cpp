@@ -241,10 +241,9 @@ static void countInstruction(const MachineInstr &MI, const SimInst &SI,
 
 // Count coexecution and internal slot use from the retained WMMA snapshot.
 static void trackWMMACoExec(const InstrSimInfo &Info, InstClass IC,
-                            const GPUSimState &State,
                             StaticSimulatorBlockMetrics &Metrics) {
   if (Info.IsWMMA) {
-    Metrics.WMMAOccupancyCycles += State.ActiveWMMA.Info.UnitOccupancy;
+    Metrics.WMMAOccupancyCycles += Info.WMMAOccupancy;
     return;
   }
   if (!Info.InWMMAWindow)
@@ -275,10 +274,10 @@ static void logInstruction(unsigned Cycle, const MachineInstr &MI,
   dbgs() << "\n";
 
   if (SI.Class == InstClass::WMMA) {
-    AMDGPU::CoExecInfo Info =
-        MII.getCoExecInfo(SI).value_or(AMDGPU::CoExecInfo());
-    dbgs() << "  Class: WMMA | Unit: XDL | Occupancy: " << Info.UnitOccupancy
-           << " | Window: " << Info.TotalWindow << "\n";
+    std::optional<AMDGPU::CoExecInfo> Info = MII.getCoExecInfo(SI);
+    dbgs() << "  Class: WMMA | Unit: XDL | Occupancy: "
+           << (Info ? Info->UnitOccupancy : SI.Latency)
+           << " | Window: " << (Info ? Info->TotalWindow : 0) << "\n";
     return;
   }
 
@@ -404,7 +403,7 @@ static StaticSimulatorBlockMetrics analyzeBlock(MachineBasicBlock &MBB,
     Metrics.NumBytes += MII.getInstBytes(SI);
     attributeStall(Info, SI.Class, Sim.getState().inWMMAWindow(), Metrics);
     countInstruction(MI, SI, Metrics);
-    trackWMMACoExec(Info, SI.Class, Sim.getState(), Metrics);
+    trackWMMACoExec(Info, SI.Class, Metrics);
 
     if (Verbose)
       logSimulationResult(EntryCycle, SI, Info, Sim.getState(),

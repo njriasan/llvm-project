@@ -1,0 +1,53 @@
+# RUN: llc -mtriple=amdgpu12.50 -amdgpu-static-sim-verbose -debug-only=amdgpu-static-simulator -run-pass=amdgpu-static-simulator -filetype=null %s 2>&1 | FileCheck %s --check-prefix=GFX1250
+# RUN: llc -mtriple=amdgpu12.51 -amdgpu-static-sim-verbose -debug-only=amdgpu-static-simulator -run-pass=amdgpu-static-simulator -filetype=null %s 2>&1 | FileCheck %s --check-prefix=GFX1251
+# REQUIRES: asserts
+
+# An XDL WMMA with no modeled co-execution window still occupies XDL for its
+# scheduling latency, and its VaVdst write is ready on that schedule rather
+# than immediately. Dense BF16 is modeled on gfx1250 and unmodeled on
+# gfx1251, where the VALU between the WMMAs takes no co-execution stall and
+# the second WMMA waits only for the unit. BF16 SWMMAC has no variant on
+# either target.
+
+---
+name: dense_bf16_back_to_back
+# GFX1250-LABEL: dense_bf16_back_to_back
+# GFX1250: Class: WMMA | Unit: XDL | Occupancy: 8 | Window: 9
+# GFX1250: Stalls: WMMACoExecMiss=1
+# GFX1250: Stalls: FU=5
+# GFX1250: WMMA occupancy cycles: 16
+# GFX1251-LABEL: dense_bf16_back_to_back
+# GFX1251: Class: WMMA | Unit: XDL | Occupancy: 16 | Window: 0
+# GFX1251-NOT: WMMA pattern:
+# GFX1251: [Cycle 1] {{.*}}V_MOV_B32_e32
+# GFX1251: Stalls: (none)
+# GFX1251: Stalls: FU=14
+# GFX1251: WMMA occupancy cycles: 32
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    $vgpr32 = V_MOV_B32_e32 40, implicit $exec
+    $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 0, 0, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit $vgpr16, implicit $vgpr24, implicit $vgpr32
+...
+
+---
+name: unknown_swmmac_va_vdst
+# GFX1250-LABEL: unknown_swmmac_va_vdst
+# GFX1250: Class: WMMA | Unit: XDL | Occupancy: 8 | Window: 0
+# GFX1250: Stalls: VaVdst=31
+# GFX1250: WMMA occupancy cycles: 8
+# GFX1251-LABEL: unknown_swmmac_va_vdst
+# GFX1251: Class: WMMA | Unit: XDL | Occupancy: 16 | Window: 0
+# GFX1251: Stalls: VaVdst=63
+# GFX1251: WMMA occupancy cycles: 16
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, $vgpr32
+    $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = V_SWMMAC_F32_16X16X64_BF16_w32_twoaddr 8, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15_vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, $vgpr32, 0, 0, 0, 0, 0, implicit $exec
+    S_WAITCNT_DEPCTR 3999
+    S_ENDPGM 0, implicit $vgpr24
+...
