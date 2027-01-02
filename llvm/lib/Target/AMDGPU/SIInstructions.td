@@ -295,7 +295,11 @@ def FPTRUNC_ROUND_F32_F64_PSEUDO : VPseudoInstSI <(outs VGPR_32:$vdst),
   (ins VReg_64_AlignTarget:$src0, i32imm:$round)>;
 } // End Uses = [MODE, EXEC]
 
-let SubtargetPredicate = HasSALUFloatInsts, Uses = [MODE] in
+// This becomes S_CVT_F16_F32, so model the exception that instruction can
+// raise. Selection then stamps NoFPExcept on it, since fptrunc_round isn't
+// strict.
+let SubtargetPredicate = HasSALUFloatInsts, Uses = [MODE],
+    mayRaiseFPException = 1 in
 def FPTRUNC_ROUND_F16_F32_SALU_PSEUDO : SPseudoInstSI <(outs SReg_32:$sdst),
   (ins SReg_32:$src0, i32imm:$round)>;
 

@@ -1445,7 +1445,8 @@ void MachineVerifier::verifyPreISelGenericInstruction(const MachineInstr *MI) {
   case TargetOpcode::G_TRUNC_SSAT_U:
   case TargetOpcode::G_TRUNC_USAT_U:
   case TargetOpcode::G_FPEXT:
-  case TargetOpcode::G_FPTRUNC: {
+  case TargetOpcode::G_FPTRUNC:
+  case TargetOpcode::G_STRICT_FPTRUNC: {
     // Number of operands and presense of types is already checked (and
     // reported in case of any issues), so no need to report them again. As
     // we're trying to report as many issues as possible at once, however, the
@@ -1474,6 +1475,7 @@ void MachineVerifier::verifyPreISelGenericInstruction(const MachineInstr *MI) {
     case TargetOpcode::G_TRUNC_SSAT_U:
     case TargetOpcode::G_TRUNC_USAT_U:
     case TargetOpcode::G_FPTRUNC:
+    case TargetOpcode::G_STRICT_FPTRUNC:
       if (DstSize >= SrcSize)
         report("Generic truncate has destination type no smaller than source",
                MI);

@@ -110,7 +110,7 @@ body:             |
     ; GFX1150: liveins: $sgpr0
     ; GFX1150-NEXT: {{  $}}
     ; GFX1150-NEXT: [[COPY:%[0-9]+]]:sreg_32 = COPY $sgpr0
-    ; GFX1150-NEXT: [[S_CVT_HI_F32_F16_:%[0-9]+]]:sreg_32 = S_CVT_HI_F32_F16 [[COPY]], implicit $mode
+    ; GFX1150-NEXT: [[S_CVT_HI_F32_F16_:%[0-9]+]]:sreg_32 = nofpexcept S_CVT_HI_F32_F16 [[COPY]], implicit $mode
     ; GFX1150-NEXT: $sgpr0 = COPY [[S_CVT_HI_F32_F16_]]
     %0:sgpr(<2 x i16>) = COPY $sgpr0
     %2:sgpr(i32) = G_BITCAST %0(<2 x i16>)

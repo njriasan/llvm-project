@@ -2255,6 +2255,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     break;
   }
   case TargetOpcode::G_FPTRUNC:
+  case TargetOpcode::G_STRICT_FPTRUNC:
   case TargetOpcode::G_INTRINSIC_FPTRUNC_ROUND: {
     computeKnownFPClassForFPTrunc(MI, DemandedElts, InterestedClasses, Known,
                                   Depth);
@@ -2615,6 +2616,7 @@ bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN,
     case TargetOpcode::G_FNEARBYINT:
     case TargetOpcode::G_FPEXT:
     case TargetOpcode::G_FPTRUNC:
+    case TargetOpcode::G_STRICT_FPTRUNC:
     case TargetOpcode::G_FCANONICALIZE:
     case TargetOpcode::G_FMINNUM:
     case TargetOpcode::G_FMAXNUM:
