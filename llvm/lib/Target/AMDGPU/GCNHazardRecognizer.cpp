@@ -219,11 +219,10 @@ void GCNHazardRecognizer::updateWMMAWindowState(const MachineInstr &MI) {
   if (!hasCoExecWindowModel())
     return;
 
-  if (!SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
-      !SIInstrInfo::isMFMA(MI))
-    return;
-
-  if (!SIInstrInfo::isMFMA(MI) && !AMDGPU::hasGFX1250CoExecModel(ST))
+  // MFMA keeps its own windows on gfx940-family targets. WMMA only starts
+  // a window when the pattern actually models the producer.
+  if (!SIInstrInfo::isMFMA(MI) &&
+      !AMDGPU::hasModeledWMMACoExecWindow(MI, ST))
     return;
 
   // If a previous window was still active, dump it before starting a new one.
