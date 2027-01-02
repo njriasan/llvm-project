@@ -5221,9 +5221,12 @@ SDValue AMDGPUTargetLowering::performFNegCombine(SDNode *N,
   if (!shouldFoldFNegIntoSrc(N, N0))
     return SDValue();
 
+  // nsz only lets the sign of a zero input flip, so nsz on the inner
+  // operation says nothing about a zero it produced from nonzero inputs.
+  // The fneg's nsz does cover that zero, but other uses of the inner
+  // value still need its exact sign.
   bool MayIgnoreSignedZeroForAllUses =
-      N0->getFlags().hasNoSignedZeros() ||
-      (N0.hasOneUse() && N->getFlags().hasNoSignedZeros());
+      N0.hasOneUse() && N->getFlags().hasNoSignedZeros();
 
   SDLoc SL(N);
   switch (Opc) {
@@ -5254,6 +5257,11 @@ SDValue AMDGPUTargetLowering::performFNegCombine(SDNode *N,
   }
   case ISD::FMUL:
   case AMDGPUISD::FMUL_LEGACY: {
+    // A legacy multiply returns +0 for any zero operand, so negating an
+    // operand cannot produce the -0 that negating the product would.
+    if (Opc == AMDGPUISD::FMUL_LEGACY && !MayIgnoreSignedZeroForAllUses)
+      return SDValue();
+
     // (fneg (fmul x, y)) -> (fmul x, (fneg y))
     // (fneg (fmul_legacy x, y)) -> (fmul_legacy x, (fneg y))
     SDValue LHS = N0.getOperand(0);

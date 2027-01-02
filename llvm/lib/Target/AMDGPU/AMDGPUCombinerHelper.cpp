@@ -225,6 +225,13 @@ bool AMDGPUCombinerHelper::matchFoldableFneg(MachineInstr &MI,
       return false;
   }
 
+  // nsz only lets the sign of a zero input flip, so nsz on the inner
+  // operation says nothing about a zero it produced from nonzero inputs.
+  // The fneg's nsz does cover that zero, but other uses of the inner
+  // value still need its exact sign.
+  bool MayIgnoreSignedZero =
+      MRI.hasOneNonDBGUse(Src) && mayIgnoreSignedZero(MI);
+
   switch (MatchInfo->getOpcode()) {
   case AMDGPU::G_AMDGPU_FMIN_LEGACY:
   case AMDGPU::G_AMDGPU_FMAX_LEGACY:
@@ -248,7 +255,7 @@ bool AMDGPUCombinerHelper::matchFoldableFneg(MachineInstr &MI,
   case AMDGPU::G_FSUB:
   case AMDGPU::G_FMA:
   case AMDGPU::G_FMAD:
-    return mayIgnoreSignedZero(*MatchInfo);
+    return MayIgnoreSignedZero;
   case AMDGPU::G_FMUL:
   case AMDGPU::G_FPEXT:
   case AMDGPU::G_INTRINSIC_TRUNC:
@@ -268,11 +275,17 @@ bool AMDGPUCombinerHelper::matchFoldableFneg(MachineInstr &MI,
     case Intrinsic::amdgcn_rcp:
     case Intrinsic::amdgcn_rcp_legacy:
     case Intrinsic::amdgcn_sin:
-    case Intrinsic::amdgcn_fmul_legacy:
-    case Intrinsic::amdgcn_fmed3:
       return true;
+    case Intrinsic::amdgcn_fmed3:
+      // med3's NaN handling isn't odd-symmetric, so negating all operands
+      // does not sign-flip the median when an input may be NaN.
+      return MatchInfo->getFlag(MachineInstr::FmNoNans);
+    case Intrinsic::amdgcn_fmul_legacy:
+      // A legacy multiply returns +0 for any zero operand, so negating an
+      // operand cannot produce the -0 that negating the product would.
+      return MayIgnoreSignedZero;
     case Intrinsic::amdgcn_fma_legacy:
-      return mayIgnoreSignedZero(*MatchInfo);
+      return MayIgnoreSignedZero;
     default:
       return false;
     }
@@ -396,8 +409,9 @@ void AMDGPUCombinerHelper::applyFoldableFneg(MachineInstr &MI,
   Register Dst = MI.getOperand(0).getReg();
   Register MatchInfoDst = MatchInfo->getOperand(0).getReg();
 
-  if (MRI.hasOneNonDBGUse(MatchInfoDst)) {
-    // MatchInfo now has negated value so use that instead of old Dst.
+  if (MRI.hasOneUse(MatchInfoDst)) {
+    // MatchInfo now has negated value so use that instead of old Dst. A
+    // debug use takes the other path, which recreates the value it names.
     replaceRegWith(MRI, Dst, MatchInfoDst);
   } else {
     // We want to swap all uses of Dst with uses of MatchInfoDst and vice versa
@@ -410,10 +424,14 @@ void AMDGPUCombinerHelper::applyFoldableFneg(MachineInstr &MI,
     // MatchInfo now has negated value so use that instead of old Dst.
     replaceRegWith(MRI, Dst, NegatedMatchInfo);
 
-    // Recreate non negated value for other uses of old MatchInfoDst
-    auto NextInst = ++MatchInfo->getIterator();
-    Builder.setInstrAndDebugLoc(*NextInst);
-    Builder.buildFNeg(MatchInfoDst, NegatedMatchInfo, MI.getFlags());
+    // Recreate non negated value for other uses of old MatchInfoDst. Only
+    // the negated use asserted the fneg's flags, so don't carry them here.
+    // A debug use can reach this path with the inner operation last in its
+    // block, so there may not be a next instruction to anchor on.
+    Builder.setInstrAndDebugLoc(*MatchInfo);
+    Builder.setInsertPt(*MatchInfo->getParent(),
+                        std::next(MatchInfo->getIterator()));
+    Builder.buildFNeg(MatchInfoDst, NegatedMatchInfo);
   }
 
   MI.eraseFromParent();
@@ -548,8 +566,9 @@ bool AMDGPUCombinerHelper::matchCombineFmulWithSelectToFldexp(
 
     Register XReg = MI.getOperand(1).getReg();
     if (SelectTrueVal->isNegative()) {
-      auto NegX =
-          Builder.buildFNeg(DestTy, XReg, MRI.getVRegDef(XReg)->getFlags());
+      // Only nsz carries over, as in the SelectionDAG combine.
+      auto NegX = Builder.buildFNeg(
+          DestTy, XReg, MI.getFlags() & MachineInstr::MIFlag::FmNsz);
       Builder.buildFLdexp(Dst, NegX, NewSel, MI.getFlags());
     } else {
       Builder.buildFLdexp(Dst, XReg, NewSel, MI.getFlags());
